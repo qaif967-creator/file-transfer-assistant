@@ -76,24 +76,28 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+
 /**
- * 文件传输助手（手机 / 平板端）
+ * LinkDrop（手机 / 平板端）
  *
- * 收到即原名直存：图片视频进系统相册 Pictures/文件传输助手，
- * 其他文件进 Download/文件传输助手，不再走 App 私有缓存 + 二次「保存」。
+ * 收到即原名直存：图片视频进系统相册 Pictures/LinkDrop，
+ * 其他文件进 Download/LinkDrop，不再走 App 私有缓存 + 二次「保存」。
  */
 public class MainActivity extends Activity {
 
     private static final int DISCOVERY_PORT = 53317;
     private static final int FILE_REQUEST = 1001;
     private static final int PERM_REQUEST = 2001;
+    private static final int CAMERA_REQUEST = 2002;
     private static final String PREF = "filetransfer";
     private static final String KEY_SERVER = "server";
     private static final String KEY_DEVICE_NAME = "device_name";
     private static final String KEY_LOCAL_PENDING = "local_pending";
     private static final String KEY_LOCAL_MAP = "local_map";
     private static final String KEY_RECEIVED_MAP = "received_map";
-    private static final String DIR_NAME = "文件传输助手";
+    private static final String DIR_NAME = "LinkDrop";
 
     private FrameLayout root;
     private LinearLayout connectScreen;
@@ -610,7 +614,7 @@ public class MainActivity extends Activity {
         connectScreen.setPadding(dp(28), dp(90), dp(28), dp(28));
 
         TextView title = new TextView(this);
-        title.setText("文件传输助手");
+        title.setText("LinkDrop");
         title.setTextSize(24);
         title.setTextColor(0xFF111111);
         title.setGravity(Gravity.CENTER);
@@ -631,6 +635,29 @@ public class MainActivity extends Activity {
         statusText.setGravity(Gravity.CENTER);
         statusText.setPadding(0, 0, 0, dp(16));
         connectScreen.addView(statusText);
+
+        Button scanBtn = new Button(this);
+        scanBtn.setText("扫码连接电脑");
+        scanBtn.setTextSize(17);
+        scanBtn.setTextColor(0xFFFFFFFF);
+        scanBtn.setBackgroundColor(0xFF07C160);
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+        scanLp.bottomMargin = dp(18);
+        scanBtn.setLayoutParams(scanLp);
+        scanBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { startQrScan(); }
+        });
+        connectScreen.addView(scanBtn);
+
+        TextView manualHint = new TextView(this);
+        manualHint.setText("或输入电脑右上角二维码下方的地址");
+        manualHint.setTextSize(12);
+        manualHint.setTextColor(0xFF777777);
+        manualHint.setGravity(Gravity.CENTER);
+        manualHint.setPadding(0, 0, 0, dp(8));
+        connectScreen.addView(manualHint);
 
         addrInput = new EditText(this);
         addrInput.setHint("电脑地址，如 192.168.1.10:8000");
@@ -931,6 +958,26 @@ public class MainActivity extends Activity {
     }
 
     // ================= 连接管理 =================
+    private void startQrScan() {
+        stopDiscovery();
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_REQUEST);
+            return;
+        }
+        try {
+            IntentIntegrator integrator = new IntentIntegrator(this);
+            integrator.setPrompt("对准电脑上的二维码");
+            integrator.setBeepEnabled(false);
+            integrator.setOrientationLocked(true);
+            integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
+            integrator.initiateScan();
+        } catch (Exception e) {
+            Toast.makeText(this, "无法打开扫码：" + e.getMessage(), Toast.LENGTH_LONG).show();
+            statusText.setText("扫码不可用，请手动输入电脑地址");
+        }
+    }
+
     private void showConnect(boolean search) {
         web.setVisibility(View.GONE);
         connectScreen.setVisibility(View.VISIBLE);
@@ -1313,29 +1360,43 @@ public class MainActivity extends Activity {
     private class Bridge {
 
         /**
-         * 收到即直存：图片 / 视频进相册，其余进 Download/文件传输助手。
+         * 收到即直存：图片 / 视频进相册，其余进 Download/LinkDrop。
          * thenOpen=true 表示这是用户点击触发的接收，下完瞬间自动拉起系统程序打开。
          */
         @JavascriptInterface
         public void receiveFile(final String msgId, final String savedName,
                                 final String fileName, final String kind, final boolean thenOpen) {
             final String server = prefs.getString(KEY_SERVER, "");
-            if (server == null || server.length() == 0
-                    || savedName == null || savedName.length() == 0
+            if (savedName == null || savedName.length() == 0
                     || msgId == null || msgId.length() == 0) {
-                notifyRecv(msgId, false, "");
+                notifyRecv(msgId, false, "消息参数不完整");
                 return;
             }
             final String safeSaved = new File(savedName).getName();
             final String display = safeName(fileName != null && fileName.length() > 0 ? fileName : safeSaved);
             final String mediaKind = kind == null ? "file" : kind;
+            // 已接收过的文件优先直接打开，不再因重新查询 MediaStore 失败而强制重下。
+            Uri existing = findPublicUri(msgId, display, mediaKind, 0L);
+            if (existing != null) {
+                if (thenOpen) {
+                    notifyRecv(msgId, true, existing.toString());
+                    openPublic(msgId, existing.toString(), display);
+                } else {
+                    notifyRecv(msgId, true, existing.toString());
+                }
+                return;
+            }
+            if (server == null || server.length() == 0) {
+                notifyRecv(msgId, false, "未连接电脑，请重新扫码或检查电脑是否已打开");
+                return;
+            }
             saveExec.execute(new Runnable() {
                 @Override
                 public void run() {
                     try {
                         Uri uri = fetchToPublic(server, safeSaved, display, mediaKind, msgId);
                         if (uri == null) {
-                            notifyRecv(msgId, false, "");
+                            notifyRecv(msgId, false, "未获得可用文件，请重新接收");
                             return;
                         }
                         notifyRecv(msgId, true, uri.toString());
@@ -1349,7 +1410,7 @@ public class MainActivity extends Activity {
                             });
                         }
                     } catch (Exception e) {
-                        notifyRecv(msgId, false, "");
+                        notifyRecv(msgId, false, friendlyError(e));
                     }
                 }
             });
@@ -1471,6 +1532,10 @@ public class MainActivity extends Activity {
             // 第二级：公共目录里已经接收好的那一份
             long expectedSize = size > 0 ? size : sizeOfLocalMessage(msgId);
             Uri pub = findPublicUri(msgId, display, kind == null ? "file" : kind, expectedSize);
+            if (pub == null) {
+                // 老版本/其他下载器保存的文件可能没有 msgId 映射，回退到普通文件名查询。
+                pub = findPublicUri(display, kind == null ? "file" : kind);
+            }
             if (pub != null) {
                 openUri(pub, display, "");
                 return "public";
@@ -1648,6 +1713,11 @@ public class MainActivity extends Activity {
     }
 
     private Uri findPublicUri(String displayName, String kind, long expectedSize) {
+        if (expectedSize <= 0) {
+            // 点击打开时优先使用上一次成功接收的实际 URI；不强制重新读文件大小。
+            Uri existing = receivedUri(displayName, kind);
+            if (existing != null) return existing;
+        }
         if (displayName == null || displayName.length() == 0) {
             return null;
         }
@@ -1762,7 +1832,7 @@ public class MainActivity extends Activity {
                 target = DownloadProvider.uriFor(legacyOut);
             }
             completed = true;
-            rememberReceived(msgId, target, total);
+            rememberReceived(msgId, target, total, displayName, kind);
             return target;
         } finally {
             try { if (in != null) in.close(); } catch (Exception ignored) {}
@@ -1783,16 +1853,39 @@ public class MainActivity extends Activity {
     }
 
     /** 持久化 msgId → 实际 content URI；MediaStore 自动改名也不会把同名消息混起来。 */
-    private void rememberReceived(String msgId, Uri uri, long size) {
+    private void rememberReceived(String msgId, Uri uri, long size, String displayName, String kind) {
         if (msgId == null || msgId.length() == 0 || uri == null) return;
         try {
             JSONObject map = new JSONObject(prefs.getString(KEY_RECEIVED_MAP, "{}"));
             JSONObject item = new JSONObject();
             item.put("uri", uri.toString());
             item.put("size", size);
+            item.put("name", displayName == null ? "" : displayName);
+            item.put("kind", kind == null ? "file" : kind);
             map.put(msgId, item);
             prefs.edit().putString(KEY_RECEIVED_MAP, map.toString()).apply();
         } catch (Exception ignored) {}
+    }
+
+    private Uri receivedUri(String displayName, String kind) {
+        try {
+            JSONObject map = new JSONObject(prefs.getString(KEY_RECEIVED_MAP, "{}"));
+            java.util.Iterator<String> keys = map.keys();
+            String found = "";
+            while (keys.hasNext()) {
+                JSONObject item = map.optJSONObject(keys.next());
+                if (item != null && displayName.equals(item.optString("name", ""))
+                        && (kind == null || kind.equals(item.optString("kind", "file")))) {
+                    found = item.optString("uri", "");
+                }
+            }
+            if (found.length() == 0) return null;
+            Uri uri = Uri.parse(found);
+            // 厂商 MediaStore 行信息可能不完整，只要 URI 是本次成功接收的，就允许系统打开器尝试。
+            return uri;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private Uri receivedUri(String msgId, long expectedSize) {
@@ -1804,13 +1897,19 @@ public class MainActivity extends Activity {
             long savedSize = item.optLong("size", 0L);
             if (expectedSize > 0 && savedSize > 0 && savedSize != expectedSize) return null;
             Uri uri = Uri.parse(item.optString("uri", ""));
-            AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r");
-            if (afd == null) return null;
-            if (expectedSize > 0 && afd.getLength() > 0 && afd.getLength() != expectedSize) {
-                afd.close();
+            // 仅探测 URI 是否存在，不让部分厂商不完整的 openAssetFileDescriptor 实现阻塞系统打开。
+            try {
+                AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r");
+                if (afd != null) {
+                    long actual = afd.getLength();
+                    afd.close();
+                    if (expectedSize > 0 && actual > 0 && actual != expectedSize) return null;
+                }
+            } catch (SecurityException e) {
                 return null;
+            } catch (Exception ignored) {
+                // 读取探测失败时仍尝试系统打开，避免“本地存在却永远重下”。
             }
-            afd.close();
             return uri;
         } catch (Exception e) {
             return null;
@@ -1859,6 +1958,21 @@ public class MainActivity extends Activity {
         });
     }
 
+    private String friendlyError(Exception e) {
+        if (e == null) return "打开失败，请重试";
+        String msg = e.getMessage();
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException) {
+            return "连不上电脑，请检查电脑是否已打开并在同一 Wi-Fi";
+        }
+        if (e instanceof java.net.SocketTimeoutException) {
+            return "连接电脑超时，请检查网络后重试";
+        }
+        if (e instanceof SecurityException) {
+            return "文件读取权限已失效，请重新接收";
+        }
+        return (msg == null || msg.length() == 0) ? e.getClass().getSimpleName() : msg;
+    }
+
     private void notifyRecv(final String msgId, final boolean ok, final String uri) {
         if (msgId == null || msgId.length() == 0) {
             return;
@@ -1867,9 +1981,10 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 if (web != null) {
+                    String data = JSONObject.quote(uri == null ? "" : uri);
                     web.evaluateJavascript(
-                            "window.__onRecvDone && window.__onRecvDone('" + msgId + "',"
-                                    + ok + ",'" + uri + "');", null);
+                            "window.__onRecvDone && window.__onRecvDone(" + JSONObject.quote(msgId) + ","
+                                    + ok + "," + data + ");", null);
                 }
             }
         });
@@ -2068,6 +2183,15 @@ public class MainActivity extends Activity {
     // ================= 系统回调 =================
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        IntentResult scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (scan != null) {
+            if (scan.getContents() != null) {
+                loadServer(scan.getContents());
+            } else {
+                statusText.setText("已取消扫码，可重新扫码或手动输入地址");
+            }
+            return;
+        }
         if (requestCode != FILE_REQUEST) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
@@ -2100,6 +2224,18 @@ public class MainActivity extends Activity {
         }
         fileCallback.onReceiveValue(results);
         fileCallback = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startQrScan();
+            } else {
+                statusText.setText("扫码需要相机权限，也可手动输入电脑地址");
+            }
+        }
     }
 
     // ================= 本机原文件：msg_id -> original_uri 持久化映射 =================
@@ -2262,7 +2398,9 @@ public class MainActivity extends Activity {
                         startActivity(chooser);
                     }
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "无法打开文件", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this,
+                            "没有可打开此文件的应用，请安装对应阅读器（" + displayName + "）",
+                            Toast.LENGTH_LONG).show();
                 }
             }
         });

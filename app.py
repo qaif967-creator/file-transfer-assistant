@@ -649,9 +649,9 @@ HTML_CONTENT = r"""
 <meta name="theme-color" content="#F5F5F5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="文件传输助手">
+<meta name="apple-mobile-web-app-title" content="LinkDrop">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>文件传输助手</title>
+<title>LinkDrop</title>
 <style>
   :root {
     --bg: #F2F3F5;
@@ -939,7 +939,7 @@ HTML_CONTENT = r"""
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
   }
 
-  /* 微信文件传输助手的习惯：不分左右，全部靠右，来源和时间用灰色小字标在气泡上方 */
+  /* 微信LinkDrop的习惯：不分左右，全部靠右，来源和时间用灰色小字标在气泡上方 */
   .msg-wrap { display: flex; align-items: flex-start; width: 100%; justify-content: flex-end; }
   .msg-wrap.self, .msg-wrap.other { justify-content: flex-end; }
   /* 新消息：轻量上浮 + 缩放淡入 */
@@ -1576,102 +1576,47 @@ HTML_CONTENT = r"""
   }
   .chat { position: relative; z-index: 1; background: transparent; }
 
-  /* ===== 独立收藏夹页面层 ===== */
-  .fav-panel {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg);
-    visibility: hidden;
-    pointer-events: none;
-    will-change: transform, opacity;
-  }
-  .fav-panel.open { visibility: visible; pointer-events: auto; }
-  .fav-nav {
-    height: calc(52px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    padding: var(--safe-top, env(safe-area-inset-top, 0px)) 16px 0 8px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-    background: rgba(255, 255, 255, 0.72);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-  }
-  .fav-back {
+  /* 收藏模式只改变主界面的状态，不创建第二套导航或背景。 */
+  .app.fav-mode .brand { display: none; }
+  .fav-mode-title { display: none; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .app.fav-mode .fav-mode-title { display: flex; }
+  .fav-mode-back {
     border: none;
     background: transparent;
     color: #1C1C1E;
-    font-size: 15px;
-    height: 36px;
-    padding: 0 10px 0 6px;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-    transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
-  }
-  .fav-back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-  .fav-back:active { transform: scale(0.94); background: rgba(0, 0, 0, 0.06); }
-  .fav-title {
-    flex: 1;
-    min-width: 0;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .fav-list {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 16px 14px calc(28px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .fav-empty {
-    margin: 80px auto 0;
+    font: inherit;
     font-size: 14px;
-    color: var(--sub);
-    text-align: center;
-    line-height: 1.8;
-  }
-  .fav-list .msg-wrap.leaving {
-    transition: opacity .22s cubic-bezier(0.22, 1, 0.36, 1), transform .22s cubic-bezier(0.22, 1, 0.36, 1);
-    opacity: 0;
-    transform: scale(0.94);
-  }
-  /* 收藏夹里的取消收藏按钮 */
-  .fav-unstar {
-    border: none;
-    background: transparent;
-    color: var(--favorite);
-    font-size: 12px;
-    padding: 4px 8px;
-    margin-top: 6px;
-    border-radius: 10px;
-    cursor: pointer;
-    display: inline-flex;
+    line-height: 20px;
+    display: flex;
     align-items: center;
     gap: 4px;
-    align-self: flex-end;
-    -webkit-tap-highlight-color: transparent;
-    transition: background .14s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
+    padding: 8px 6px;
+    cursor: pointer;
+    white-space: nowrap;
   }
-  .fav-unstar svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-  .fav-unstar:active { transform: scale(0.92); background: rgba(0, 0, 0, 0.05); }
-
+  .fav-mode-back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; }
+  .fav-mode-title #favTitle { font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fav-exit {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    z-index: 20;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    height: 52px;
+    border: 1px solid var(--glass-border);
+    border-radius: 26px;
+    background: var(--glass-bg);
+    color: #1C1C1E;
+    font: inherit;
+    font-size: 15px;
+    box-shadow: var(--glass-shadow);
+    cursor: pointer;
+  }
+  .app.fav-mode .fav-exit { display: flex; }
+  .app.fav-mode .input-area { opacity: 0; pointer-events: none; }
   /* ===== 看图：页码胶囊 + 电脑端左右箭头 ===== */
   .iv-pager {
     position: fixed;
@@ -1755,8 +1700,15 @@ HTML_CONTENT = r"""
   <div class="header">
     <div class="brand" onclick="showDevices(this)" title="查看在线设备 / 修改本机名称">
       <span class="dot" id="statusDot"></span>
-      <span class="brand-title">文件传输助手</span>
+      <span class="brand-title">LinkDrop</span>
       <span class="online-count" id="onlineCount">连接中</span>
+    </div>
+    <div class="fav-mode-title">
+      <button class="fav-mode-back" onclick="closeFavPanel()" aria-label="退出收藏">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>返回</span>
+      </button>
+      <span id="favTitle">我的收藏</span>
     </div>
     <!-- 多选模式：左侧临时换成「已选 X 项」+ × 退出 -->
     <div class="sel-head" id="selHead">
@@ -1811,6 +1763,7 @@ HTML_CONTENT = r"""
     </button>
   </div>
 
+  <button class="fav-exit" onclick="closeFavPanel()">退出收藏</button>
   <div class="input-area">
     <input type="file" id="fileInput" multiple style="display:none">
     <input type="file" id="bgInput" accept="image/*" style="display:none">
@@ -1896,18 +1849,6 @@ HTML_CONTENT = r"""
     </button>
   </div>
   <button class="iv-glass iv-sheet-cancel" id="ivSheetCancel" onclick="closeIvSheet()">取消</button>
-</div>
-
-<!-- 独立收藏夹页面层：底下主聊天列表 DOM 与滚动位置完全不动 -->
-<div class="fav-panel" id="favPanel">
-  <div class="fav-nav">
-    <button class="fav-back" onclick="closeFavPanel()" title="返回" aria-label="返回">
-      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
-      <span>返回</span>
-    </button>
-    <div class="fav-title" id="favTitle">我的收藏</div>
-  </div>
-  <div class="fav-list" id="favList"></div>
 </div>
 
 <!-- 顶栏「⋯ 更多」菜单：与长按菜单同款浅色液态玻璃 -->
@@ -2050,9 +1991,8 @@ HTML_CONTENT = r"""
         allMessages = [];
         msgMap.clear();
         chatBox.innerHTML = '';
-        const fl = document.getElementById('favList');
-        if (fl) fl.innerHTML = '';
         favRenderCount();
+        if (favMode) showChatState('还没有收藏的内容\n在消息上长按即可收藏', false);
         return;
       }
       if (msg.type === 'ping') return;
@@ -2067,8 +2007,10 @@ HTML_CONTENT = r"""
         : null;
       if (tmp) { finalizePending(tmp.id, msg); return; }    // 替换临时气泡，不重复渲染
       allMessages.push(msg);
-      renderMessage(msg, true);
-      scrollToBottom(true);
+      if (!favMode) {
+        renderMessage(msg, true);
+        scrollToBottom(true);
+      }
     };
   }
 
@@ -2110,7 +2052,7 @@ HTML_CONTENT = r"""
       if (m && m.id) merged.set(m.id, m);
     });
     allMessages = Array.from(merged.values()).concat(pending);
-    renderAll();
+    renderCurrentView();
     showChatState(allMessages.length ? '' : '暂无消息，发个文字或文件试试', false);
     if (!silent || isNearBottom()) scrollToBottom(false);
   }
@@ -2128,7 +2070,7 @@ HTML_CONTENT = r"""
       list.forEach(m => {
         if (!m || !m.id || msgMap.has(m.id)) return;
         allMessages.push(m);
-        renderMessage(m, false);
+        if (!favMode) renderMessage(m, false);
         added++;
       });
       if (added) {
@@ -2146,9 +2088,7 @@ HTML_CONTENT = r"""
   window.__reloadHistory = function () { return loadHistory(true); };
 
   function renderAll() {
-    chatBox.innerHTML = '';
-    msgMap.clear();
-    allMessages.forEach(m => renderMessage(m, false));
+    renderCurrentView();
   }
 
   function isNearBottom() {
@@ -2362,7 +2302,7 @@ HTML_CONTENT = r"""
   }
 
   // ===== 手机端：收到即原名直存到系统公共目录 =====
-  // 图片/视频 → 相册 Pictures/文件传输助手；其他 → Download/文件传输助手
+  // 图片/视频 → 相册 Pictures/LinkDrop；其他 → Download/LinkDrop
   const AUTO_LIMIT = 200 * 1024 * 1024;   // 超过 200MB 不后台自动拉取
   const recvInFlight = new Set();
 
@@ -2464,7 +2404,8 @@ HTML_CONTENT = r"""
     if (ok) {
       if (msg) msg._localUri = uri;
     } else {
-      recvHint(id, '接收失败 · 点击重试', true);
+      const reason = String(uri || '').trim();
+      recvHint(id, (reason || '打开失败') + ' · 点击重试', true);
     }
   };
 
@@ -2484,7 +2425,10 @@ HTML_CONTENT = r"""
         try {
           level = window.Android.openFile(msg.id, msg.saved_name,
                                           msg.filename || '', mediaKind(msg), msg.size || 0) || '';
-        } catch (err) {}
+        } catch (err) {
+          toast('打开手机文件失败，请更新 App 后重试');
+          return;
+        }
         if (level === 'local' || level === 'public') return;
       }
       // 第三级兜底：原文件没了 / 权限失效 / 超 200MB 大文件，卡片内走进度条，下完自动打开
@@ -3504,7 +3448,7 @@ HTML_CONTENT = r"""
   function applyStarMark(id, starred) {
     const msg = msgMap.get(id);
     if (msg) msg.starred = starred;
-    [chatBox, document.getElementById('favList')].forEach(scope => {
+    [chatBox].forEach(scope => {
       if (!scope) return;
       const wrap = scope.querySelector(`.msg-wrap[data-id="${id}"]`);
       if (!wrap) return;
@@ -3524,19 +3468,11 @@ HTML_CONTENT = r"""
 
   function setStarred(id, starred) {
     applyStarMark(id, starred);
-    if (!starred) {
-      const fl = document.getElementById('favList');
-      const node = fl && fl.querySelector(`.msg-wrap[data-id="${id}"]`);
-      if (node && !node._leaving) node.remove();
-      if (fl && !fl.querySelector('.msg-wrap') && !fl.querySelector('.fav-empty')) {
-        const empty = document.createElement('div');
-        empty.className = 'fav-empty';
-        empty.textContent = '还没有收藏的内容\n在消息上长按即可收藏';
-        empty.style.whiteSpace = 'pre-line';
-        fl.appendChild(empty);
-      }
+    if (favMode) {
+      renderCurrentView();
+    } else {
+      favRenderCount();
     }
-    favRenderCount();
     toast(starred ? '已收藏' : '已取消收藏');
   }
 
@@ -3561,19 +3497,16 @@ HTML_CONTENT = r"""
     const wrap = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
     if (wrap) wrap.remove();
     cleanupDateSeps();
-    const fw = document.getElementById('favList');
-    const fwrap = fw && fw.querySelector(`.msg-wrap[data-id="${id}"]`);
-    if (fwrap) fwrap.remove();
     favRenderCount();
     refreshSelectUI();
   }
 
-  // ===== 独立收藏夹面板：主聊天列表 DOM 与滚动位置 100% 不动 =====
-  let favOpen = false;
-  const FAV_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  // ===== 收藏模式：直接筛选主聊天，不另开页面，共用悬浮顶栏和主聊天背景 =====
+  let favMode = false;
+  let favSavedScroll = 0;
 
   function favStarred() {
-    return allMessages.filter(m => m.starred).slice().reverse();   // 时间倒序
+    return allMessages.filter(m => m.starred).slice().reverse();
   }
 
   function favRenderCount() {
@@ -3581,60 +3514,33 @@ HTML_CONTENT = r"""
     if (t) t.textContent = `我的收藏 (${favStarred().length})`;
   }
 
-  function renderFavPanel() {
-    const list = document.getElementById('favList');
-    if (!list) return;
-    list.innerHTML = '';
-    const items = favStarred();
+  function renderCurrentView() {
+    chatBox.innerHTML = '';
+    msgMap.clear();
+    const items = favMode ? favStarred() : allMessages;
+    items.forEach(m => renderMessage(m, false));
     favRenderCount();
-    if (!items.length) {
-      const empty = document.createElement('div');
-      empty.className = 'fav-empty';
-      empty.textContent = '还没有收藏的内容\n在消息上长按即可收藏';
-      empty.style.whiteSpace = 'pre-line';
-      list.appendChild(empty);
-      return;
-    }
-    items.forEach(m => {
-      const node = createMessageNode(m, list);
-      list.appendChild(node);
-      const btn = document.createElement('button');
-      btn.className = 'fav-unstar';
-      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.95 5.6L12 16.4 6.95 19l.95-5.6-4-3.9 5.6-.8z"/><path d="M4 4l16 16"/></svg><span>取消收藏</span>';
-      btn.addEventListener('click', (e) => { e.stopPropagation(); unstarInFav(m.id, node); });
-      (node.querySelector('.msg-row') || node).appendChild(btn);
-    });
-  }
-
-  async function unstarInFav(id, node) {
-    if (!node || node._leaving) return;
-    node._leaving = true;
-    const ok = await toggleStar(id);
-    if (!ok) { node._leaving = false; return; }
-    node.classList.add('leaving');
-    setTimeout(() => node.remove(), 220);
+    if (!items.length) showChatState(favMode ? '还没有收藏的内容\n在消息上长按即可收藏' : '暂无消息，发个文字或文件试试', false);
   }
 
   function openFavPanel() {
-    const panel = document.getElementById('favPanel');
-    if (!panel || favOpen) return;
+    if (favMode) { closeFavPanel(); return; }
     if (selectMode) toggleSelectMode(false);
-    renderFavPanel();
-    favOpen = true;
-    panel.classList.add('open');
-    panel.animate([{ transform: 'translate3d(100%, 0, 0)' },
-                   { transform: 'translate3d(0, 0, 0)' }],
-                  { duration: 280, easing: FAV_EASE });
+    closeCtx();
+    favSavedScroll = chatBox.scrollTop;
+    favMode = true;
+    document.querySelector('.app').classList.add('fav-mode');
+    document.getElementById('favBtn').classList.add('on');
+    renderCurrentView();
   }
 
   function closeFavPanel() {
-    const panel = document.getElementById('favPanel');
-    if (!panel || !favOpen) return Promise.resolve();
-    favOpen = false;
-    const a = panel.animate([{ transform: 'translate3d(0, 0, 0)' },
-                             { transform: 'translate3d(100%, 0, 0)' }],
-                            { duration: 240, easing: FAV_EASE });
-    return waitAnim(a, 240).then(() => { panel.classList.remove('open'); });
+    if (!favMode) return;
+    favMode = false;
+    document.querySelector('.app').classList.remove('fav-mode');
+    document.getElementById('favBtn').classList.remove('on');
+    renderCurrentView();
+    requestAnimationFrame(() => { chatBox.scrollTop = favSavedScroll; });
   }
 
   // ===== 多选：输入胶囊淡出，多选栏原位顶替 =====
@@ -3906,18 +3812,6 @@ HTML_CONTENT = r"""
     const wrap = e.target.closest('.msg-wrap');
     e.preventDefault();
     // 阻止继续向上冒泡，避免子元素（<img>）和父气泡各触发一次
-    e.stopPropagation();
-    if (!wrap) return;
-    const msg = msgMap.get(wrap.dataset.id);
-    if (!msg) return;
-    const bubble = wrap.querySelector('.bubble') || wrap;
-    showCtx(e.clientX, e.clientY, msg, bubble.getBoundingClientRect());
-  });
-  // 收藏夹里的消息同样支持长按 / 右键菜单
-  document.getElementById('favList').addEventListener('contextmenu', (e) => {
-    if (e.target.closest && e.target.closest('textarea, input')) return;
-    const wrap = e.target.closest('.msg-wrap');
-    e.preventDefault();
     e.stopPropagation();
     if (!wrap) return;
     const msg = msgMap.get(wrap.dataset.id);
@@ -4612,23 +4506,26 @@ HTML_CONTENT = r"""
     }));
   }
 
+  let currentChatBg = null;
+
   function applyChatBg(blob) {
     const el = document.getElementById('chatBg');
     const appEl = document.querySelector('.app');
     if (!el) return;
+    currentChatBg = blob || null;
     if (el._url) { try { URL.revokeObjectURL(el._url); } catch (e) {} el._url = ''; }
     if (!blob) {
       el.style.backgroundImage = '';
       el.classList.remove('on');
       if (appEl) appEl.classList.remove('has-bg');
       hasCustomBg = false;
-      return;
+    } else {
+      el._url = URL.createObjectURL(blob);
+      el.style.backgroundImage = `url("${el._url}")`;
+      el.classList.add('on');
+      if (appEl) appEl.classList.add('has-bg');
+      hasCustomBg = true;
     }
-    el._url = URL.createObjectURL(blob);
-    el.style.backgroundImage = `url("${el._url}")`;
-    el.classList.add('on');
-    if (appEl) appEl.classList.add('has-bg');
-    hasCustomBg = true;
   }
 
   // 长边压到 1920px 以内，JPEG 质量 0.85
@@ -4690,8 +4587,8 @@ HTML_CONTENT = r"""
     }
   });
 
-  // 启动时把上次选的背景读回来
-  bgGet().then(blob => { if (blob) applyChatBg(blob); }).catch(() => {});
+  // 启动时把上次选的背景读回来；无论主背景是否存在，都正确初始化收藏夹跟随态。
+  bgGet().then(blob => applyChatBg(blob || null)).catch(() => applyChatBg(null));
 
   // ===== 系统返回键：先关浮层，主界面要连滑两次才退出 =====
   function handleBack() {
@@ -4704,7 +4601,7 @@ HTML_CONTENT = r"""
     if (dev.classList.contains('open')) { closeModal(dev); return true; }
     const qr = document.getElementById('qrModal');
     if (qr.classList.contains('open')) { closeModal(qr); return true; }
-    if (favOpen) { closeFavPanel(); return true; }
+    if (favMode) { closeFavPanel(); return true; }
     if (selectMode) { toggleSelectMode(false); return true; }
     return false;
   }
@@ -4768,7 +4665,7 @@ def run_server():
     try:
         with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
             SERVER_ERROR.append("已有实例在运行")
-            log(f"端口 {PORT} 已被占用，可能已有一个文件传输助手在运行")
+            log(f"端口 {PORT} 已被占用，可能已有一个LinkDrop在运行")
             return
     except OSError:
         pass
@@ -4814,7 +4711,7 @@ def show_error(text: str):
     try:
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(0, text, "文件传输助手", 0x10)
+        ctypes.windll.user32.MessageBoxW(0, text, "LinkDrop", 0x10)
     except Exception:
         print(text)
 
@@ -5027,7 +4924,7 @@ def open_window():
         # 允许下载：右键"另存为"时弹出系统保存对话框
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.create_window(
-            "文件传输助手",
+            "LinkDrop",
             url,
             width=460,
             height=740,
@@ -5071,7 +4968,7 @@ if __name__ == "__main__":
 
     lan_ip = get_lan_ip()
     print("=" * 45)
-    print("文件传输助手已启动！")
+    print("LinkDrop已启动！")
     print(f"本机访问: http://127.0.0.1:{PORT}")
     print(f"手机访问: http://{lan_ip}:{PORT}")
     print(f"数据目录: {BASE_DIR}")
@@ -5084,7 +4981,7 @@ if __name__ == "__main__":
         detail = SERVER_ERROR[0] if SERVER_ERROR else "未知原因"
         if detail == "已有实例在运行":
             show_error(
-                "文件传输助手已经在运行了。\n\n"
+                "LinkDrop已经在运行了。\n\n"
                 "请直接使用已经打开的那个窗口；如果没看到窗口，请在任务栏或任务管理器里查找。"
             )
         else:

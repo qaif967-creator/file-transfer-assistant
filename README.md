@@ -1,4 +1,4 @@
-# 文件传输助手
+# LinkDrop
 
 一个**局域网内**的「微信文件传输助手」：电脑与手机连同一个 Wi-Fi 即可免登录互传文字、图片和任意大文件。
 
@@ -16,7 +16,7 @@
 - 文字、图片、任意大文件互传，上传带进度
 - 收到即自动保存（电脑端按原名存 `ReceivedFiles/`）
 - 多设备实时同步，顶部显示在线设备数
-- 收藏夹、自定义聊天背景（本地 IndexedDB 保存）
+- 收藏模式与自定义聊天背景（与主聊天共用悬浮顶栏和背景，本地 IndexedDB 保存）
 - 沉浸式看图：全屏、左右滑动切图、手势返回、长按存相册
 - 多选批量转发 / 收藏 / 删除；消息长按复制、收藏、删除
 - 手机端可原生分享到微信 / QQ，本机与已接收文件点击秒开
@@ -49,7 +49,7 @@ PROJECT_STATE.md           详细项目状态与历次改动记录
 
 ### Windows 电脑端
 
-1. 下载并解压 `.zip`，找到 `文件传输助手.exe`，双击打开。
+1. 下载并解压 `.zip`，找到 `LinkDrop_v1.2.1_20261221_Windows.exe`，双击打开。
 2. 若 Windows 弹拦截提示，点「更多信息 → 仍要运行」；弹防火墙提示时勾选允许访问（否则手机连不上）。
 3. 程序打开后是独立窗口，右上角有二维码图标，手机扫码即可连接。
    收到文件按原名保存在 exe 同级的 `ReceivedFiles/` 文件夹。
@@ -65,7 +65,7 @@ PROJECT_STATE.md           详细项目状态与历次改动记录
 
 1. 把 APK 传到安卓手机并安装（若提示「未知来源」，按系统提示允许安装）；建议用同一版本覆盖旧版。
 2. 确保手机和电脑连同一个 Wi-Fi。打开 App 后会自动发现电脑，也可扫电脑端二维码连接。
-3. 接收文件：200MB 以内的图片/文件会自动静默保存——图片进相册「文件传输助手」，其他文件进「下载/文件传输助手」；超过 200MB 的文件点卡片手动接收。
+3. 接收文件：200MB 以内的图片/文件会自动静默保存——图片进相册「LinkDrop」，其他文件进「下载/LinkDrop」；超过 200MB 的文件点卡片手动接收。
 4. 发送文件：在 App 内选文件或系统分享到本 App；点底部输入框发文字，点加号发图片/文件。
 
 ---
@@ -77,7 +77,7 @@ PROJECT_STATE.md           详细项目状态与历次改动记录
 ```bash
 pip install fastapi uvicorn websockets pywebview pyinstaller
 python -m PyInstaller --noconfirm 文件传输助手.spec
-# 产物：dist/文件传输助手.exe
+# 产物：dist/LinkDrop_v1.2.1_20261221_Windows.exe
 ```
 
 ### Android APK（手工工具链）
@@ -85,7 +85,8 @@ python -m PyInstaller --noconfirm 文件传输助手.spec
 ```bash
 bash build_apk.sh
 # 需要 aapt2 / javac / d8 / zipalign / apksigner（Android SDK 34 + JDK 17）
-# 产物：android/build_out/ 下的 APK
+# 扫码依赖已内置在 android/libs/，无需 Gradle
+# 产物：dist/LinkDrop_v1.2.1_20261221_Android.apk
 ```
 
 ### 云端构建

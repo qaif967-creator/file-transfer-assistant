@@ -11,13 +11,24 @@ ANDROID_JAR=$SDK/platforms/android-34/android.jar
 OUT=$ROOT/android/build_out
 JAVA="$JDK/bin/java.exe"
 JAVAC="$JDK/bin/javac.exe"
-APK_OUT="$ROOT/dist/文件传输助手.apk"
+APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.2.1_20261221_Android.apk}"
+ZXING_AAR="$ROOT/android/libs/zxing-android-embedded.aar"
+ZXING_JAR="$ROOT/android/libs/zxing-core.jar"
+ZXING_DIR="$OUT/zxing-aar"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/dex"
 
 echo "[1/6] 编译资源"
+python - <<'PY'
+import os, zipfile
+root = os.environ.get('ROOT') or r'C:\Users\25802\WorkBuddy\2026-12-13-14-06-43'
+out = os.path.join(root, 'android', 'build_out')
+with zipfile.ZipFile(os.path.join(root, 'android', 'libs', 'zxing-android-embedded.aar')) as z:
+    z.extractall(os.path.join(out, 'zxing-aar'))
+PY
 "$BT/aapt2.exe" compile --dir "$ROOT/android/res" -o "$OUT/res.zip"
+"$BT/aapt2.exe" compile --dir "$ZXING_DIR/res" -o "$OUT/zxing-res.zip"
 
 echo "[2/6] 链接资源与清单"
 "$BT/aapt2.exe" link -o "$OUT/app-unsigned.apk" \
@@ -25,16 +36,25 @@ echo "[2/6] 链接资源与清单"
   --manifest "$ROOT/android/AndroidManifest.xml" \
   --min-sdk-version 24 --target-sdk-version 34 \
   --auto-add-overlay \
-  -R "$OUT/res.zip"
+  -R "$OUT/res.zip" -R "$OUT/zxing-res.zip"
 
 echo "[3/6] 编译 Java"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
+# Windows 原生 javac 的 classpath 必须是盘符路径，不能直接传 msys /c/... 路径。
+if command -v cygpath >/dev/null 2>&1; then
+  ANDROID_JAR_JAVA="$(cygpath -w "$ANDROID_JAR")"
+  JAVA_CP="$(cygpath -w "$ZXING_DIR/classes.jar");$(cygpath -w "$ZXING_JAR")"
+else
+  ANDROID_JAR_JAVA="$ANDROID_JAR"
+  JAVA_CP="$ZXING_DIR/classes.jar:$ZXING_JAR"
+fi
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_JAR_JAVA" \
+  "-cp" "$JAVA_CP" \
   -d "$OUT/classes" $(find "$ROOT/android/src" -name '*.java')
 
 echo "[4/6] 生成 dex"
 "$JAVA" -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 \
   --min-api 24 --lib "$ANDROID_JAR" --output "$OUT/dex" \
-  $(find "$OUT/classes" -name '*.class')
+  $(find "$OUT/classes" -name '*.class') "$ZXING_DIR/classes.jar" "$ZXING_JAR"
 
 echo "[5/6] 合并 dex 进 APK"
 python - <<'PY'

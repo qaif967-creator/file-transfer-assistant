@@ -1,4 +1,4 @@
-# 文件传输助手 — 项目状态
+# LinkDrop — 项目状态
 
 局域网「微信文件传输助手」。电脑端是单文件 FastAPI + pywebview 原生窗口，手机/平板端是手写 Android WebView 壳。免登录、不自动删除、支持文字 / 图片 / 任意大文件互传。
 
@@ -222,6 +222,15 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - 新增 `msgId → received URI + size` 持久化映射；查找公共目录文件同时校验大小和 pending 状态，避免同名消息打开错内容。
 - JS `hasPublic/openFile` 传 msgId 与 size；转发也携带 id/size。本机原文件绑定不再接受同名不同大小。
 - Android 9 以下先写 `.part` 后改名，避免直接覆盖同名旧文件；兼容旧版三参数桥接口。
+
+## 第六轮改动（原生扫码、收藏模式与 LinkDrop 品牌，2026-12-21）
+
+- Android 集成 ZXing Android Embedded，连接页提供原生「扫码连接电脑」，支持相机权限和扫码结果自动连接。
+- 文件打开保留旧桥接参数和实际接收 URI 回退，异常显示具体原因，不再笼统提示更新。
+- 收藏改为主聊天内模式：顶栏原位返回/标题、输入区退出、共用主背景，不再有独立收藏页与独立背景。
+- 产品品牌改为 LinkDrop；Android 包名、Provider、UDP 标识、仓库地址和旧数据键名保留。
+- 当前候选版本 `v1.2.1_20261221`，Android `versionCode=4`、`versionName=1.2.1`。
+- 新接收文件目录为 `Pictures/LinkDrop`、`Download/LinkDrop`；旧中文目录不迁移、不删除。
 
 ### 验证
 - 隔离临时目录回归：同名并发上传两份内容均保留、无 `.part`；中断上传无正式文件/临时文件残留。

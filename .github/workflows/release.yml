@@ -63,36 +63,34 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FileTransfer-EXE
-          path: dist/文件传输助手.exe
+          path: dist/LinkDrop_v1.2.1_20261221_Windows.exe
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: FileTransfer-APK
-          path: dist/文件传输助手.apk
+          path: dist/LinkDrop_v1.2.1_20261221_Android.apk
 
       # ---------------- Release（仅打 tag 时发布） ----------------
       - name: Prepare release assets
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          # action-gh-release 对中文附件名会退化成 default.*，这里改成 ASCII 文件名
-          cp "dist/文件传输助手.exe" "dist/FileTransferAssistant.exe"
-          cp "dist/文件传输助手.apk" "dist/FileTransferAssistant.apk"
-          ls -la dist/FileTransferAssistant.*
+          ls -la dist/LinkDrop_v1.2.1_20261221_*
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: 文件传输助手 ${{ github.ref_name }}
+          name: LinkDrop ${{ github.ref_name }}
           body: |
-            局域网文件传输助手 —— 电脑 EXE + 手机 APK
-            - 电脑端：FileTransferAssistant.exe（PyInstaller onefile，双击运行）
-            - 手机端：FileTransferAssistant.apk（Android，免登录）
+            LinkDrop —— 局域网免登录文件传输
+            - 电脑端：LinkDrop_v1.2.1_20261221_Windows.exe（PyInstaller onefile，双击运行）
+            - 手机端：LinkDrop_v1.2.1_20261221_Android.apk（原生扫码连接，免登录）
+            - 收藏改为主聊天内模式，与主界面共用悬浮顶栏和背景
             - iPhone：用 Safari 打开电脑端地址后「添加到主屏幕」
           files: |
-            dist/FileTransferAssistant.exe
-            dist/FileTransferAssistant.apk
+            dist/LinkDrop_v1.2.1_20261221_Windows.exe
+            dist/LinkDrop_v1.2.1_20261221_Android.apk
           draft: false
           prerelease: false
