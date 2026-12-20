@@ -53,14 +53,15 @@ PY
 
 echo "[6/6] 对齐并签名"
 KEYSTORE="${KEYSTORE:-$ROOT/android/keystore.jks}"
-# 转成 Windows 原生路径，避免 msys 风格路径在 java.exe 下解析失败（apksigner Bad pathname）
+# 给 java.exe 的路径用「正斜杠 mixed 风格」（D:/a/...）：
+# 不用 cygpath -w 的反斜杠路径，否则 bash 传参时 \a \f 会被当转义，java 报 Bad pathname。
 if command -v cygpath >/dev/null 2>&1; then
-  KEYSTORE="$(cygpath -w "$KEYSTORE")"
-  APK_OUT_WIN="$(cygpath -w "$APK_OUT")"
-  ALIGNED_WIN="$(cygpath -w "$OUT/app-aligned.apk")"
+  KEYSTORE="$(cygpath -m "$KEYSTORE")"
+  APK_OUT_WIN="$(cygpath -m "$APK_OUT")"
+  ALIGNED_WIN="$(cygpath -m "$OUT/app-aligned.apk")"
 else
-  APK_OUT_WIN="$APK_OUT"
-  ALIGNED_WIN="$OUT/app-aligned.apk"
+  APK_OUT_WIN="${APK_OUT//\\//}"
+  ALIGNED_WIN="${OUT//\\//}/app-aligned.apk"
 fi
 KS_PASS="${KS_PASS:-android}"
 KEY_PASS="${KEY_PASS:-android}"
