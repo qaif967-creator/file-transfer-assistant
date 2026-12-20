@@ -25,7 +25,13 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # 这些库与本软件无关，避免本机安装的额外依赖被打进 onefile 安装包。
+    excludes=[
+        'numpy', 'pandas', 'scipy', 'matplotlib', 'PIL',
+        'playwright', 'selenium', 'pyppeteer',
+        'PyQt5', 'PyQt6', 'PySide2', 'PySide6', 'tkinter',
+        'pytest', 'IPython', 'notebook',
+    ],
     noarchive=False,
     optimize=0,
 )

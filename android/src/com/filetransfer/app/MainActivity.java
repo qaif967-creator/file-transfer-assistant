@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     private static final String KEY_DEVICE_NAME = "device_name";
     private static final String KEY_LOCAL_PENDING = "local_pending";
     private static final String KEY_LOCAL_MAP = "local_map";
+    private static final String KEY_RECEIVED_MAP = "received_map";
     private static final String DIR_NAME = "文件传输助手";
 
     private FrameLayout root;
@@ -1357,10 +1358,17 @@ public class MainActivity extends Activity {
         /** 网页问：公共目录里这份文件是否已经存在？返回 content:// URI，没有返回空串 */
         @JavascriptInterface
         public String hasPublic(final String fileName, final String kind) {
+            return hasPublic("", fileName, kind, 0L);
+        }
+
+        /** 按消息身份查已接收文件；旧版网页仍可用文件名查询（大小未知时不阻止兼容逻辑）。 */
+        @JavascriptInterface
+        public String hasPublic(final String msgId, final String fileName,
+                                final String kind, final long size) {
             if (fileName == null || fileName.length() == 0) {
                 return "";
             }
-            Uri u = findPublicUri(safeName(fileName), kind == null ? "file" : kind);
+            Uri u = findPublicUri(msgId, safeName(fileName), kind == null ? "file" : kind, size);
             return u == null ? "" : u.toString();
         }
 
@@ -1446,6 +1454,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String openFile(final String msgId, final String savedName,
                                final String fileName, final String kind) {
+            return openFile(msgId, savedName, fileName, kind, 0L);
+        }
+
+        @JavascriptInterface
+        public String openFile(final String msgId, final String savedName,
+                               final String fileName, final String kind, final long size) {
             final String display = safeName(fileName != null && fileName.length() > 0
                     ? fileName : "file");
             // 第一级：本机自己发出的原文件
@@ -1455,7 +1469,8 @@ public class MainActivity extends Activity {
                 return "local";
             }
             // 第二级：公共目录里已经接收好的那一份
-            Uri pub = findPublicUri(display, kind == null ? "file" : kind);
+            long expectedSize = size > 0 ? size : sizeOfLocalMessage(msgId);
+            Uri pub = findPublicUri(msgId, display, kind == null ? "file" : kind, expectedSize);
             if (pub != null) {
                 openUri(pub, display, "");
                 return "public";
@@ -1558,9 +1573,11 @@ public class MainActivity extends Activity {
                             }
                             String display = safeName(name.length() > 0 ? name : new File(saved).getName());
                             String kind = kindOf(display, type);
-                            Uri u = findPublicUri(display, kind);
+                            String msgId = o.optString("id", "");
+                            long size = o.optLong("size", 0L);
+                            Uri u = findPublicUri(msgId, display, kind, size);
                             if (u == null) {
-                                u = fetchToPublic(server, new File(saved).getName(), display, kind, "");
+                                u = fetchToPublic(server, new File(saved).getName(), display, kind, msgId);
                             }
                             if (u != null) {
                                 uris.add(u);
@@ -1617,8 +1634,20 @@ public class MainActivity extends Activity {
         return MediaStore.Downloads.EXTERNAL_CONTENT_URI;
     }
 
-    /** 在系统公共目录里找同名文件，找到就返回可直接交给系统的 content:// URI */
+    /** 优先按 msgId 找实际接收 URI；没有映射时仅允许「文件名 + 大小」精确匹配。 */
+    private Uri findPublicUri(String msgId, String displayName, String kind, long expectedSize) {
+        Uri mapped = receivedUri(msgId, expectedSize);
+        if (mapped != null) {
+            return mapped;
+        }
+        return findPublicUri(displayName, kind, expectedSize);
+    }
+
     private Uri findPublicUri(String displayName, String kind) {
+        return findPublicUri(displayName, kind, 0L);
+    }
+
+    private Uri findPublicUri(String displayName, String kind, long expectedSize) {
         if (displayName == null || displayName.length() == 0) {
             return null;
         }
@@ -1628,11 +1657,18 @@ public class MainActivity extends Activity {
             Cursor c = null;
             try {
                 c = getContentResolver().query(base,
-                        new String[]{MediaStore.MediaColumns._ID},
+                        new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE,
+                                MediaStore.MediaColumns.IS_PENDING},
                         MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
                                 + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?",
                         new String[]{displayName, rel + "%"}, null);
                 if (c != null && c.moveToFirst()) {
+                    if (c.getLong(2) != 0) {
+                        return null;
+                    }
+                    if (expectedSize > 0 && c.getLong(1) != expectedSize) {
+                        return null;
+                    }
                     return Uri.withAppendedPath(base, String.valueOf(c.getLong(0)));
                 }
             } catch (Exception ignored) {
@@ -1648,7 +1684,7 @@ public class MainActivity extends Activity {
                         ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS),
                 DIR_NAME);
         File f = new File(dir, displayName);
-        if (f.exists() && f.length() > 0) {
+        if (f.exists() && f.length() > 0 && (expectedSize <= 0 || f.length() == expectedSize)) {
             return DownloadProvider.uriFor(f);
         }
         return null;
@@ -1661,6 +1697,12 @@ public class MainActivity extends Activity {
             return null;
         }
         HttpURLConnection conn = null;
+        InputStream in = null;
+        OutputStream os = null;
+        Uri target = null;
+        File legacyOut = null;
+        File legacyTemp = null;
+        boolean completed = false;
         try {
             conn = (HttpURLConnection) new URL(server + "/files/" + Uri.encode(savedName)).openConnection();
             conn.setConnectTimeout(10000);
@@ -1669,9 +1711,8 @@ public class MainActivity extends Activity {
                 throw new Exception("HTTP " + conn.getResponseCode());
             }
             final long total = conn.getContentLength();
-            InputStream in = conn.getInputStream();
+            in = conn.getInputStream();
             String mime = guessMime(displayName);
-            Uri target;
 
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues cv = new ContentValues();
@@ -1683,15 +1724,18 @@ public class MainActivity extends Activity {
                 if (target == null) {
                     throw new Exception("无法创建文件");
                 }
-                OutputStream os = getContentResolver().openOutputStream(target);
+                os = getContentResolver().openOutputStream(target);
                 if (os == null) {
                     throw new Exception("无法写入");
                 }
                 pump(in, os, total, msgId);
                 os.close();
+                os = null;
                 cv.clear();
                 cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                getContentResolver().update(target, cv, null, null);
+                if (getContentResolver().update(target, cv, null, null) <= 0) {
+                    throw new Exception("无法发布文件");
+                }
             } else {
                 File dir = new File(Environment.getExternalStoragePublicDirectory(
                         ("image".equals(kind) || "video".equals(kind))
@@ -1701,20 +1745,85 @@ public class MainActivity extends Activity {
                     //noinspection ResultOfMethodCallIgnored
                     dir.mkdirs();
                 }
-                File out = new File(dir, displayName);
-                FileOutputStream os = new FileOutputStream(out);
+                legacyOut = new File(dir, displayName);
+                legacyTemp = new File(dir, displayName + ".part");
+                if (legacyTemp.exists() && !legacyTemp.delete()) {
+                    throw new Exception("无法清理旧临时文件");
+                }
+                os = new FileOutputStream(legacyTemp);
                 pump(in, os, total, msgId);
                 os.close();
+                os = null;
+                if (!legacyTemp.renameTo(legacyOut)) {
+                    throw new Exception("无法发布文件");
+                }
                 MediaScannerConnection.scanFile(this,
-                        new String[]{out.getAbsolutePath()}, new String[]{mime}, null);
-                target = DownloadProvider.uriFor(out);
+                        new String[]{legacyOut.getAbsolutePath()}, new String[]{mime}, null);
+                target = DownloadProvider.uriFor(legacyOut);
             }
-            in.close();
+            completed = true;
+            rememberReceived(msgId, target, total);
             return target;
         } finally {
+            try { if (in != null) in.close(); } catch (Exception ignored) {}
+            try { if (os != null) os.close(); } catch (Exception ignored) {}
+            if (!completed) {
+                if (target != null && Build.VERSION.SDK_INT >= 29) {
+                    try { getContentResolver().delete(target, null, null); } catch (Exception ignored) {}
+                }
+                if (legacyTemp != null && legacyTemp.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    legacyTemp.delete();
+                }
+            }
             if (conn != null) {
                 conn.disconnect();
             }
+        }
+    }
+
+    /** 持久化 msgId → 实际 content URI；MediaStore 自动改名也不会把同名消息混起来。 */
+    private void rememberReceived(String msgId, Uri uri, long size) {
+        if (msgId == null || msgId.length() == 0 || uri == null) return;
+        try {
+            JSONObject map = new JSONObject(prefs.getString(KEY_RECEIVED_MAP, "{}"));
+            JSONObject item = new JSONObject();
+            item.put("uri", uri.toString());
+            item.put("size", size);
+            map.put(msgId, item);
+            prefs.edit().putString(KEY_RECEIVED_MAP, map.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private Uri receivedUri(String msgId, long expectedSize) {
+        if (msgId == null || msgId.length() == 0) return null;
+        try {
+            JSONObject map = new JSONObject(prefs.getString(KEY_RECEIVED_MAP, "{}"));
+            JSONObject item = map.optJSONObject(msgId);
+            if (item == null) return null;
+            long savedSize = item.optLong("size", 0L);
+            if (expectedSize > 0 && savedSize > 0 && savedSize != expectedSize) return null;
+            Uri uri = Uri.parse(item.optString("uri", ""));
+            AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r");
+            if (afd == null) return null;
+            if (expectedSize > 0 && afd.getLength() > 0 && afd.getLength() != expectedSize) {
+                afd.close();
+                return null;
+            }
+            afd.close();
+            return uri;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private long sizeOfLocalMessage(String msgId) {
+        try {
+            JSONObject map = new JSONObject(prefs.getString(KEY_LOCAL_MAP, "{}"));
+            JSONObject item = map.optJSONObject(msgId);
+            return item == null ? 0L : item.optLong("size", 0L);
+        } catch (Exception e) {
+            return 0L;
         }
     }
 
@@ -2051,11 +2160,10 @@ public class MainActivity extends Activity {
             int hit = -1;
             for (int i = arr.length() - 1; i >= 0; i--) {
                 JSONObject o = arr.getJSONObject(i);
-                if (want.length() > 0 && want.equals(o.optString("name", ""))) {
+                if (want.length() > 0 && want.equals(o.optString("name", ""))
+                        && (size <= 0 || o.optLong("size", 0L) == size)) {
                     hit = i;
-                    if (size > 0 && o.optLong("size", 0L) == size) {
-                        break;   // 名字和大小都对上，最稳
-                    }
+                    break;   // 同名不同大小绝不能绑错本机原文件
                 }
             }
             if (hit < 0) {

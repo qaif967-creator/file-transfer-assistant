@@ -1,5 +1,6 @@
 import ctypes
 import io
+import ipaddress
 import json
 import os
 import re
@@ -76,28 +77,105 @@ app = FastAPI(lifespan=lifespan)
 
 
 # ================= 工具函数 =================
+def _interface_ipv4():
+    """列出真实网卡 IPv4，优先 Windows ipconfig；失败时回退主机名解析。"""
+    found = []
+    if os.name == "nt":
+        try:
+            output = subprocess.check_output(
+                ["ipconfig"], text=True, encoding="gbk", errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            section = ""
+            for line in output.splitlines():
+                if line and not line[0].isspace():
+                    section = line.strip().lower()
+                match = re.search(r"IPv4[^\d]*(\d+(?:\.\d+){3})", line)
+                if match:
+                    found.append((section, match.group(1)))
+        except Exception:
+            pass
+    if not found:
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                found.append(("", info[4][0]))
+        except Exception:
+            pass
+    # 保持网卡顺序，去重。
+    return list(dict.fromkeys(found))
+
+
+def _ip_score(section: str, ip: str) -> int:
+    """真实局域网优先，代理/VPN/热点/自动配置地址降权。"""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return -10000
+    if addr.is_loopback or addr.is_link_local or addr.is_unspecified:
+        return -10000
+    # Mihomo/Clash 等 fake-ip 网段，绝不是手机可访问的家庭 LAN 地址。
+    if addr in ipaddress.ip_network("198.18.0.0/15"):
+        return -9000
+    if not addr.is_private:
+        return -8000
+    text = (section or "").lower()
+    score = 100
+    if any(k in text for k in ("mihomo", "clash", "tap", "tun", "vpn", "wintun", "loopback")):
+        score -= 500
+    if any(k in text for k in ("wlan", "wi-fi", "wifi", "无线", "以太网", "ethernet")):
+        score += 80
+    if any(k in text for k in ("本地连接*", "local area connection*", "热点", "hotspot")):
+        score -= 40
+    # Windows 移动热点常见地址，仅在无正常 LAN 时作为候选。
+    if ip == "192.168.137.1":
+        score -= 80
+    return score
+
+
 def get_lan_ip() -> str:
-    """获取本机局域网 IP"""
+    """选择手机能访问的真实局域网地址，不再被代理 fake-ip 网卡误导。"""
+    candidates = _interface_ipv4()
+    if candidates:
+        section, ip = max(candidates, key=lambda item: _ip_score(*item))
+        if _ip_score(section, ip) > -1000:
+            return ip
+    # 跨平台兜底：只接受正常私网地址，不能接受 fake-ip 回环。
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
+        s.connect(("192.168.255.255", 9))
         ip = s.getsockname()[0]
         s.close()
-        return ip
+        if _ip_score("", ip) > -1000:
+            return ip
     except Exception:
-        return "127.0.0.1"
+        pass
+    return "127.0.0.1"
+
+
+def _broadcast_targets(ip: str):
+    """同时发全局广播和真实网段定向广播，兼容手机/路由器过滤全局广播。"""
+    targets = {"255.255.255.255"}
+    try:
+        addr = ipaddress.ip_address(ip)
+        if addr.is_private and not addr.is_loopback and not addr.is_link_local:
+            targets.add(str(ipaddress.ip_network(f"{ip}/24", strict=False).broadcast_address))
+    except ValueError:
+        pass
+    return sorted(targets)
 
 
 def discovery_beacon():
-    """向局域网广播本服务地址，供手机 App 自动发现电脑端"""
+    """向真实局域网广播本服务地址，供手机 App 自动发现电脑端。"""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     payload = f"FILETRANSFER|{PORT}".encode("utf-8")
     while True:
-        try:
-            sock.sendto(payload, ("255.255.255.255", DISCOVERY_PORT))
-        except Exception:
-            pass
+        ip = get_lan_ip()
+        for target in _broadcast_targets(ip):
+            try:
+                sock.sendto(payload, (target, DISCOVERY_PORT))
+            except Exception:
+                pass
         time.sleep(1.0)
 
 
@@ -105,18 +183,33 @@ _history_lock = threading.Lock()
 
 
 def load_history() -> List[dict]:
+    """读取历史；解析失败要留下可诊断信息，不能把坏文件当成空历史。"""
     if HISTORY_FILE.exists():
         try:
-            return json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
-        except Exception:
+            messages = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            if not isinstance(messages, list):
+                raise ValueError("history.json 顶层不是数组")
+            return messages
+        except Exception as e:
+            log(f"历史记录读取失败: {type(e).__name__}: {e}")
             return []
     return []
 
 
 def save_history(messages: List[dict]):
-    HISTORY_FILE.write_text(
-        json.dumps(messages, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    """临时文件 + 原子替换，避免进程中断留下半截 JSON。调用方须持锁。"""
+    tmp = HISTORY_FILE.with_name(HISTORY_FILE.name + ".tmp")
+    try:
+        tmp.write_text(
+            json.dumps(messages, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        os.replace(tmp, HISTORY_FILE)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 def append_message(msg: dict):
@@ -160,6 +253,25 @@ def unique_path(directory: Path, filename: str) -> Path:
         if not candidate.exists():
             return candidate
         index += 1
+
+
+def reserve_upload_path(filename: str):
+    """原子创建 .part 临时文件，防止并发同名上传互相截断。"""
+    stem, dot, ext = filename.rpartition(".")
+    if not dot:
+        stem, ext = filename, ""
+    for index in range(10000):
+        suffix = "" if index == 0 else f" ({index})"
+        final_name = f"{stem}{suffix}{dot}{ext}" if index else filename
+        part = RECEIVED_DIR / (final_name + ".part")
+        try:
+            fd = os.open(str(part), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            return os.fdopen(fd, "wb"), part, RECEIVED_DIR / final_name
+        except FileExistsError:
+            # 正式文件已存在，或另一个上传正在使用这个临时文件。
+            if index == 0 or (RECEIVED_DIR / final_name).exists():
+                continue
+    raise RuntimeError("无法分配文件名，请稍后重试")
 
 
 def resolve_saved(saved_name: str):
@@ -310,7 +422,12 @@ async def get_history(after_seq: int = 0):
 @app.get("/api/info")
 async def get_info():
     ip = get_lan_ip()
-    return {"url": f"http://{ip}:{PORT}"}
+    return {
+        "url": f"http://{ip}:{PORT}",
+        "service": "file-transfer-assistant",
+        "ip": ip,
+        "port": PORT,
+    }
 
 
 @app.get("/api/qrcode")
@@ -333,25 +450,36 @@ async def upload_file(
     file: UploadFile = File(...),
     sender_id: str = Form(...),
     device_name: str = Form("未知设备"),
+    client_id: str = Form(""),
 ):
     original_name = safe_filename(file.filename or "未命名文件")
     ext = Path(original_name).suffix.lower()
-    # 收到即原名直存：同名自动按「文件名 (1).后缀」递增，绝不覆盖
-    save_path = unique_path(RECEIVED_DIR, original_name)
-    saved_name = save_path.name
-
-    # 流式写入，防止大文件爆内存
+    # 先写独立 .part，完整接收后才发布正式文件；中断绝不留下半截文件。
     total_size = 0
-    with open(save_path, "wb") as f:
-        while chunk := await file.read(1024 * 1024):  # 每次读 1MB
-            f.write(chunk)
-            total_size += len(chunk)
+    stream, part_path, save_path = reserve_upload_path(original_name)
+    saved_name = save_path.name
+    try:
+        with stream:
+            while chunk := await file.read(1024 * 1024):  # 每次读 1MB，防止大文件爆内存
+                stream.write(chunk)
+                total_size += len(chunk)
+        os.replace(part_path, save_path)
+    except Exception:
+        try:
+            part_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        log(f"上传失败，已清理临时文件: {original_name}")
+        raise
+    finally:
+        await file.close()
 
     is_image = ext in {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
     msg = {
         "id": uuid.uuid4().hex,
         "type": "image" if is_image else "file",
         "sender_id": sender_id,
+        "client_id": client_id[:80],
         "device_name": device_name,
         "filename": original_name,
         "saved_name": saved_name,
@@ -416,7 +544,8 @@ VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v"}
 
 @app.delete("/api/clear")
 async def clear_history():
-    save_history([])
+    with _history_lock:
+        save_history([])
     await manager.broadcast({"type": "clear"})
     return {"status": "ok"}
 
@@ -424,11 +553,12 @@ async def clear_history():
 @app.delete("/api/message/{msg_id}")
 async def delete_message(msg_id: str, with_file: int = 0):
     """删除单条消息；with_file=1 时同时删除本地文件"""
-    messages = load_history()
-    target = next((m for m in messages if m.get("id") == msg_id), None)
-    if target is None:
-        return {"status": "not_found"}
-    save_history([m for m in messages if m.get("id") != msg_id])
+    with _history_lock:
+        messages = load_history()
+        target = next((m for m in messages if m.get("id") == msg_id), None)
+        if target is None:
+            return {"status": "not_found"}
+        save_history([m for m in messages if m.get("id") != msg_id])
     if with_file and target.get("saved_name"):
         f = resolve_saved(target["saved_name"])
         if f is not None:
@@ -446,9 +576,10 @@ async def delete_batch(payload: dict = Body(...)):
     ids = set(payload.get("ids") or [])
     if not ids:
         return {"status": "ok", "deleted": 0}
-    messages = load_history()
-    kept = [m for m in messages if m.get("id") not in ids]
-    save_history(kept)
+    with _history_lock:
+        messages = load_history()
+        kept = [m for m in messages if m.get("id") not in ids]
+        save_history(kept)
     await manager.broadcast({"type": "delete_batch", "ids": list(ids)})
     return {"status": "ok", "deleted": len(messages) - len(kept)}
 
@@ -456,17 +587,18 @@ async def delete_batch(payload: dict = Body(...)):
 @app.post("/api/star/{msg_id}")
 async def toggle_star(msg_id: str):
     """收藏 / 取消收藏"""
-    messages = load_history()
-    starred = False
-    for m in messages:
-        if m.get("id") == msg_id:
-            starred = not bool(m.get("starred"))
-            if starred:
-                m["starred"] = True
-            else:
-                m.pop("starred", None)
-            break
-    save_history(messages)
+    with _history_lock:
+        messages = load_history()
+        starred = False
+        for m in messages:
+            if m.get("id") == msg_id:
+                starred = not bool(m.get("starred"))
+                if starred:
+                    m["starred"] = True
+                else:
+                    m.pop("starred", None)
+                break
+        save_history(messages)
     await manager.broadcast({"type": "star", "id": msg_id, "starred": starred})
     return {"status": "ok", "starred": starred}
 
@@ -513,7 +645,7 @@ HTML_CONTENT = r"""
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#F5F5F5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -529,13 +661,24 @@ HTML_CONTENT = r"""
     --self: #95EC69;
     --other: #FFFFFF;
     --text: #191919;
-    --sub: #8C8C8C;
-    --link: #576B95;
+    --sub: #62676D;
+    --link: #36558B;
+    --danger: #FA5151;
+    --favorite: #B96A00;
+    --glass-bg: rgba(255, 255, 255, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.76);
+    --glass-shadow: 0 6px 24px rgba(0, 0, 0, 0.07);
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
     /* 安全区不在这里给默认值：Android WebView 由原生层注入已经除以 density 的 CSS 逻辑像素，
        普通手机浏览器则回退到 env(safe-area-inset-*)。 */
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid #07843F;
+    outline-offset: 2px;
+  }
+  button:disabled { cursor: default; opacity: .38; transform: none !important; }
   html, body { height: 100%; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -610,11 +753,11 @@ HTML_CONTENT = r"""
     right: 12px;
     height: 48px;
     padding: 0 6px 0 14px;
-    background: rgba(255, 255, 255, 0.72);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.82);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.07), inset 0 1px 1px rgba(255, 255, 255, 0.92);
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow), inset 0 1px 1px rgba(255, 255, 255, 0.82);
     border-radius: 26px;
     display: flex;
     align-items: center;
@@ -625,7 +768,7 @@ HTML_CONTENT = r"""
     transition: background .25s ease, border-color .25s ease, box-shadow .25s ease;
   }
   .app.has-bg .header {
-    background: rgba(255, 255, 255, 0.58);
+    background: rgba(255, 255, 255, 0.66);
     border: 1px solid rgba(255, 255, 255, 0.75);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.9);
   }
@@ -640,9 +783,15 @@ HTML_CONTENT = r"""
     user-select: none;
     /* 标题任何宽度下都不许折行 */
     white-space: nowrap;
-    flex-shrink: 0;
+    flex: 1 1 auto;
+    min-width: 0;
   }
-  .brand-title { white-space: nowrap; flex-shrink: 0; }
+  .brand-title {
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .online-count {
     font-size: 11.5px;
     font-weight: 500;
@@ -653,6 +802,9 @@ HTML_CONTENT = r"""
     background: rgba(0, 0, 0, 0.05);
     white-space: nowrap;
     flex-shrink: 0;
+  }
+  .app.has-bg .input-area, .app.has-bg .sel-bar {
+    background: rgba(255, 255, 255, 0.66);
   }
   .app.has-bg .online-count {
     background: rgba(0, 0, 0, 0.08);
@@ -695,10 +847,10 @@ HTML_CONTENT = r"""
     flex-shrink: 0;
   }
   .dot.offline { background: #FA5151; box-shadow: 0 0 0 3px rgba(250, 81, 81, 0.16); }
-  .actions { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
+  .actions { display: flex; align-items: center; gap: 0; flex-shrink: 0; }
   .ibtn {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     border: none;
     background: transparent;
     border-radius: 50%;
@@ -713,6 +865,20 @@ HTML_CONTENT = r"""
   .ibtn:hover { background: rgba(0, 0, 0, 0.06); }
   .ibtn:active { transform: scale(0.92); background: rgba(0, 0, 0, 0.09); }
   .ibtn.on { color: var(--green); }
+  @media (max-width: 600px) {
+    .header { left: 8px; right: 8px; padding-left: 10px; padding-right: 2px; }
+    .brand { gap: 5px; font-size: 14px; }
+    .online-count { font-size: 11px; padding: 2px 5px; }
+    .ibtn { width: 40px; height: 44px; }
+  }
+  @media (max-width: 360px) {
+    .online-count { display: none; }
+    .brand-title { font-size: 13px; }
+    .ibtn { width: 38px; }
+  }
+  @media (min-width: 861px) {
+    .ibtn { width: 36px; height: 36px; }
+  }
 
   /* ===== 聊天区 ===== */
   .chat {
@@ -728,6 +894,24 @@ HTML_CONTENT = r"""
   }
   .chat::-webkit-scrollbar { width: 6px; }
   .chat::-webkit-scrollbar-thumb { background: rgba(0,0,0,.14); border-radius: 3px; }
+  .chat-state {
+    margin: auto;
+    max-width: 280px;
+    padding: 28px 20px;
+    text-align: center;
+    color: var(--sub);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .chat-state button {
+    margin-top: 10px;
+    border: 1px solid rgba(0,0,0,.08);
+    border-radius: 16px;
+    padding: 6px 16px;
+    background: rgba(255,255,255,.8);
+    color: #191919;
+    cursor: pointer;
+  }
 
   /* 居中时间分隔胶囊（日期 + 星期 + 具体时间，5 分钟自动聚合） */
   .date-sep {
@@ -741,7 +925,7 @@ HTML_CONTENT = r"""
     font-size: 11px;
     line-height: 1.35;
     letter-spacing: 0.2px;
-    color: #848B94;
+    color: #666A70;
     background: rgba(0, 0, 0, 0.05);
     padding: 3px 11px;
     border-radius: 11px;
@@ -768,7 +952,7 @@ HTML_CONTENT = r"""
   .msg-row.self, .msg-row.other { align-items: flex-end; }
   .msg-meta {
     font-size: 11px;
-    color: #A6A6A6;
+    color: #666A70;
     margin: 0 2px 4px;
     display: flex;
     align-items: center;
@@ -785,7 +969,7 @@ HTML_CONTENT = r"""
     margin: 0 0 5px;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
   }
-  .star-mark { color: #F5A623; font-size: 11px; }
+  .star-mark { color: var(--favorite); font-size: 11px; }
 
   .bubble {
     position: relative;
@@ -864,8 +1048,11 @@ HTML_CONTENT = r"""
     line-height: 1.35;
     color: var(--text);
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
   }
   .file-size { font-size: 12px; color: var(--sub); margin-top: 3px; line-height: 1.3; }
   .file-ico { width: 40px; height: 40px; flex-shrink: 0; }
@@ -938,11 +1125,11 @@ HTML_CONTENT = r"""
     bottom: calc(12px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
     z-index: 21;
     padding: 6px 4px;
-    background: rgba(255, 255, 255, 0.58);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.75);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow), inset 0 1px 1px rgba(255, 255, 255, 0.82);
     border-radius: 28px;
     align-items: stretch;
     justify-content: space-between;
@@ -983,7 +1170,7 @@ HTML_CONTENT = r"""
     flex-shrink: 0;
   }
   .sel-act:active { transform: scale(0.92); background: rgba(0, 0, 0, 0.06); }
-  .sel-act.danger { color: #FF3B30; }
+  .sel-act.danger { color: var(--danger); }
   .chip {
     border: none;
     background: #F2F3F5;
@@ -1030,11 +1217,11 @@ HTML_CONTENT = r"""
     display: flex;
     align-items: flex-end;
     gap: 8px;
-    background: rgba(255, 255, 255, 0.58);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.75);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow), inset 0 1px 1px rgba(255, 255, 255, 0.82);
     border-radius: 28px;
   }
   /* 电脑端宽屏：聊天是一张居中的卡片，玻璃条要跟着卡片走，所以回到绝对定位 */
@@ -1364,7 +1551,7 @@ HTML_CONTENT = r"""
     stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
     flex-shrink: 0;
   }
-  .ctx-item.danger { color: #FF3B30; }
+  .ctx-item.danger { color: var(--danger); }
   .ctx-sep { height: 0.5px; background: rgba(0, 0, 0, 0.09); margin: 4px 8px; }
 
   /* ===== 自定义聊天背景：固定铺底 + 极轻柔光遮罩 ===== */
@@ -1469,7 +1656,7 @@ HTML_CONTENT = r"""
   .fav-unstar {
     border: none;
     background: transparent;
-    color: #F5A623;
+    color: var(--favorite);
     font-size: 12px;
     padding: 4px 8px;
     margin-top: 6px;
@@ -1610,15 +1797,15 @@ HTML_CONTENT = r"""
       <svg viewBox="0 0 24 24"><path d="M4 7l2 2 3.5-3.5"/><path d="M4 16l2 2 3.5-3.5"/><path d="M13 7h7"/><path d="M13 17h7"/></svg>
       <span id="selAllTxt">全选</span>
     </button>
-    <button class="sel-act" onclick="forwardSelected()">
+    <button class="sel-act" data-selection-action onclick="forwardSelected()">
       <svg viewBox="0 0 24 24"><path d="M14 5h5v5"/><path d="M19 5l-8 8"/><path d="M19 14v4a1.6 1.6 0 0 1-1.6 1.6H6.6A1.6 1.6 0 0 1 5 18V6.6A1.6 1.6 0 0 1 6.6 5h4"/></svg>
       <span>转发</span>
     </button>
-    <button class="sel-act" onclick="starSelected()">
+    <button class="sel-act" data-selection-action onclick="starSelected()">
       <svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.95 5.6L12 16.4 6.95 19l.95-5.6-4-3.9 5.6-.8z"/></svg>
       <span>收藏</span>
     </button>
-    <button class="sel-act danger" onclick="deleteSelected()">
+    <button class="sel-act danger" data-selection-action onclick="deleteSelected()">
       <svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9.5 7V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3V7"/><path d="M6.5 7l.8 11.4a1.6 1.6 0 0 0 1.6 1.6h6.2a1.6 1.6 0 0 0 1.6-1.6L17.5 7"/><path d="M10.5 11v5M13.5 11v5"/></svg>
       <span>删除</span>
     </button>
@@ -1642,8 +1829,9 @@ HTML_CONTENT = r"""
   <div class="modal-card" onclick="event.stopPropagation()">
     <div class="modal-title">手机扫码连接</div>
     <div class="modal-sub">手机与电脑需在同一个 Wi-Fi</div>
-    <img id="qrImg" src="/api/qrcode" alt="二维码" onerror="this.style.display='none'">
+    <img id="qrImg" src="/api/qrcode" alt="手机连接二维码">
     <div class="url-text" id="lanUrl">加载中...</div>
+    <button class="chip" id="qrRetry" type="button" style="display:none;margin-top:10px;" onclick="loadQrCode()">二维码加载失败，点击重试</button>
   </div>
 </div>
 
@@ -1736,9 +1924,12 @@ HTML_CONTENT = r"""
 <script>
   // ===== 设备身份：ID / 名称 / 类型（多设备在线同步用）=====
   const urlParams = new URLSearchParams(location.search);
-  let senderId = urlParams.get('sid') || localStorage.getItem('transfer_sender_id');
+  // Safari 隐私限制或 WebView 禁用存储时退回内存，不能让整个脚本中止初始化。
+  function safeGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function safeSet(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+  let senderId = urlParams.get('sid') || safeGet('transfer_sender_id');
   if (!senderId) senderId = Math.random().toString(36).slice(2, 10);
-  localStorage.setItem('transfer_sender_id', senderId);
+  safeSet('transfer_sender_id', senderId);
 
   function detectDeviceType() {
     const ua = navigator.userAgent || '';
@@ -1749,8 +1940,8 @@ HTML_CONTENT = r"""
   const deviceType = detectDeviceType();
   const DEFAULT_NAMES = { desktop: '电脑', phone: '手机', tablet: '平板' };
   const dnameFromUrl = urlParams.get('dname');
-  let deviceName = localStorage.getItem('ft_device_name') || dnameFromUrl || DEFAULT_NAMES[deviceType];
-  if (dnameFromUrl) { try { localStorage.setItem('ft_device_name', dnameFromUrl); } catch (e) {} }
+  let deviceName = safeGet('ft_device_name') || dnameFromUrl || DEFAULT_NAMES[deviceType];
+  if (dnameFromUrl) safeSet('ft_device_name', dnameFromUrl);
   const isMobile = deviceType !== 'desktop';
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
              || (/Macintosh/i.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
@@ -1785,6 +1976,9 @@ HTML_CONTENT = r"""
   let wsRetry = 0;
   let wsTimer = null;
   let wsPing = null;
+  let wsGeneration = 0;
+  let wsPulling = false;
+  let wsPullAgain = false;
 
   function lastSeq() {
     let max = 0;
@@ -1807,35 +2001,51 @@ HTML_CONTENT = r"""
 
   function connectWS() {
     clearTimeout(wsTimer);
+    wsTimer = null;
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    const generation = ++wsGeneration;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    let socket;
     try {
-      ws = new WebSocket(`${proto}//${location.host}/ws`);
+      socket = new WebSocket(`${proto}//${location.host}/ws`);
+      ws = socket;
     } catch (err) {
       wsTimer = setTimeout(connectWS, 2000);
       return;
     }
-    ws.onopen = () => {
+    socket.onopen = () => {
+      if (generation !== wsGeneration || socket !== ws) return;
       statusDot.classList.remove('offline');
+      onlineCount.textContent = '连接中';
       wsRetry = 0;
       sendRegister();          // 连上立刻注册，服务端据此广播在线设备表
+      pullMissed();            // 前台断网恢复也主动补齐离线消息，不等下次切后台
       clearInterval(wsPing);
       wsPing = setInterval(() => {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          try { ws.send(JSON.stringify({ type: 'ping' })); } catch (err) {}
+        if (socket === ws && socket.readyState === WebSocket.OPEN) {
+          try { socket.send(JSON.stringify({ type: 'ping' })); } catch (err) {}
         }
       }, 20000);
     };
-    ws.onclose = () => {
+    socket.onclose = () => {
+      if (generation !== wsGeneration || socket !== ws) return;
+      ws = null;
       statusDot.classList.add('offline');
+      onlineDevices = [];
+      onlineCount.textContent = '连接已断开';
+      onlineCount.setAttribute('aria-label', '连接已断开，正在重连');
       clearInterval(wsPing);
+      if (wsTimer) return;
       wsRetry = Math.min(wsRetry + 1, 5);
       wsTimer = setTimeout(connectWS, 800 * wsRetry);
     };
-    ws.onerror = () => { try { ws.close(); } catch (err) {} };
-    ws.onmessage = (e) => {
+    socket.onerror = () => { try { socket.close(); } catch (err) {} };
+    socket.onmessage = (e) => {
+      if (generation !== wsGeneration || socket !== ws) return;
       let msg;
       try { msg = JSON.parse(e.data); } catch (err) { return; }
       if (msg.type === 'online_devices') { renderDevices(msg.devices || []); return; }
+      chatBox.querySelectorAll('.chat-state').forEach(el => el.remove());
       if (msg.type === 'clear') {
         allMessages = [];
         msgMap.clear();
@@ -1850,9 +2060,11 @@ HTML_CONTENT = r"""
       if (msg.type === 'delete_batch') { (msg.ids || []).forEach(removeMessage); return; }
       if (msg.type === 'star') { setStarred(msg.id, !!msg.starred); return; }
       if (!msg.id) return;
+      chatBox.querySelectorAll('.chat-state').forEach(el => el.remove());
       if (msgMap.has(msg.id)) return;                       // 去重：接口返回已经渲染过
-      const tmp = allMessages.find(m => m._pending && m.sender_id === msg.sender_id
-                                         && m.filename === msg.filename);
+      const tmp = msg.client_id
+        ? allMessages.find(m => m._pending && m.client_id === msg.client_id)
+        : null;
       if (tmp) { finalizePending(tmp.id, msg); return; }    // 替换临时气泡，不重复渲染
       allMessages.push(msg);
       renderMessage(msg, true);
@@ -1860,27 +2072,58 @@ HTML_CONTENT = r"""
     };
   }
 
+  function showChatState(text, retry) {
+    chatBox.querySelectorAll('.chat-state').forEach(el => el.remove());
+    if (!text || chatBox.querySelector('.msg-wrap')) return;
+    const state = document.createElement('div');
+    state.className = 'chat-state';
+    const label = document.createElement('div');
+    label.textContent = text;
+    state.appendChild(label);
+    if (retry) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '重新加载';
+      button.onclick = () => { button.disabled = true; loadHistory(false); };
+      state.appendChild(button);
+    }
+    chatBox.appendChild(state);
+  }
+
   // 全量加载历史（启动时）
   async function loadHistory(silent) {
     let list = [];
     try {
       const res = await fetch('/api/history');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       list = await res.json();
+      if (!Array.isArray(list)) throw new Error('invalid history');
     } catch (err) {
-      return;   // 拉取失败时保留现有内容，不要把界面清空
+      // 拉取失败时保留现有内容，不要把界面清空。
+      if (!allMessages.length) showChatState('消息加载失败，请检查电脑连接', true);
+      return;
     }
+    // 请求途中可能已收到 WS 新消息，合并去重，不能被旧快照覆盖。
     const pending = allMessages.filter(m => m._pending);
-    allMessages = list.concat(pending);
+    const merged = new Map();
+    list.concat(allMessages.filter(m => !m._pending)).forEach(m => {
+      if (m && m.id) merged.set(m.id, m);
+    });
+    allMessages = Array.from(merged.values()).concat(pending);
     renderAll();
+    showChatState(allMessages.length ? '' : '暂无消息，发个文字或文件试试', false);
     if (!silent || isNearBottom()) scrollToBottom(false);
   }
 
   // 增量补拉：熄屏 / 断线回来，只取最后一条消息之后的新内容，按 msg.id 去重
   async function pullMissed() {
+    if (wsPulling) { wsPullAgain = true; return; }
+    wsPulling = true;
     try {
       const res = await fetch('/api/history?after_seq=' + lastSeq());
+      if (!res.ok) return;
       const list = await res.json();
-      if (!Array.isArray(list) || !list.length) return;
+      if (!Array.isArray(list)) return;
       let added = 0;
       list.forEach(m => {
         if (!m || !m.id || msgMap.has(m.id)) return;
@@ -1888,8 +2131,15 @@ HTML_CONTENT = r"""
         renderMessage(m, false);
         added++;
       });
-      if (added) scrollToBottom(false);
-    } catch (err) {}
+      if (added) {
+        chatBox.querySelectorAll('.chat-state').forEach(el => el.remove());
+        scrollToBottom(false);
+      }
+    } catch (err) {
+    } finally {
+      wsPulling = false;
+      if (wsPullAgain) { wsPullAgain = false; pullMissed(); }
+    }
   }
 
   // 手机 App 分享上传后调用，确保新消息立刻出现
@@ -1911,7 +2161,7 @@ HTML_CONTENT = r"""
 
   function linkify(text) {
     const safe = escapeHtml(text);
-    return safe.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank">$1</a>');
+    return safe.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
   }
 
   function formatSize(bytes) {
@@ -2041,6 +2291,7 @@ HTML_CONTENT = r"""
       box.appendChild(empty);
       return;
     }
+    onlineCount.setAttribute('aria-label', onlineDevices.length ? `${onlineDevices.length} 台设备在线` : '未连接');
     onlineDevices.forEach(d => {
       const me = d.device_id === senderId;
       const item = document.createElement('div');
@@ -2125,7 +2376,7 @@ HTML_CONTENT = r"""
   // 同步问原生层：公共目录里这份文件是否已经存在（存在即视为已就绪）
   function publicUri(msg) {
     if (!hasAndroidBridge() || typeof window.Android.hasPublic !== 'function') return '';
-    try { return window.Android.hasPublic(msg.filename || '', mediaKind(msg)) || ''; } catch (e) { return ''; }
+    try { return window.Android.hasPublic(msg.id || '', msg.filename || '', mediaKind(msg), msg.size || 0) || ''; } catch (e) { return ''; }
   }
 
   function recvBar(id) {
@@ -2232,7 +2483,7 @@ HTML_CONTENT = r"""
         let level = '';
         try {
           level = window.Android.openFile(msg.id, msg.saved_name,
-                                          msg.filename || '', mediaKind(msg)) || '';
+                                          msg.filename || '', mediaKind(msg), msg.size || 0) || '';
         } catch (err) {}
         if (level === 'local' || level === 'public') return;
       }
@@ -3237,9 +3488,16 @@ HTML_CONTENT = r"""
 
   // ===== 收藏 / 删除 / 多选 =====
   async function toggleStar(id) {
-    const res = await fetch(`/api/star/${id}`, { method: 'POST' });
-    const data = await res.json();
-    setStarred(id, !!data.starred);
+    try {
+      const res = await fetch(`/api/star/${id}`, { method: 'POST' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      setStarred(id, !!data.starred);
+      return true;
+    } catch (err) {
+      toast('收藏失败，请检查连接后重试');
+      return false;
+    }
   }
 
   // 只改 DOM，不重渲染列表（重渲染会让主列表跳动）
@@ -3287,9 +3545,12 @@ HTML_CONTENT = r"""
       ? '确定删除这条消息，并从电脑硬盘彻底删除该文件吗？'
       : '确定删除这条消息吗？（仅删除记录，本地文件保留）';
     if (!(await askConfirm(tip))) return;
-    await fetch(`/api/message/${msg.id}?with_file=${withFile ? 1 : 0}`, { method: 'DELETE' });
-    removeMessage(msg.id);
-    toast('已删除');
+    try {
+      const res = await fetch(`/api/message/${msg.id}?with_file=${withFile ? 1 : 0}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      removeMessage(msg.id);
+      toast('已删除');
+    } catch (err) { toast('删除失败，请检查连接后重试'); }
   }
 
   function removeMessage(id) {
@@ -3345,14 +3606,13 @@ HTML_CONTENT = r"""
     });
   }
 
-  function unstarInFav(id, node) {
+  async function unstarInFav(id, node) {
     if (!node || node._leaving) return;
     node._leaving = true;
+    const ok = await toggleStar(id);
+    if (!ok) { node._leaving = false; return; }
     node.classList.add('leaving');
-    setTimeout(() => {
-      node.remove();
-      toggleStar(id);
-    }, 220);
+    setTimeout(() => node.remove(), 220);
   }
 
   function openFavPanel() {
@@ -3397,9 +3657,17 @@ HTML_CONTENT = r"""
   function refreshSelectUI() {
     const cnt = document.getElementById('selCount');
     if (cnt) cnt.textContent = `已选 ${selected.size} 项`;
+    document.querySelectorAll('[data-selection-action]').forEach(btn => {
+      btn.disabled = selected.size === 0;
+    });
+    const selBtn = document.getElementById('selBtn');
+    if (selBtn) selBtn.setAttribute('aria-pressed', selectMode ? 'true' : 'false');
     chatBox.querySelectorAll('.msg-wrap').forEach(w => {
       const c = w.querySelector('.msg-check');
-      if (c) c.classList.toggle('checked', selected.has(w.dataset.id));
+      if (c) {
+        c.classList.toggle('checked', selected.has(w.dataset.id));
+        c.setAttribute('aria-checked', selected.has(w.dataset.id) ? 'true' : 'false');
+      }
     });
     const txt = document.getElementById('selAllTxt');
     if (txt) {
@@ -3425,7 +3693,7 @@ HTML_CONTENT = r"""
       try {
         window.Android.share(JSON.stringify([{
           id: msg.id, type: msg.type, saved_name: msg.saved_name || '',
-          filename: msg.filename || '', content: msg.content || ''
+          filename: msg.filename || '', content: msg.content || '', size: msg.size || 0
         }]));
         return;
       } catch (err) {}
@@ -3440,7 +3708,7 @@ HTML_CONTENT = r"""
     if (!ids.length) { toast('请先选择消息'); return; }
     const list = ids.map(id => msgMap.get(id)).filter(Boolean).map(m => ({
       id: m.id, type: m.type, saved_name: m.saved_name || '',
-      filename: m.filename || '', content: m.content || ''
+      filename: m.filename || '', content: m.content || '', size: m.size || 0
     }));
     if (hasAndroidBridge() && typeof window.Android.share === 'function') {
       try { window.Android.share(JSON.stringify(list)); return; } catch (err) {}
@@ -3455,15 +3723,21 @@ HTML_CONTENT = r"""
   async function starSelected() {
     const ids = Array.from(selected);
     if (!ids.length) { toast('请先选择消息'); return; }
+    let succeeded = 0;
     for (const id of ids) {
       const m = msgMap.get(id);
       if (m && m.starred) continue;
-      try { await fetch(`/api/star/${id}`, { method: 'POST' }); } catch (err) {}
-      applyStarMark(id, true);
+      try {
+        const res = await fetch(`/api/star/${id}`, { method: 'POST' });
+        if (!res.ok) continue;
+        const data = await res.json();
+        applyStarMark(id, !!data.starred);
+        succeeded++;
+      } catch (err) {}
     }
     favRenderCount();
-    toast('已收藏');
-    toggleSelectMode(false);
+    toast(succeeded ? `已收藏 ${succeeded} 项${succeeded < ids.length ? '，部分失败请重试' : ''}` : '收藏失败，请检查连接');
+    if (succeeded === ids.length) toggleSelectMode(false);
   }
 
   function toggleSelect(id) {
@@ -3488,14 +3762,17 @@ HTML_CONTENT = r"""
     const ids = Array.from(selected);
     if (!ids.length) { toast('请先选择消息'); return; }
     if (!(await askConfirm(`确定删除选中的 ${ids.length} 条消息吗？（仅删除记录，本地文件保留）`))) return;
-    await fetch('/api/delete_batch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids })
-    });
-    ids.forEach(removeMessage);
-    toggleSelectMode(false);
-    toast('已删除');
+    try {
+      const res = await fetch('/api/delete_batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      ids.forEach(removeMessage);
+      toggleSelectMode(false);
+      toast('已删除');
+    } catch (err) { toast('删除失败，请检查连接后重试'); }
   }
 
   // ===== 弹出菜单：浅色液态玻璃 + 18px 极简线性 SVG =====
@@ -3757,6 +4034,19 @@ HTML_CONTENT = r"""
 
     const check = document.createElement('div');
     check.className = 'msg-check';
+    check.setAttribute('role', 'checkbox');
+    check.setAttribute('aria-checked', selected.has(msg.id) ? 'true' : 'false');
+    check.setAttribute('aria-label', '选择消息：' + (msg.filename || msg.content || '文字消息').slice(0, 80));
+    check.tabIndex = 0;
+    check.addEventListener('click', e => { e.stopPropagation(); toggleSelect(msg.id); });
+    check.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!selectMode) toggleSelectMode(true);
+        toggleSelect(msg.id);
+      }
+    });
     wrap.appendChild(check);
 
     const row = document.createElement('div');
@@ -4090,6 +4380,7 @@ HTML_CONTENT = r"""
         ts: Math.floor(Date.now() / 1000),
         timestamp: nowTime(),
         _pending: true,
+        client_id: tempId,
         _file: file,
         _localUrl: URL.createObjectURL(file)   // 本机发送的图片之后一直复用这份本地资源
       };
@@ -4101,8 +4392,10 @@ HTML_CONTENT = r"""
       formData.append('file', file);
       formData.append('sender_id', senderId);
       formData.append('device_name', deviceName);
+      formData.append('client_id', tempId);
 
       const xhr = new XMLHttpRequest();
+      xhr.timeout = 30 * 60 * 1000;
       xhr.upload.onprogress = (e) => {
         if (!e.lengthComputable || !node._fill) return;
         const pct = Math.round((e.loaded / e.total) * 100);
@@ -4128,6 +4421,8 @@ HTML_CONTENT = r"""
         }
       };
       xhr.onerror = () => failPending(tempId, file, node, '网络中断');
+      xhr.ontimeout = () => failPending(tempId, file, node, '上传超时');
+      xhr.onabort = () => failPending(tempId, file, node, '上传已取消');
       xhr.open('POST', '/api/upload');
       xhr.send(formData);
     });
@@ -4184,6 +4479,7 @@ HTML_CONTENT = r"""
 
   // 电脑端 Enter 发送，Shift+Enter 换行
   msgInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (!isMobile && e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       sendText();
@@ -4212,15 +4508,31 @@ HTML_CONTENT = r"""
     if (e.dataTransfer.files.length > 0) uploadFiles(e.dataTransfer.files);
   });
 
+  function loadQrCode() {
+    const img = document.getElementById('qrImg');
+    const retry = document.getElementById('qrRetry');
+    img.style.display = 'block';
+    retry.style.display = 'none';
+    img.alt = '二维码加载中';
+    img.onload = () => { img.alt = '手机连接二维码'; retry.style.display = 'none'; };
+    img.onerror = () => {
+      img.style.display = 'none';
+      retry.style.display = 'inline-block';
+    };
+    img.src = '/api/qrcode?_=' + Date.now();
+  }
+
   async function showQR(trigger) {
     openModal(document.getElementById('qrModal'), trigger);
     document.getElementById('lanUrl').textContent = '加载中...';
+    loadQrCode();
     try {
       const res = await fetch('/api/info');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       document.getElementById('lanUrl').textContent = data.url;
     } catch (err) {
-      document.getElementById('lanUrl').textContent = '未检测到局域网地址';
+      document.getElementById('lanUrl').textContent = '未检测到局域网地址，请检查电脑网络';
     }
   }
 

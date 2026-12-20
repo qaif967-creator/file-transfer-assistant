@@ -31,11 +31,11 @@ dist/                      构建产物与运行时数据
 # APK（无 Gradle，手工工具链）
 bash build_apk.sh
 
-# EXE
-python -m PyInstaller 文件传输助手.spec --noconfirm --clean
+# EXE（先关闭正在运行的旧 EXE，再删除 dist/文件传输助手.exe）
+python -m PyInstaller 文件传输助手.spec --noconfirm
 ```
 
-工具链路径写死在 `build_apk.sh`：
+工具链路径可用环境变量覆盖，未设置时使用以下本机默认值：
 - SDK `/c/Users/25802/.workbuddy/binaries/android/sdk`（只有 `platforms/android-34`、`build-tools/34.0.0`）
 - JDK `/c/Users/25802/.workbuddy/binaries/android/jdk-17.0.21.1+2`
 - minSdk 24 / targetSdk 34
@@ -206,3 +206,26 @@ python -m PyInstaller 文件传输助手.spec --noconfirm --clean
 - 切换后恢复上一张气泡原图、隐藏当前张气泡原图；退出时落点取**当前正在看的那张**气泡坐标，
   气泡滚出可视区会先 `scrollIntoView({block:'center', behavior:'instant'})` 再飞回。
 - `#ivPager` 页码胶囊：切换时浮现，1.2s 无操作自动淡出。
+
+## 第五轮改动（多角色工程审核与可靠性修复，2026-12-20）
+
+### 电脑端
+- history.json 所有读改写统一 `_history_lock`；`save_history` 临时文件 + `os.replace` 原子落盘。
+- 上传先 `O_EXCL` 创建独立 `.part`，流式写完后原子发布；异常/断开清理临时文件并关闭 UploadFile。
+- 上传消息新增 `client_id`，前端同名并发上传按临时 ID 精确归并，不再按文件名猜归属。
+- 收藏、删除、批量收藏/删除均检查 HTTP 结果，失败不伪报成功。
+- localStorage 读写安全降级；WS 使用 generation 防止旧连接干扰，重连主动 `pullMissed`。
+- 历史快照与 WS 增量按 id 合并；中文 IME 组合输入 Enter 不发送；外链 `noopener noreferrer`。
+
+### Android
+- `fetchToPublic` 成功后才清除 IS_PENDING/发布文件，网络、写入、发布失败删除本次 pending 或 `.part`，流统一关闭。
+- 新增 `msgId → received URI + size` 持久化映射；查找公共目录文件同时校验大小和 pending 状态，避免同名消息打开错内容。
+- JS `hasPublic/openFile` 传 msgId 与 size；转发也携带 id/size。本机原文件绑定不再接受同名不同大小。
+- Android 9 以下先写 `.part` 后改名，避免直接覆盖同名旧文件；兼容旧版三参数桥接口。
+
+### 验证
+- 隔离临时目录回归：同名并发上传两份内容均保留、无 `.part`；中断上传无正式文件/临时文件残留。
+- 20 路并发历史追加无丢消息、seq 唯一；发送与收藏并发保留全部记录。
+- Python AST、内嵌 JS `node --check` 通过；FastAPI `/` 与 `/api/info` TestClient 冒烟通过。
+- Android 实际 javac/d8 构建成功，APK v2/v3 签名通过；PyInstaller EXE 构建成功。
+- 未做 Android/iPhone 真机测试；UDP 伪造主机、取消系统分享上传、文字 ACK/重试、iOS Web Share 仍属后续改进。
