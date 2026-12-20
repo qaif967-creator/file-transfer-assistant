@@ -72,6 +72,15 @@ jobs:
           path: dist/文件传输助手.apk
 
       # ---------------- Release（仅打 tag 时发布） ----------------
+      - name: Prepare release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          # action-gh-release 对中文附件名会退化成 default.*，这里改成 ASCII 文件名
+          cp "dist/文件传输助手.exe" "dist/FileTransferAssistant.exe"
+          cp "dist/文件传输助手.apk" "dist/FileTransferAssistant.apk"
+          ls -la dist/FileTransferAssistant.*
+
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -79,11 +88,11 @@ jobs:
           name: 文件传输助手 ${{ github.ref_name }}
           body: |
             局域网文件传输助手 —— 电脑 EXE + 手机 APK
-            - 电脑端：文件传输助手.exe（PyInstaller onefile，双击运行）
-            - 手机端：文件传输助手.apk（Android，免登录）
+            - 电脑端：FileTransferAssistant.exe（PyInstaller onefile，双击运行）
+            - 手机端：FileTransferAssistant.apk（Android，免登录）
             - iPhone：用 Safari 打开电脑端地址后「添加到主屏幕」
           files: |
-            dist/文件传输助手.exe
-            dist/文件传输助手.apk
+            dist/FileTransferAssistant.exe
+            dist/FileTransferAssistant.apk
           draft: false
           prerelease: false
