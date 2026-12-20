@@ -48,7 +48,7 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED
     for item in zin.infolist():
         zout.writestr(item, zin.read(item.filename))
     zout.write(dex, "classes.dex")
-print("已写入", dst)
+print("[5/6] wrote", dst)
 PY
 
 echo "[6/6] 对齐并签名"

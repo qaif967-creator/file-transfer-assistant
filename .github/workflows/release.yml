@@ -52,6 +52,7 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KS_PASS || 'android' }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASS || 'android' }}
           KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS || 'filetransfer' }}
+          PYTHONIOENCODING: utf-8
         run: |
           # runner 预置环境变量：ANDROID_HOME / JAVA_HOME_17_X64，转成 msys 路径给 build_apk.sh 用
           export ANDROID_SDK="$(cygpath -u "${ANDROID_HOME:-C:\\Android\\android-sdk}")"
