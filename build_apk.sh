@@ -53,24 +53,30 @@ PY
 
 echo "[6/6] 对齐并签名"
 KEYSTORE="${KEYSTORE:-$ROOT/android/keystore.jks}"
-# 给 java.exe 的路径用「正斜杠 mixed 风格」（D:/a/...）：
-# 不用 cygpath -w 的反斜杠路径，否则 bash 传参时 \a \f 会被当转义，java 报 Bad pathname。
-if command -v cygpath >/dev/null 2>&1; then
-  KEYSTORE="$(cygpath -m "$KEYSTORE")"
-  APK_OUT_WIN="$(cygpath -m "$APK_OUT")"
-  ALIGNED_WIN="$(cygpath -m "$OUT/app-aligned.apk")"
-else
-  APK_OUT_WIN="${APK_OUT//\\//}"
-  ALIGNED_WIN="${OUT//\\//}/app-aligned.apk"
-fi
 KS_PASS="${KS_PASS:-android}"
 KEY_PASS="${KEY_PASS:-android}"
 KS_ALIAS="${KS_ALIAS:-filetransfer}"
+
+# apksigner(Java) 在 Windows 上遇到含中文的路径会报 Bad pathname：
+# 统一先签名到纯 ASCII 的临时文件，再用 shell 复制成中文名正式产物。
+if command -v cygpath >/dev/null 2>&1; then
+  KEYSTORE="$(cygpath -m "$KEYSTORE")"
+  ALIGNED_IN="$(cygpath -m "$OUT/app-aligned.apk")"
+  SIGNED_TMP="$(cygpath -m "$OUT/app-signed.apk")"
+else
+  KEYSTORE="${KEYSTORE//\\//}"
+  ALIGNED_IN="$OUT/app-aligned.apk"
+  SIGNED_TMP="$OUT/app-signed.apk"
+fi
+
 "$BT/zipalign.exe" -p -f 4 "$OUT/app-with-dex.apk" "$OUT/app-aligned.apk"
 "$JAVA" -jar "$BT/lib/apksigner.jar" sign \
   --ks "$KEYSTORE" \
   --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --ks-key-alias "$KS_ALIAS" \
-  --out "$APK_OUT_WIN" "$ALIGNED_WIN"
+  --out "$SIGNED_TMP" "$ALIGNED_IN"
 
-"$JAVA" -jar "$BT/lib/apksigner.jar" verify --verbose "$APK_OUT_WIN" | head -6
+"$JAVA" -jar "$BT/lib/apksigner.jar" verify --verbose "$SIGNED_TMP" | head -6
+
+mkdir -p "$ROOT/dist"
+cp -f "$OUT/app-signed.apk" "$APK_OUT"
 echo "构建完成: $APK_OUT"
