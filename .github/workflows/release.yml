@@ -48,7 +48,6 @@ jobs:
         shell: bash
         env:
           ROOT: ${{ github.workspace }}
-          KEYSTORE: android/keystore.jks
           KS_PASS: ${{ secrets.ANDROID_KS_PASS || 'android' }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASS || 'android' }}
           KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS || 'filetransfer' }}

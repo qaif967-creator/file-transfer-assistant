@@ -53,6 +53,15 @@ PY
 
 echo "[6/6] 对齐并签名"
 KEYSTORE="${KEYSTORE:-$ROOT/android/keystore.jks}"
+# 转成 Windows 原生路径，避免 msys 风格路径在 java.exe 下解析失败（apksigner Bad pathname）
+if command -v cygpath >/dev/null 2>&1; then
+  KEYSTORE="$(cygpath -w "$KEYSTORE")"
+  APK_OUT_WIN="$(cygpath -w "$APK_OUT")"
+  ALIGNED_WIN="$(cygpath -w "$OUT/app-aligned.apk")"
+else
+  APK_OUT_WIN="$APK_OUT"
+  ALIGNED_WIN="$OUT/app-aligned.apk"
+fi
 KS_PASS="${KS_PASS:-android}"
 KEY_PASS="${KEY_PASS:-android}"
 KS_ALIAS="${KS_ALIAS:-filetransfer}"
@@ -60,7 +69,7 @@ KS_ALIAS="${KS_ALIAS:-filetransfer}"
 "$JAVA" -jar "$BT/lib/apksigner.jar" sign \
   --ks "$KEYSTORE" \
   --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --ks-key-alias "$KS_ALIAS" \
-  --out "$APK_OUT" "$OUT/app-aligned.apk"
+  --out "$APK_OUT_WIN" "$ALIGNED_WIN"
 
-"$JAVA" -jar "$BT/lib/apksigner.jar" verify --verbose "$APK_OUT" | head -6
+"$JAVA" -jar "$BT/lib/apksigner.jar" verify --verbose "$APK_OUT_WIN" | head -6
 echo "构建完成: $APK_OUT"
