@@ -1,0 +1,31 @@
+# ---- 运行时数据 / 构建产物（不进仓库）----
+dist/
+build/
+uploads/
+history.json
+*.log
+启动日志.txt
+
+# ---- .workbuddy（本地备份/记忆/历史）----
+.workbuddy/
+
+# ---- Android 构建中间产物与签名密钥 ----
+android/build_out/
+android/keystore.jks
+*.jks
+*.idsig
+
+# ---- Python / OS 杂项 ----
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.venv/
+venv/
+Thumbs.db
+.DS_Store
+
+# ---- 本地环境 ----
+*.local
+.env

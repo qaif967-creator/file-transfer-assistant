@@ -1,0 +1,2194 @@
+package com.filetransfer.app;
+
+import android.Manifest;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsAnimationControlListener;
+import android.view.WindowInsetsAnimationController;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * 文件传输助手（手机 / 平板端）
+ *
+ * 收到即原名直存：图片视频进系统相册 Pictures/文件传输助手，
+ * 其他文件进 Download/文件传输助手，不再走 App 私有缓存 + 二次「保存」。
+ */
+public class MainActivity extends Activity {
+
+    private static final int DISCOVERY_PORT = 53317;
+    private static final int FILE_REQUEST = 1001;
+    private static final int PERM_REQUEST = 2001;
+    private static final String PREF = "filetransfer";
+    private static final String KEY_SERVER = "server";
+    private static final String KEY_DEVICE_NAME = "device_name";
+    private static final String KEY_LOCAL_PENDING = "local_pending";
+    private static final String KEY_LOCAL_MAP = "local_map";
+    private static final String DIR_NAME = "文件传输助手";
+
+    private FrameLayout root;
+    private LinearLayout connectScreen;
+    private EditText addrInput;
+    private TextView statusText;
+    private WebView web;
+
+    private ValueCallback<Uri[]> fileCallback;
+    private SharedPreferences prefs;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private volatile boolean discovering = false;
+    private Thread discoveryThread;
+    private String serverHost = "";
+
+    // 分享进来的待发送内容
+    private String senderId = "";
+    private final ArrayList<Uri> pendingUris = new ArrayList<>();
+    private String pendingText = null;
+
+    // 分享发送进度面板
+    private LinearLayout sharePanel;
+    private TextView shareTitle;
+    private TextView shareName;
+    private TextView sharePercent;
+    private ProgressBar shareBar;
+    private Button shareDoneBtn;
+    private volatile boolean shareBusy = false;
+
+    // 返回键：2 秒内连滑两次才退出
+    private long lastBackTime = 0L;
+    // 等用户在系统设置里打开「安装未知应用」后回来继续安装的 apk
+    private Uri pendingInstallUri = null;
+    private String pendingInstallName = "app.apk";
+    // 接收文件用的后台线程池（最多同时下 2 个）
+    private final ExecutorService saveExec = Executors.newFixedThreadPool(2);
+
+    // 安全区：Edge-to-Edge 之后要把状态栏 / 导航栏高度注入给网页
+    private int insetTop = 0;
+    private int insetBottom = 0;
+    // 状态栏隐藏期间 insets 会变成 0，这里记住最后一次真实高度，动画时要用
+    private int lastStatusBarTop = 0;
+
+    // 预测式返回（Android 13+）：回调对象随版本不同，用 Object 存
+    private Object backCallback = null;
+    // 图片全屏预览是否打开：打开时侧滑返回要走「实时跟手」而不是普通返回
+    private volatile boolean previewOpen = false;
+
+    // 状态栏渐进淡入淡出动画（Android 11+），同一时刻只允许一个
+    private CancellationSignal barSignal = null;
+    private boolean barShown = true;
+    private Runnable barFallback = null;
+    private int barGen = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences(PREF, MODE_PRIVATE);
+        senderId = initSenderId();
+        applySystemBars();
+        buildUi();
+        setupBackHandler();
+        handleShareIntent(getIntent());
+        requestLegacyStoragePermission();
+
+        String saved = prefs.getString(KEY_SERVER, "");
+        if (saved != null && saved.length() > 0) {
+            loadServer(saved);
+        } else {
+            showConnect(true);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+        if (serverHost != null && serverHost.length() > 0) {
+            processPending();
+        }
+    }
+
+    private String initSenderId() {
+        String id = prefs.getString("sender_id", "");
+        if (id == null || id.length() == 0) {
+            String chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+            StringBuilder sb = new StringBuilder();
+            Random random = new Random();
+            for (int i = 0; i < 8; i++) {
+                sb.append(chars.charAt(random.nextInt(chars.length())));
+            }
+            id = sb.toString();
+            prefs.edit().putString("sender_id", id).apply();
+        }
+        return id;
+    }
+
+    private String deviceName() {
+        String n = prefs.getString(KEY_DEVICE_NAME, "");
+        if (n == null || n.length() == 0) {
+            n = isTablet() ? "平板" : "手机";
+        }
+        return n;
+    }
+
+    private boolean isTablet() {
+        return (getResources().getConfiguration().screenLayout
+                & android.content.res.Configuration.SCREENLAYOUT_SIZE_MASK)
+                >= android.content.res.Configuration.SCREENLAYOUT_SIZE_LARGE;
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    // ================= 沉浸式：状态栏永久透明 =================
+    /**
+     * Edge-to-Edge：内容延伸到状态栏和挖孔区下方，statusBarColor 写死 TRANSPARENT。
+     * 全工程只有这一处设置状态栏背景色，之后任何地方都不再修改，
+     * 所以图片预览进出时不会有黑白变色割裂感。
+     */
+    private void applySystemBars() {
+        try {
+            Window w = getWindow();
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            w.setBackgroundDrawable(new ColorDrawable(0xFFF2F3F5));
+
+            if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                w.setAttributes(lp);
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+            } else {
+                // Android 10 及以下没有 setDecorFitsSystemWindows，只能靠布局标志把内容顶到状态栏下
+                w.getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            }
+            applyBarAppearance(true);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * 只负责状态栏 / 导航栏图标的深浅，light=true 为深色图标。
+     * 全程保持深色图标，淡入淡出时不会出现颜色跳变。
+     */
+    private void applyBarAppearance(final boolean light) {
+        try {
+            Window w = getWindow();
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    c.setSystemBarsBehavior(
+                            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    c.setSystemBarsAppearance(light ? mask : 0, mask);
+                }
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 23) {
+                int flags = w.getDecorView().getSystemUiVisibility();
+                if (light) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                }
+                if (Build.VERSION.SDK_INT >= 26) {
+                    if (light) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    } else {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                }
+                w.getDecorView().setSystemUiVisibility(flags);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * 仿微信的渐进式状态栏：240ms 内把状态栏 alpha 从 0f <-> 1f 平滑插值。
+     * Android 11+ 走 WindowInsetsController.controlWindowInsetsAnimation，
+     * 低于 Android 11 或动画被取消时回退到直接 show / hide。
+     * 必须在 UI 线程调用。
+     */
+    private void animateStatusBar(final boolean show, final long durationMs) {
+        final Window w = getWindow();
+        final int gen = ++barGen;
+        if (barFallback != null) {
+            ui.removeCallbacks(barFallback);
+            barFallback = null;
+        }
+        if (barSignal != null) {
+            try {
+                barSignal.cancel();
+            } catch (Exception ignored) {
+            }
+            barSignal = null;
+        }
+        if (barShown == show) {
+            return;
+        }
+        applyBarAppearance(true);
+
+        if (Build.VERSION.SDK_INT < 30) {
+            legacyStatusBar(show);
+            return;
+        }
+        final WindowInsetsController c = w.getInsetsController();
+        if (c == null) {
+            legacyStatusBar(show);
+            return;
+        }
+        final int top = lastStatusBarTop > 0 ? lastStatusBarTop : dp(28);
+        final Insets target = Insets.of(0, top, 0, 0);
+        final float from = show ? 0f : 1f;
+        final float to = show ? 1f : 0f;
+        final CancellationSignal signal = new CancellationSignal();
+        barSignal = signal;
+        final boolean[] settled = new boolean[]{false};
+
+        // 兜底：onReady 万一没回调，超时后直接切状态，避免界面卡在半路
+        barFallback = new Runnable() {
+            @Override
+            public void run() {
+                if (gen == barGen && !settled[0]) {
+                    settled[0] = true;
+                    legacyStatusBar(show);
+                }
+            }
+        };
+        ui.postDelayed(barFallback, durationMs + 260L);
+
+        try {
+            c.controlWindowInsetsAnimation(
+                    WindowInsets.Type.statusBars(),
+                    durationMs,
+                    new DecelerateInterpolator(),
+                    signal,
+                    new WindowInsetsAnimationControlListener() {
+                        @Override
+                        public void onReady(WindowInsetsAnimationController controller, int types) {
+                            if (gen != barGen || settled[0]) {
+                                try {
+                                    controller.finish(show);
+                                } catch (Exception ignored) {
+                                }
+                                return;
+                            }
+                            settled[0] = true;
+                            ValueAnimator va = ValueAnimator.ofFloat(from, to);
+                            va.setDuration(durationMs);
+                            va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                                @Override
+                                public void onAnimationUpdate(ValueAnimator animation) {
+                                    try {
+                                        controller.setInsetsAndAlpha(
+                                                target,
+                                                (Float) animation.getAnimatedValue(),
+                                                animation.getAnimatedFraction());
+                                    } catch (Exception ignored) {
+                                    }
+                                }
+                            });
+                            va.addListener(new AnimatorListenerAdapter() {
+                                @Override
+                                public void onAnimationEnd(Animator animation) {
+                                    try {
+                                        controller.finish(show);
+                                    } catch (Exception ignored) {
+                                    }
+                                    if (gen == barGen) {
+                                        barShown = show;
+                                    }
+                                }
+                            });
+                            va.start();
+                        }
+
+                        @Override
+                        public void onFinished(WindowInsetsAnimationController controller) {
+                            if (gen == barGen) {
+                                settled[0] = true;
+                                barShown = show;
+                            }
+                        }
+
+                        @Override
+                        public void onCancelled(WindowInsetsAnimationController controller) {
+                            if (gen == barGen && !settled[0]) {
+                                settled[0] = true;
+                                legacyStatusBar(show);
+                            }
+                        }
+                    });
+        } catch (Exception e) {
+            if (gen == barGen && !settled[0]) {
+                settled[0] = true;
+                legacyStatusBar(show);
+            }
+        }
+    }
+
+    /** Android 10 及以下的降级：直接显示 / 隐藏状态栏，不做淡入淡出 */
+    private void legacyStatusBar(final boolean show) {
+        try {
+            Window w = getWindow();
+            barShown = show;
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    if (show) {
+                        c.show(WindowInsets.Type.statusBars());
+                    } else {
+                        c.hide(WindowInsets.Type.statusBars());
+                    }
+                }
+                return;
+            }
+            // 低于 Android 11 没有渐进控制，只切换图标深浅，状态栏保持透明常驻
+            applyBarAppearance(show);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 图片全屏预览：同一帧触发状态栏淡出 / 淡入 */
+    private void setViewerMode(final boolean on) {
+        previewOpen = on;
+        ui.postAtFrontOfQueue(new Runnable() {
+            @Override
+            public void run() {
+                animateStatusBar(!on, 240L);
+            }
+        });
+    }
+
+    // ================= 预测式返回：侧滑实时跟手 =================
+    /**
+     * Android 13+ 开启 enableOnBackInvokedCallback 之后，系统不会再调 onBackPressed()，
+     * 必须自己注册回调。Android 14+ 用 OnBackAnimationCallback 拿实时进度，
+     * Android 13 只有 onBackInvoked()，更早的版本继续走 onBackPressed()。
+     */
+    private void setupBackHandler() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            OnBackAnimationCallback cb = new OnBackAnimationCallback() {
+                @Override
+                public void onBackStarted(BackEvent backEvent) {
+                    if (!previewOpen) {
+                        return;
+                    }
+                    evalJs("window.onNativeBackStarted && window.onNativeBackStarted();");
+                }
+
+                @Override
+                public void onBackProgressed(BackEvent backEvent) {
+                    if (!previewOpen) {
+                        return;
+                    }
+                    evalJs("window.onNativeBackProgress && window.onNativeBackProgress("
+                            + backEvent.getProgress() + "," + backEvent.getSwipeEdge() + ");");
+                }
+
+                @Override
+                public void onBackCancelled() {
+                    if (!previewOpen) {
+                        return;
+                    }
+                    evalJs("window.onNativeBackCancelled && window.onNativeBackCancelled();");
+                }
+
+                @Override
+                public void onBackInvoked() {
+                    if (previewOpen) {
+                        // 预览开着：交给前端从当前侧滑位置无缝飞回原气泡
+                        evalJs("window.onNativeBackPressed && window.onNativeBackPressed();");
+                        return;
+                    }
+                    handleBackFallback();
+                }
+            };
+            backCallback = cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            OnBackInvokedCallback cb = new OnBackInvokedCallback() {
+                @Override
+                public void onBackInvoked() {
+                    handleBackFallback();
+                }
+            };
+            backCallback = cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+        }
+    }
+
+    private void evalJs(String js) {
+        if (web == null) {
+            return;
+        }
+        try {
+            web.evaluateJavascript(js, null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 普通的返回键逻辑：先让页面关浮层，主界面要 2 秒内连滑两次才退出 */
+    private void handleBackFallback() {
+        if (sharePanel != null && sharePanel.getVisibility() == View.VISIBLE) {
+            hideSharePanel();
+            return;
+        }
+        if (web != null && web.getVisibility() == View.VISIBLE) {
+            web.evaluateJavascript(
+                    "(function(){try{return window.__handleBack ? window.__handleBack() : false;}"
+                            + "catch(e){return false;}})()",
+                    new ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String value) {
+                            if ("true".equals(value)) {
+                                return;   // 页面已经自己关掉了浮层
+                            }
+                            long now = System.currentTimeMillis();
+                            if (now - lastBackTime < 2000) {
+                                // 连滑两次：退到后台，连接保持不断
+                                moveTaskToBack(true);
+                            } else {
+                                lastBackTime = now;
+                                Toast.makeText(MainActivity.this, "再滑一次退出", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            finish();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    /**
+     * 把安全区换算成 CSS 逻辑像素注入网页。
+     * 注意必须除以 density：直接塞物理像素会让顶部留白变成 3 倍。
+     */
+    private void pushInsets() {
+        if (web == null) {
+            return;
+        }
+        if (insetTop > 0) {
+            lastStatusBarTop = insetTop;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            density = 1f;
+        }
+        int topCss = (int) (lastStatusBarTop / density);
+        topCss = Math.max(24, Math.min(56, topCss));
+        int bottomCss = (int) (insetBottom / density);
+        String js = "(function(){var s=document.documentElement.style;"
+                + "s.setProperty('--safe-top','" + topCss + "px');"
+                + "s.setProperty('--safe-bottom','" + bottomCss + "px');})();";
+        try {
+            web.evaluateJavascript(js, null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void requestLegacyStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 28) {
+            try {
+                if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                            PERM_REQUEST);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    // ================= 界面 =================
+    private void buildUi() {
+        root = new FrameLayout(this);
+        root.setBackgroundColor(0xFFEDEDED);
+
+        // 监听系统栏内边距，实时同步给网页
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                    insetTop = bars.top;
+                    insetBottom = bars.bottom;
+                } else {
+                    insetTop = insets.getSystemWindowInsetTop();
+                    insetBottom = insets.getSystemWindowInsetBottom();
+                }
+                pushInsets();
+                return insets;
+            }
+        });
+
+        connectScreen = new LinearLayout(this);
+        connectScreen.setOrientation(LinearLayout.VERTICAL);
+        connectScreen.setGravity(Gravity.CENTER_HORIZONTAL);
+        connectScreen.setPadding(dp(28), dp(90), dp(28), dp(28));
+
+        TextView title = new TextView(this);
+        title.setText("文件传输助手");
+        title.setTextSize(24);
+        title.setTextColor(0xFF111111);
+        title.setGravity(Gravity.CENTER);
+        connectScreen.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("免登录 · 不自动删除 · 局域网直传");
+        sub.setTextSize(13);
+        sub.setTextColor(0xFF888888);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, dp(8), 0, dp(32));
+        connectScreen.addView(sub);
+
+        statusText = new TextView(this);
+        statusText.setText("正在搜索同一 Wi-Fi 下的电脑…");
+        statusText.setTextSize(14);
+        statusText.setTextColor(0xFF07C160);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(0, 0, 0, dp(16));
+        connectScreen.addView(statusText);
+
+        addrInput = new EditText(this);
+        addrInput.setHint("电脑地址，如 192.168.1.10:8000");
+        addrInput.setSingleLine(true);
+        addrInput.setTextSize(16);
+        addrInput.setGravity(Gravity.CENTER);
+        connectScreen.addView(addrInput);
+
+        Button btn = new Button(this);
+        btn.setText("连接");
+        btn.setTextColor(0xFFFFFFFF);
+        btn.setBackgroundColor(0xFF07C160);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+        blp.topMargin = dp(16);
+        btn.setLayoutParams(blp);
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                connectManual();
+            }
+        });
+        connectScreen.addView(btn);
+
+        root.addView(connectScreen, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        web = new WebView(this);
+        web.setVisibility(View.GONE);
+        root.addView(web, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        buildSharePanel();
+
+        configureWeb();
+        setContentView(root);
+    }
+
+    // ================= 分享发送进度面板 =================
+    private void buildSharePanel() {
+        sharePanel = new LinearLayout(this);
+        sharePanel.setOrientation(LinearLayout.VERTICAL);
+        sharePanel.setGravity(Gravity.CENTER);
+        sharePanel.setBackgroundColor(0x99000000);
+        sharePanel.setVisibility(View.GONE);
+        sharePanel.setClickable(true);   // 拦截点击，避免穿透到下面的页面
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setBackgroundColor(0xFFFFFFFF);
+        card.setPadding(dp(24), dp(22), dp(24), dp(20));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(dp(28), 0, dp(28), 0);
+        card.setLayoutParams(clp);
+
+        shareTitle = new TextView(this);
+        shareTitle.setText("正在发送到电脑…");
+        shareTitle.setTextSize(17);
+        shareTitle.setTextColor(0xFF111111);
+        card.addView(shareTitle);
+
+        shareName = new TextView(this);
+        shareName.setTextSize(13);
+        shareName.setTextColor(0xFF666666);
+        shareName.setPadding(0, dp(8), 0, dp(14));
+        shareName.setMaxLines(2);
+        card.addView(shareName);
+
+        shareBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        shareBar.setMax(100);
+        shareBar.setProgress(0);
+        card.addView(shareBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(6)));
+
+        sharePercent = new TextView(this);
+        sharePercent.setTextSize(13);
+        sharePercent.setTextColor(0xFF07C160);
+        sharePercent.setPadding(0, dp(10), 0, 0);
+        sharePercent.setText("准备中…");
+        card.addView(sharePercent);
+
+        shareDoneBtn = new Button(this);
+        shareDoneBtn.setText("完成");
+        shareDoneBtn.setTextColor(0xFFFFFFFF);
+        shareDoneBtn.setBackgroundColor(0xFF07C160);
+        shareDoneBtn.setVisibility(View.GONE);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+        blp.topMargin = dp(18);
+        shareDoneBtn.setLayoutParams(blp);
+        shareDoneBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideSharePanel();
+            }
+        });
+        card.addView(shareDoneBtn);
+
+        sharePanel.addView(card);
+        root.addView(sharePanel, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showSharePanel(String title, String name) {
+        shareTitle.setText(title);
+        shareName.setText(name);
+        sharePercent.setText("准备中…");
+        shareBar.setIndeterminate(false);
+        shareBar.setProgress(0);
+        shareDoneBtn.setVisibility(View.GONE);
+        sharePanel.setVisibility(View.VISIBLE);
+    }
+
+    private void updateShare(String title, String name, long sent, long total) {
+        shareTitle.setText(title);
+        shareName.setText(name);
+        if (total > 0) {
+            int pct = (int) (sent * 100L / total);
+            if (pct > 100) {
+                pct = 100;
+            }
+            shareBar.setIndeterminate(false);
+            shareBar.setProgress(pct);
+            sharePercent.setText(pct + "%  ·  " + fmtSize(sent) + " / " + fmtSize(total));
+        } else {
+            shareBar.setIndeterminate(true);
+            sharePercent.setText("已发送 " + fmtSize(sent));
+        }
+    }
+
+    private void finishShare(String title, String detail) {
+        shareTitle.setText(title);
+        shareName.setText(detail);
+        shareBar.setIndeterminate(false);
+        shareBar.setProgress(100);
+        sharePercent.setText("");
+        shareDoneBtn.setVisibility(View.VISIBLE);
+    }
+
+    private void hideSharePanel() {
+        sharePanel.setVisibility(View.GONE);
+        shareBusy = false;
+    }
+
+    private String fmtSize(long b) {
+        if (b < 1024) {
+            return b + " B";
+        }
+        if (b < 1024 * 1024) {
+            return String.format("%.1f KB", b / 1024.0);
+        }
+        if (b < 1024L * 1024 * 1024) {
+            return String.format("%.1f MB", b / 1024.0 / 1024.0);
+        }
+        return String.format("%.2f GB", b / 1024.0 / 1024.0 / 1024.0);
+    }
+
+    private long getFileSize(Uri uri) {
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri, null, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (idx >= 0 && !cursor.isNull(idx)) {
+                    return cursor.getLong(idx);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        return -1;
+    }
+
+    private interface ProgressListener {
+        void onProgress(long sent, long total);
+    }
+
+    private void configureWeb() {
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);   // localStorage：保存设备 ID / 设备名
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setTextZoom(100);
+
+        // 长按必须可用：手机输入框长按要能弹出系统原生的「粘贴 / 全选 / 复制」浮条
+        web.setLongClickable(true);
+        // 关闭 WebView 自带的长按触感：震动只由网页里的 haptic() 单源触发，
+        // 否则系统默认触感 + 我们的震动会变成"震两下"。
+        // 这只影响触感反馈，不影响长按选中文本 / 弹出粘贴浮条。
+        web.setHapticFeedbackEnabled(false);
+        web.setOnLongClickListener(null);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (u == null) {
+                    return false;
+                }
+                String host = u.getHost();
+                if (host != null && host.equals(serverHost)) {
+                    return false;   // 站内地址留在 App 内
+                }
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, u);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pushInsets();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            showConnect(false);
+                            statusText.setText("连接失败，请确认电脑端已启动且在同一 Wi-Fi");
+                        }
+                    });
+                }
+            }
+        });
+
+        // 网页里通过 window.Android.xxx 调用原生能力
+        web.addJavascriptInterface(new Bridge(), "Android");
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (fileCallback != null) {
+                    fileCallback.onReceiveValue(null);
+                }
+                fileCallback = callback;
+                // 用 ACTION_OPEN_DOCUMENT 才能申请持久化读取权限，
+                // 这样本机发出的文件之后可以直接秒开，不用再从电脑下载一遍。
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try {
+                    // 不套 createChooser：部分选择器会丢掉 persistable 标志
+                    startActivityForResult(intent, FILE_REQUEST);
+                    return true;
+                } catch (Exception e) {
+                    // 极少数机型没有文档选择器，退回普通选择器
+                    try {
+                        Intent legacy = new Intent(Intent.ACTION_GET_CONTENT);
+                        legacy.addCategory(Intent.CATEGORY_OPENABLE);
+                        legacy.setType("*/*");
+                        legacy.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        startActivityForResult(legacy, FILE_REQUEST);
+                        return true;
+                    } catch (Exception e2) {
+                        fileCallback = null;
+                        return false;
+                    }
+                }
+            }
+        });
+
+        web.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(String url, String userAgent, String contentDisposition,
+                                        String mimetype, long contentLength) {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "无法打开下载链接", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+    }
+
+    // ================= 连接管理 =================
+    private void showConnect(boolean search) {
+        web.setVisibility(View.GONE);
+        connectScreen.setVisibility(View.VISIBLE);
+        if (search) {
+            statusText.setText("正在搜索同一 Wi-Fi 下的电脑…");
+            startDiscovery();
+        }
+    }
+
+    private void connectManual() {
+        loadServer(addrInput.getText().toString());
+    }
+
+    private void loadServer(String addr) {
+        String a = addr == null ? "" : addr.trim();
+        if (a.length() == 0) {
+            Toast.makeText(this, "请输入电脑地址", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!a.startsWith("http://") && !a.startsWith("https://")) {
+            if (!a.contains(":")) {
+                a = a + ":8000";
+            }
+            a = "http://" + a;
+        }
+        Uri u = Uri.parse(a);
+        if (u.getHost() == null) {
+            Toast.makeText(this, "地址格式不正确", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        serverHost = u.getHost();
+        prefs.edit().putString(KEY_SERVER, a).apply();
+        stopDiscovery();
+        connectScreen.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        // 把手机端自己的设备 ID / 设备名传给页面，保证分享上传的消息显示在"自己"这一侧
+        String url = a + (a.contains("?") ? "&" : "?")
+                + "sid=" + Uri.encode(senderId)
+                + "&dname=" + Uri.encode(deviceName());
+        web.loadUrl(url);
+        processPending();
+    }
+
+    // ================= 自动发现（UDP 广播） =================
+    private void startDiscovery() {
+        stopDiscovery();
+        discovering = true;
+        discoveryThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                DatagramSocket sock = null;
+                try {
+                    sock = new DatagramSocket(DISCOVERY_PORT);
+                    sock.setBroadcast(true);
+                    sock.setSoTimeout(4000);
+                    byte[] buf = new byte[256];
+                    while (discovering) {
+                        DatagramPacket packet = new DatagramPacket(buf, buf.length);
+                        try {
+                            sock.receive(packet);
+                        } catch (SocketTimeoutException e) {
+                            continue;
+                        }
+                        String msg = new String(packet.getData(), 0, packet.getLength(), "UTF-8");
+                        if (msg.startsWith("FILETRANSFER|")) {
+                            String port = msg.substring("FILETRANSFER|".length()).trim();
+                            String ip = packet.getAddress().getHostAddress();
+                            final String addr = ip + ":" + port;
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (discovering) {
+                                        addrInput.setText(addr);
+                                        statusText.setText("已发现电脑：" + addr);
+                                        loadServer(addr);
+                                    }
+                                }
+                            });
+                            break;
+                        }
+                    }
+                } catch (Exception e) {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            statusText.setText("自动搜索不可用，请手动输入电脑地址");
+                        }
+                    });
+                } finally {
+                    if (sock != null) {
+                        sock.close();
+                    }
+                }
+            }
+        });
+        discoveryThread.setDaemon(true);
+        discoveryThread.start();
+    }
+
+    private void stopDiscovery() {
+        discovering = false;
+        if (discoveryThread != null) {
+            discoveryThread.interrupt();
+            discoveryThread = null;
+        }
+    }
+
+    // ================= 接收系统分享（文件 / 文字） =================
+    private void handleShareIntent(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            return;
+        }
+
+        try {
+            if (Intent.ACTION_SEND.equals(action)) {
+                Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (uri != null) {
+                    pendingUris.add(uri);
+                }
+            } else {
+                ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (uris != null) {
+                    pendingUris.addAll(uris);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (text != null && text.trim().length() > 0) {
+            pendingText = text;
+        }
+
+        // 消费掉，避免重复发送
+        intent.removeExtra(Intent.EXTRA_STREAM);
+        intent.removeExtra(Intent.EXTRA_TEXT);
+    }
+
+    private void processPending() {
+        final String server = prefs.getString(KEY_SERVER, "");
+        final ArrayList<Uri> uris = new ArrayList<>(pendingUris);
+        final String text = pendingText;
+        pendingUris.clear();
+        pendingText = null;
+        if (uris.isEmpty() && text == null) {
+            return;
+        }
+
+        if (server == null || server.length() == 0) {
+            Toast.makeText(this, "请先连接电脑，连接后再分享一次", Toast.LENGTH_LONG).show();
+            showConnect(true);
+            return;
+        }
+        if (shareBusy) {
+            Toast.makeText(this, "正在发送中，请稍候", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        shareBusy = true;
+
+        final int totalCount = uris.size() + (text != null ? 1 : 0);
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                showSharePanel("正在发送到电脑…", "共 " + totalCount + " 项");
+            }
+        });
+
+        final String[] lastError = {""};
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int ok = 0;
+                int index = 0;
+                for (final Uri uri : uris) {
+                    index++;
+                    final int cur = index;
+                    final String name = getDisplayName(uri);
+                    final long size = getFileSize(uri);
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            updateShare("正在发送 " + cur + "/" + totalCount, name, 0, size);
+                        }
+                    });
+                    try {
+                        if (uploadOne(server, uri, new ProgressListener() {
+                            @Override
+                            public void onProgress(final long sent, final long total) {
+                                ui.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        updateShare("正在发送 " + cur + "/" + totalCount,
+                                                name, sent, total > 0 ? total : size);
+                                    }
+                                });
+                            }
+                        })) {
+                            ok++;
+                        } else {
+                            lastError[0] = "服务器未返回成功状态";
+                        }
+                    } catch (Throwable t) {
+                        // 大文件失败最常见的原因是内存不足或超时，这里把原因带出来
+                        String m = t.getMessage();
+                        lastError[0] = (m != null && m.length() > 0) ? m : t.getClass().getSimpleName();
+                    }
+                }
+
+                boolean textOk = false;
+                if (text != null) {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            updateShare("正在发送文字", "文字消息", 0, 0);
+                        }
+                    });
+                    try {
+                        textOk = sendText(server, text);
+                    } catch (Throwable t) {
+                        String m = t.getMessage();
+                        lastError[0] = (m != null && m.length() > 0) ? m : t.getClass().getSimpleName();
+                    }
+                }
+
+                final int done = ok;
+                final boolean tOk = textOk;
+                final String err = lastError[0];
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        StringBuilder sb = new StringBuilder();
+                        if (!uris.isEmpty()) {
+                            sb.append("文件 ").append(done).append("/").append(uris.size()).append(" 个成功");
+                        }
+                        if (text != null) {
+                            sb.append(tOk ? " · 文字已发送" : " · 文字发送失败");
+                        }
+                        if (err != null && err.length() > 0) {
+                            sb.append("\n原因：").append(err);
+                        }
+                        boolean allOk = done == uris.size() && (text == null || tOk);
+                        finishShare(allOk ? "发送完成 ✓" : "部分发送失败", sb.toString());
+                        // 让页面重新拉一次历史，确保刚发的文件立刻出现在对话框里
+                        if (web != null) {
+                            web.evaluateJavascript(
+                                    "window.__reloadHistory && window.__reloadHistory();", null);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private String getDisplayName(Uri uri) {
+        String name = null;
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri, null, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    name = cursor.getString(idx);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        if (name == null || name.length() == 0) {
+            name = uri.getLastPathSegment();
+        }
+        if (name == null || name.length() == 0) {
+            name = "shared_file";
+        }
+        return name;
+    }
+
+    private void writeField(OutputStream out, String boundary, String name, String value) throws Exception {
+        out.write(("--" + boundary + "\r\n").getBytes("UTF-8"));
+        out.write(("Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n").getBytes("UTF-8"));
+        out.write(value.getBytes("UTF-8"));
+        out.write("\r\n".getBytes("UTF-8"));
+    }
+
+    private boolean uploadOne(String server, Uri uri, ProgressListener listener) throws Exception {
+        String boundary = "----FT" + System.currentTimeMillis();
+        HttpURLConnection conn = (HttpURLConnection) new URL(server + "/api/upload").openConnection();
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(300000);
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        // 关键：必须用流式发送。不设置的话 HttpURLConnection 会把整个请求体先攒在内存里，
+        // 大文件会直接内存溢出失败，而且进度条也不会动。
+        conn.setChunkedStreamingMode(256 * 1024);
+
+        OutputStream out = conn.getOutputStream();
+        String name = getDisplayName(uri);
+        long size = getFileSize(uri);
+        out.write(("--" + boundary + "\r\n").getBytes("UTF-8"));
+        out.write(("Content-Disposition: form-data; name=\"file\"; filename=\"" + name + "\"\r\n")
+                .getBytes("UTF-8"));
+        out.write("Content-Type: application/octet-stream\r\n\r\n".getBytes("UTF-8"));
+
+        InputStream in = getContentResolver().openInputStream(uri);
+        if (in == null) {
+            out.close();
+            return false;
+        }
+        byte[] buf = new byte[256 * 1024];   // 流式写入，边传边报进度
+        int n;
+        long sent = 0;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            sent += n;
+            if (listener != null) {
+                listener.onProgress(sent, size);
+            }
+        }
+        in.close();
+        out.write("\r\n".getBytes("UTF-8"));
+
+        writeField(out, boundary, "sender_id", senderId);
+        writeField(out, boundary, "device_name", deviceName());
+        out.write(("--" + boundary + "--\r\n").getBytes("UTF-8"));
+        out.flush();
+        out.close();
+
+        int code = conn.getResponseCode();
+        if (code != 200) {
+            String detail = "";
+            try {
+                InputStream err = conn.getErrorStream();
+                if (err != null) {
+                    byte[] b = new byte[512];
+                    int got = err.read(b);
+                    if (got > 0) {
+                        detail = new String(b, 0, got, "UTF-8").replace('\n', ' ').trim();
+                    }
+                    err.close();
+                }
+            } catch (Exception ignored) {
+            }
+            conn.disconnect();
+            throw new Exception("服务器返回 " + code + (detail.length() > 0 ? "：" + detail : ""));
+        }
+        conn.disconnect();
+        return true;
+    }
+
+    private boolean sendText(String server, String content) throws Exception {
+        String boundary = "----FT" + System.currentTimeMillis();
+        HttpURLConnection conn = (HttpURLConnection) new URL(server + "/api/text").openConnection();
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(30000);
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+
+        OutputStream out = conn.getOutputStream();
+        writeField(out, boundary, "sender_id", senderId);
+        writeField(out, boundary, "device_name", deviceName());
+        writeField(out, boundary, "content", content);
+        out.write(("--" + boundary + "--\r\n").getBytes("UTF-8"));
+        out.flush();
+        out.close();
+
+        int code = conn.getResponseCode();
+        conn.disconnect();
+        return code == 200;
+    }
+
+    // ================= 网页 ↔ 原生桥 =================
+    private class Bridge {
+
+        /**
+         * 收到即直存：图片 / 视频进相册，其余进 Download/文件传输助手。
+         * thenOpen=true 表示这是用户点击触发的接收，下完瞬间自动拉起系统程序打开。
+         */
+        @JavascriptInterface
+        public void receiveFile(final String msgId, final String savedName,
+                                final String fileName, final String kind, final boolean thenOpen) {
+            final String server = prefs.getString(KEY_SERVER, "");
+            if (server == null || server.length() == 0
+                    || savedName == null || savedName.length() == 0
+                    || msgId == null || msgId.length() == 0) {
+                notifyRecv(msgId, false, "");
+                return;
+            }
+            final String safeSaved = new File(savedName).getName();
+            final String display = safeName(fileName != null && fileName.length() > 0 ? fileName : safeSaved);
+            final String mediaKind = kind == null ? "file" : kind;
+            saveExec.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Uri uri = fetchToPublic(server, safeSaved, display, mediaKind, msgId);
+                        if (uri == null) {
+                            notifyRecv(msgId, false, "");
+                            return;
+                        }
+                        notifyRecv(msgId, true, uri.toString());
+                        if (thenOpen) {
+                            final String u = uri.toString();
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    openPublic(msgId, u, display);
+                                }
+                            });
+                        }
+                    } catch (Exception e) {
+                        notifyRecv(msgId, false, "");
+                    }
+                }
+            });
+        }
+
+        /** 网页问：公共目录里这份文件是否已经存在？返回 content:// URI，没有返回空串 */
+        @JavascriptInterface
+        public String hasPublic(final String fileName, final String kind) {
+            if (fileName == null || fileName.length() == 0) {
+                return "";
+            }
+            Uri u = findPublicUri(safeName(fileName), kind == null ? "file" : kind);
+            return u == null ? "" : u.toString();
+        }
+
+        /** 打开公共目录里已有的文件；.apk 直接拉起系统安装器 */
+        @JavascriptInterface
+        public void openPublic(final String msgId, final String uriStr, final String fileName) {
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.openPublic(msgId, uriStr, fileName);
+                }
+            });
+        }
+
+        /** 兜底重新保存：相册 / 下载目录里的原文件被误删时，从电脑再拉一份 */
+        @JavascriptInterface
+        public void saveFile(final String savedName, final String fileName, final String kind) {
+            final String server = prefs.getString(KEY_SERVER, "");
+            if (server == null || server.length() == 0 || savedName == null || savedName.length() == 0) {
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(MainActivity.this, "请先连接电脑", Toast.LENGTH_SHORT).show();
+                    }
+                });
+                return;
+            }
+            final String safeSaved = new File(savedName).getName();
+            final String display = safeName(fileName != null && fileName.length() > 0 ? fileName : safeSaved);
+            final String mediaKind = kind == null ? "file" : kind;
+            saveExec.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Uri uri = fetchToPublic(server, safeSaved, display, mediaKind, "");
+                        final boolean ok = uri != null;
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this,
+                                        ok ? "已重新保存：" + display : "保存失败",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    } catch (Exception e) {
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "保存失败", Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        /** 在网页里改了设备名：同步给原生，分享上传时也用这个名字 */
+        @JavascriptInterface
+        public void setDeviceName(final String name) {
+            if (name == null || name.trim().length() == 0) {
+                return;
+            }
+            prefs.edit().putString(KEY_DEVICE_NAME, name.trim()).apply();
+        }
+
+        /** 图片全屏预览：同一帧触发状态栏 240ms 淡出 / 淡入 */
+        @JavascriptInterface
+        public void setViewerMode(final boolean on) {
+            MainActivity.this.setViewerMode(on);
+        }
+
+        /** 上传完成：把 msg_id 绑到用户选中的原始文件上，之后点击可以秒开 */
+        @JavascriptInterface
+        public boolean bindLocalFile(final String msgId, final String fileName, final long size) {
+            return MainActivity.this.bindLocalFile(msgId, fileName, size);
+        }
+
+        /**
+         * 点击文件卡片的三级打开优先级。
+         * 返回 "local"（本机原文件）/ "public"（公共目录已接收）/ "download"（需要兜底下载）。
+         * 前两级直接秒开，绝不出进度条。
+         */
+        @JavascriptInterface
+        public String openFile(final String msgId, final String savedName,
+                               final String fileName, final String kind) {
+            final String display = safeName(fileName != null && fileName.length() > 0
+                    ? fileName : "file");
+            // 第一级：本机自己发出的原文件
+            Uri local = readableLocalUri(msgId);
+            if (local != null) {
+                openUri(local, display, localMime(msgId));
+                return "local";
+            }
+            // 第二级：公共目录里已经接收好的那一份
+            Uri pub = findPublicUri(display, kind == null ? "file" : kind);
+            if (pub != null) {
+                openUri(pub, display, "");
+                return "public";
+            }
+            // 第三级：原文件没了 / 权限失效 / 大文件未接收，交给网页走进度条
+            return "download";
+        }
+
+        /** 长按看图时的一次轻微震动 */
+        @JavascriptInterface
+        public void haptic() {
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                        if (v == null) {
+                            return;
+                        }
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            v.vibrate(VibrationEffect.createOneShot(
+                                    18L, VibrationEffect.DEFAULT_AMPLITUDE));
+                        } else {
+                            v.vibrate(18L);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
+        /** 看图长按菜单里的「保存到相册」：兜底重新写一份进系统相册 */
+        @JavascriptInterface
+        public void saveToAlbum(final String savedName, final String fileName) {
+            final String server = prefs.getString(KEY_SERVER, "");
+            if (server == null || server.length() == 0
+                    || savedName == null || savedName.length() == 0) {
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(MainActivity.this, "请先连接电脑", Toast.LENGTH_SHORT).show();
+                    }
+                });
+                return;
+            }
+            final String safeSaved = new File(savedName).getName();
+            final String display = safeName(fileName != null && fileName.length() > 0 ? fileName : safeSaved);
+            saveExec.execute(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = false;
+                    try {
+                        ok = fetchToPublic(server, safeSaved, display, "image", "") != null;
+                    } catch (Exception ignored) {
+                    }
+                    final boolean done = ok;
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this,
+                                    done ? "已保存到相册" : "保存失败",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            });
+        }
+
+        /**
+         * 转发：把选中的文字 / 文件交给系统原生分享面板（微信、QQ 等）。
+         * 文件一律用公共目录里那一份的 content:// URI，不再复制进缓存。
+         */
+        @JavascriptInterface
+        public void share(final String json) {
+            final String server = prefs.getString(KEY_SERVER, "");
+            saveExec.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        JSONArray arr = new JSONArray(json);
+                        ArrayList<Uri> uris = new ArrayList<>();
+                        StringBuilder text = new StringBuilder();
+                        for (int i = 0; i < arr.length(); i++) {
+                            JSONObject o = arr.getJSONObject(i);
+                            String type = o.optString("type", "");
+                            String saved = o.optString("saved_name", "");
+                            String name = o.optString("filename", "");
+                            if ("text".equals(type)) {
+                                String c = o.optString("content", "");
+                                if (c.length() > 0) {
+                                    if (text.length() > 0) {
+                                        text.append('\n');
+                                    }
+                                    text.append(c);
+                                }
+                                continue;
+                            }
+                            if (saved.length() == 0) {
+                                continue;
+                            }
+                            String display = safeName(name.length() > 0 ? name : new File(saved).getName());
+                            String kind = kindOf(display, type);
+                            Uri u = findPublicUri(display, kind);
+                            if (u == null) {
+                                u = fetchToPublic(server, new File(saved).getName(), display, kind, "");
+                            }
+                            if (u != null) {
+                                uris.add(u);
+                            }
+                        }
+                        final ArrayList<Uri> finalUris = uris;
+                        final String finalText = text.toString();
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                startShare(finalUris, finalText);
+                            }
+                        });
+                    } catch (final Exception e) {
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "转发失败：" + e.getMessage(),
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                }
+            });
+        }
+    }
+
+    // ================= 公共目录直存 =================
+    private String kindOf(String displayName, String msgType) {
+        if ("image".equals(msgType)) {
+            return "image";
+        }
+        String mime = guessMime(displayName);
+        if (mime.startsWith("video/")) {
+            return "video";
+        }
+        return "file";
+    }
+
+    private String relativePathFor(String kind) {
+        if ("image".equals(kind) || "video".equals(kind)) {
+            return Environment.DIRECTORY_PICTURES + "/" + DIR_NAME;
+        }
+        return Environment.DIRECTORY_DOWNLOADS + "/" + DIR_NAME;
+    }
+
+    private Uri collectionFor(String kind) {
+        if ("image".equals(kind)) {
+            return MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        }
+        if ("video".equals(kind)) {
+            return MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+        }
+        return MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+    }
+
+    /** 在系统公共目录里找同名文件，找到就返回可直接交给系统的 content:// URI */
+    private Uri findPublicUri(String displayName, String kind) {
+        if (displayName == null || displayName.length() == 0) {
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            Uri base = collectionFor(kind);
+            String rel = relativePathFor(kind) + "/";
+            Cursor c = null;
+            try {
+                c = getContentResolver().query(base,
+                        new String[]{MediaStore.MediaColumns._ID},
+                        MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                                + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?",
+                        new String[]{displayName, rel + "%"}, null);
+                if (c != null && c.moveToFirst()) {
+                    return Uri.withAppendedPath(base, String.valueOf(c.getLong(0)));
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) {
+                    c.close();
+                }
+            }
+            return null;
+        }
+        File dir = new File(Environment.getExternalStoragePublicDirectory(
+                ("image".equals(kind) || "video".equals(kind))
+                        ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS),
+                DIR_NAME);
+        File f = new File(dir, displayName);
+        if (f.exists() && f.length() > 0) {
+            return DownloadProvider.uriFor(f);
+        }
+        return null;
+    }
+
+    /** 从电脑端拉取并以原文件名直存到系统公共目录，返回 content:// URI */
+    private Uri fetchToPublic(String server, String savedName, String displayName,
+                              String kind, String msgId) throws Exception {
+        if (server == null || server.length() == 0) {
+            return null;
+        }
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(server + "/files/" + Uri.encode(savedName)).openConnection();
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(300000);
+            if (conn.getResponseCode() != 200) {
+                throw new Exception("HTTP " + conn.getResponseCode());
+            }
+            final long total = conn.getContentLength();
+            InputStream in = conn.getInputStream();
+            String mime = guessMime(displayName);
+            Uri target;
+
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
+                cv.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                cv.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePathFor(kind));
+                cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                target = getContentResolver().insert(collectionFor(kind), cv);
+                if (target == null) {
+                    throw new Exception("无法创建文件");
+                }
+                OutputStream os = getContentResolver().openOutputStream(target);
+                if (os == null) {
+                    throw new Exception("无法写入");
+                }
+                pump(in, os, total, msgId);
+                os.close();
+                cv.clear();
+                cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                getContentResolver().update(target, cv, null, null);
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(
+                        ("image".equals(kind) || "video".equals(kind))
+                                ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS),
+                        DIR_NAME);
+                if (!dir.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                }
+                File out = new File(dir, displayName);
+                FileOutputStream os = new FileOutputStream(out);
+                pump(in, os, total, msgId);
+                os.close();
+                MediaScannerConnection.scanFile(this,
+                        new String[]{out.getAbsolutePath()}, new String[]{mime}, null);
+                target = DownloadProvider.uriFor(out);
+            }
+            in.close();
+            return target;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private void pump(InputStream in, OutputStream out, long total, String msgId) throws Exception {
+        byte[] buf = new byte[256 * 1024];
+        int n;
+        long got = 0;
+        int lastPct = -1;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            got += n;
+            if (total > 0 && msgId != null && msgId.length() > 0) {
+                int pct = (int) (got * 100L / total);
+                if (pct != lastPct && pct % 5 == 0) {
+                    lastPct = pct;
+                    notifyProgress(msgId, pct);
+                }
+            }
+        }
+        out.flush();
+    }
+
+    private void notifyProgress(final String msgId, final int pct) {
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) {
+                    web.evaluateJavascript(
+                            "window.__onRecvProgress && window.__onRecvProgress('" + msgId + "'," + pct + ");",
+                            null);
+                }
+            }
+        });
+    }
+
+    private void notifyRecv(final String msgId, final boolean ok, final String uri) {
+        if (msgId == null || msgId.length() == 0) {
+            return;
+        }
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) {
+                    web.evaluateJavascript(
+                            "window.__onRecvDone && window.__onRecvDone('" + msgId + "',"
+                                    + ok + ",'" + uri + "');", null);
+                }
+            }
+        });
+    }
+
+    // ================= 打开 / 安装 / 分享 =================
+    private void openPublic(String msgId, String uriStr, String fileName) {
+        try {
+            if (uriStr == null || uriStr.length() == 0) {
+                Toast.makeText(this, "文件尚未接收", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Uri uri = Uri.parse(uriStr);
+            String name = safeName(fileName != null && fileName.length() > 0 ? fileName : "file");
+            String mime = guessMime(name);
+            if ("application/vnd.android.package-archive".equals(mime)) {
+                launchInstaller(uri, name);
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(intent);
+            } catch (Exception e) {
+                Intent chooser = Intent.createChooser(intent, "选择打开方式");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "无法打开文件", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 用 content:// URI 唤起系统安装器（Android 8.0+ 先引导开安装权限） */
+    private void launchInstaller(Uri uri, String displayName) {
+        if (uri == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstallUri = uri;
+            pendingInstallName = displayName;
+            Toast.makeText(this, "请允许「安装未知应用」，返回后自动继续安装", Toast.LENGTH_LONG).show();
+            try {
+                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(s);
+            } catch (Exception e) {
+                try {
+                    Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                    s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(s);
+                } catch (Exception e2) {
+                    Toast.makeText(this, "请到系统设置里允许本应用安装未知应用", Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
+        pendingInstallUri = null;
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            // 部分机型的安装器不认 MediaStore 的 URI：复制一份到应用缓存再交给 Provider
+            Uri fallback = copyToCache(uri, displayName);
+            if (fallback != null) {
+                Intent retry = new Intent(Intent.ACTION_VIEW);
+                retry.setDataAndType(fallback, "application/vnd.android.package-archive");
+                retry.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    startActivity(retry);
+                    return;
+                } catch (Exception ignored) {
+                }
+            }
+            Toast.makeText(this, "没有找到系统安装程序", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private Uri copyToCache(Uri src, String displayName) {
+        InputStream in = null;
+        OutputStream out = null;
+        try {
+            in = getContentResolver().openInputStream(src);
+            if (in == null) {
+                return null;
+            }
+            File dst = new File(DownloadProvider.rootDir(this), displayName);
+            out = new FileOutputStream(dst);
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
+            return DownloadProvider.uriFor(dst);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try {
+                if (in != null) {
+                    in.close();
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                if (out != null) {
+                    out.close();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void startShare(ArrayList<Uri> uris, String text) {
+        try {
+            Intent intent;
+            if (uris.isEmpty()) {
+                if (text.length() == 0) {
+                    Toast.makeText(this, "没有可转发的内容", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                intent = new Intent(Intent.ACTION_SEND);
+                intent.setType("text/plain");
+                intent.putExtra(Intent.EXTRA_TEXT, text);
+            } else if (uris.size() == 1) {
+                intent = new Intent(Intent.ACTION_SEND);
+                String mime = getContentResolver().getType(uris.get(0));
+                intent.setType(mime != null ? mime : "*/*");
+                intent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+                if (text.length() > 0) {
+                    intent.putExtra(Intent.EXTRA_TEXT, text);
+                }
+            } else {
+                intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                intent.setType("*/*");
+                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                if (text.length() > 0) {
+                    intent.putExtra(Intent.EXTRA_TEXT, text);
+                }
+            }
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(intent, "转发到…");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chooser);
+        } catch (Exception e) {
+            Toast.makeText(this, "没有可用的分享应用", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private String safeName(String name) {
+        String s = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        if (s.length() == 0) {
+            s = "file";
+        }
+        return s;
+    }
+
+    private String guessMime(String name) {
+        int dot = name.lastIndexOf('.');
+        String ext = (dot >= 0 && dot < name.length() - 1) ? name.substring(dot + 1).toLowerCase() : "";
+        if (ext.equals("apk")) {
+            return "application/vnd.android.package-archive";
+        }
+        if (ext.equals("doc")) {
+            return "application/msword";
+        }
+        if (ext.equals("docx")) {
+            return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        }
+        if (ext.equals("xls")) {
+            return "application/vnd.ms-excel";
+        }
+        if (ext.equals("xlsx")) {
+            return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        }
+        if (ext.equals("ppt")) {
+            return "application/vnd.ms-powerpoint";
+        }
+        if (ext.equals("pptx")) {
+            return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+        }
+        if (ext.equals("pdf")) {
+            return "application/pdf";
+        }
+        if (ext.equals("txt") || ext.equals("log") || ext.equals("md")) {
+            return "text/plain";
+        }
+        String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return mime != null ? mime : "*/*";
+    }
+
+    // ================= 系统回调 =================
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != FILE_REQUEST) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
+        if (fileCallback == null) {
+            return;
+        }
+        Uri[] results = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int count = data.getClipData().getItemCount();
+                results = new Uri[count];
+                for (int i = 0; i < count; i++) {
+                    results[i] = data.getClipData().getItemAt(i).getUri();
+                }
+            } else if (data.getData() != null) {
+                results = new Uri[]{data.getData()};
+            }
+        }
+        if (results != null) {
+            for (Uri u : results) {
+                // 持久化读取权限：不支持的第三方选择器会抛异常，静默跳过即可
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                            u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) {
+                }
+                recordLocalPick(u);
+            }
+        }
+        fileCallback.onReceiveValue(results);
+        fileCallback = null;
+    }
+
+    // ================= 本机原文件：msg_id -> original_uri 持久化映射 =================
+    /** 记下用户刚选中的原始文件，等上传完成拿到 msg_id 后再绑定 */
+    private void recordLocalPick(Uri uri) {
+        if (uri == null) {
+            return;
+        }
+        try {
+            String name = "";
+            long size = 0L;
+            Cursor c = null;
+            try {
+                c = getContentResolver().query(uri,
+                        new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE},
+                        null, null, null);
+                if (c != null && c.moveToFirst()) {
+                    int ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    int si = c.getColumnIndex(OpenableColumns.SIZE);
+                    if (ni >= 0) {
+                        name = c.getString(ni);
+                    }
+                    if (si >= 0 && !c.isNull(si)) {
+                        size = c.getLong(si);
+                    }
+                }
+            } finally {
+                if (c != null) {
+                    c.close();
+                }
+            }
+            String mime = getContentResolver().getType(uri);
+            JSONArray arr = new JSONArray(prefs.getString(KEY_LOCAL_PENDING, "[]"));
+            JSONObject o = new JSONObject();
+            o.put("uri", uri.toString());
+            o.put("name", name == null ? "" : name);
+            o.put("mime", mime == null ? "" : mime);
+            o.put("size", size);
+            o.put("ts", System.currentTimeMillis());
+            arr.put(o);
+            // 只保留最近 30 条，避免无限增长
+            while (arr.length() > 30) {
+                arr.remove(0);
+            }
+            prefs.edit().putString(KEY_LOCAL_PENDING, arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** 上传完成：按文件名 + 大小把 msg_id 绑到刚选中的原始 Uri 上 */
+    private boolean bindLocalFile(String msgId, String fileName, long size) {
+        if (msgId == null || msgId.length() == 0) {
+            return false;
+        }
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_LOCAL_PENDING, "[]"));
+            String want = fileName == null ? "" : fileName;
+            int hit = -1;
+            for (int i = arr.length() - 1; i >= 0; i--) {
+                JSONObject o = arr.getJSONObject(i);
+                if (want.length() > 0 && want.equals(o.optString("name", ""))) {
+                    hit = i;
+                    if (size > 0 && o.optLong("size", 0L) == size) {
+                        break;   // 名字和大小都对上，最稳
+                    }
+                }
+            }
+            if (hit < 0) {
+                return false;
+            }
+            JSONObject picked = arr.getJSONObject(hit);
+            arr.remove(hit);
+            JSONObject map = new JSONObject(prefs.getString(KEY_LOCAL_MAP, "{}"));
+            map.put(msgId, picked);
+            prefs.edit()
+                    .putString(KEY_LOCAL_PENDING, arr.toString())
+                    .putString(KEY_LOCAL_MAP, map.toString())
+                    .apply();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 取 msg_id 绑定的原始 Uri，并校验现在还读不读得到 */
+    private Uri readableLocalUri(String msgId) {
+        if (msgId == null || msgId.length() == 0) {
+            return null;
+        }
+        try {
+            JSONObject map = new JSONObject(prefs.getString(KEY_LOCAL_MAP, "{}"));
+            JSONObject o = map.optJSONObject(msgId);
+            if (o == null) {
+                return null;
+            }
+            String s = o.optString("uri", "");
+            if (s.length() == 0) {
+                return null;
+            }
+            Uri uri = Uri.parse(s);
+            AssetFileDescriptor afd = null;
+            try {
+                afd = getContentResolver().openAssetFileDescriptor(uri, "r");
+                if (afd == null) {
+                    return null;
+                }
+            } catch (SecurityException e) {
+                // 临时授权过期或被撤销：映射作废，交给下一级
+                map.remove(msgId);
+                prefs.edit().putString(KEY_LOCAL_MAP, map.toString()).apply();
+                return null;
+            } catch (Exception e) {
+                return null;
+            } finally {
+                if (afd != null) {
+                    try {
+                        afd.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            return uri;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String localMime(String msgId) {
+        try {
+            JSONObject map = new JSONObject(prefs.getString(KEY_LOCAL_MAP, "{}"));
+            JSONObject o = map.optJSONObject(msgId);
+            return o == null ? "" : o.optString("mime", "");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 用给定 Uri 拉起系统程序；.apk 直接拉安装器 */
+    private void openUri(final Uri uri, final String displayName, final String mimeOverride) {
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String name = safeName(displayName == null || displayName.length() == 0
+                            ? "file" : displayName);
+                    String mime = mimeOverride != null && mimeOverride.length() > 0
+                            ? mimeOverride : guessMime(name);
+                    if ("application/vnd.android.package-archive".equals(guessMime(name))) {
+                        launchInstaller(uri, name);
+                        return;
+                    }
+                    Intent intent = new Intent(Intent.ACTION_VIEW);
+                    intent.setDataAndType(uri, mime);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        Intent chooser = Intent.createChooser(intent, "选择打开方式");
+                        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(chooser);
+                    }
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "无法打开文件", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 用户在系统设置里打开了「安装未知应用」回来：把刚才挂起的 apk 装上
+        if (pendingInstallUri != null && getPackageManager().canRequestPackageInstalls()) {
+            Uri uri = pendingInstallUri;
+            String name = pendingInstallName;
+            pendingInstallUri = null;
+            launchInstaller(uri, name);
+        }
+        // 切回前台：让页面重连 WebSocket 并补拉离线期间的新消息
+        if (web != null && web.getVisibility() == View.VISIBLE) {
+            web.evaluateJavascript("window.__onResume && window.__onResume();", null);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Android 13+ 走 OnBackInvokedCallback，这里只服务更早的版本
+        handleBackFallback();
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopDiscovery();
+        saveExec.shutdownNow();
+        if (web != null) {
+            web.destroy();
+        }
+        super.onDestroy();
+    }
+}

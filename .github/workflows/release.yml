@@ -1,0 +1,88 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ---------------- Windows EXE (PyInstaller onefile) ----------------
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi uvicorn websockets pywebview pyinstaller
+
+      - name: Build EXE
+        run: python -m PyInstaller --noconfirm 文件传输助手.spec
+
+      # ---------------- Android APK (manual SDK toolchain) ----------------
+      - name: Restore Android keystore
+        shell: pwsh
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          $path = Join-Path $env:GITHUB_WORKSPACE 'android\keystore.jks'
+          if ($env:KEYSTORE_B64) {
+            [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:KEYSTORE_B64))
+            Write-Host "keystore restored: $((Get-Item $path).Length) bytes"
+          } else {
+            Write-Host "::warning::未配置 ANDROID_KEYSTORE_BASE64，APK 将无法签名，构建会失败"
+          }
+
+      - name: Build APK
+        shell: bash
+        env:
+          ROOT: ${{ github.workspace }}
+          KEYSTORE: android/keystore.jks
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS || 'android' }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS || 'android' }}
+          KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS || 'filetransfer' }}
+        run: |
+          # runner 预置环境变量：ANDROID_HOME / JAVA_HOME_17_X64，转成 msys 路径给 build_apk.sh 用
+          export ANDROID_SDK="$(cygpath -u "${ANDROID_HOME:-C:\\Android\\android-sdk}")"
+          export JDK_HOME="$(cygpath -u "${JAVA_HOME_17_X64:-${JAVA_HOME}}")"
+          bash build_apk.sh
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FileTransfer-EXE
+          path: dist/文件传输助手.exe
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FileTransfer-APK
+          path: dist/文件传输助手.apk
+
+      # ---------------- Release（仅打 tag 时发布） ----------------
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 文件传输助手 ${{ github.ref_name }}
+          body: |
+            局域网文件传输助手 —— 电脑 EXE + 手机 APK
+            - 电脑端：文件传输助手.exe（PyInstaller onefile，双击运行）
+            - 手机端：文件传输助手.apk（Android，免登录）
+            - iPhone：用 Safari 打开电脑端地址后「添加到主屏幕」
+          files: |
+            dist/文件传输助手.exe
+            dist/文件传输助手.apk
+          draft: false
+          prerelease: false

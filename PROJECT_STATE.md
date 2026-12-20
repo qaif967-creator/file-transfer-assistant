@@ -1,0 +1,208 @@
+# 文件传输助手 — 项目状态
+
+局域网「微信文件传输助手」。电脑端是单文件 FastAPI + pywebview 原生窗口，手机/平板端是手写 Android WebView 壳。免登录、不自动删除、支持文字 / 图片 / 任意大文件互传。
+
+## 目录结构
+
+```
+app.py                     电脑端全部代码：FastAPI 后端 + 内嵌前端页面（HTML_CONTENT）
+文件传输助手.spec           PyInstaller onefile 打包配置
+build_apk.sh               手工 APK 构建（aapt2 → javac → d8 → zipalign → apksigner）
+app_icon.ico               EXE 图标
+android/
+  AndroidManifest.xml      权限、Provider、enableOnBackInvokedCallback
+  keystore.jks             固定签名密钥（alias=filetransfer，密码 android）
+  src/com/filetransfer/app/
+    MainActivity.java      WebView 壳、UDP 发现、分享入口、公共目录直存、桥接口
+    DownloadProvider.java  把本地/公共目录文件以 content:// 交给系统
+  res/                     图标与字符串
+dist/                      构建产物与运行时数据
+  文件传输助手.exe
+  文件传输助手.apk
+  ReceivedFiles/           收到即原名直存
+  uploads/                 旧版遗留文件（仍可下载/打开）
+  history.json             消息历史
+  启动日志.txt
+```
+
+## 构建
+
+```bash
+# APK（无 Gradle，手工工具链）
+bash build_apk.sh
+
+# EXE
+python -m PyInstaller 文件传输助手.spec --noconfirm --clean
+```
+
+工具链路径写死在 `build_apk.sh`：
+- SDK `/c/Users/25802/.workbuddy/binaries/android/sdk`（只有 `platforms/android-34`、`build-tools/34.0.0`）
+- JDK `/c/Users/25802/.workbuddy/binaries/android/jdk-17.0.21.1+2`
+- minSdk 24 / targetSdk 34
+
+**没有 AndroidX 依赖**，也没有 Gradle。全部用平台 API 实现，所以 `MainActivity` 继承的是 `android.app.Activity`。
+
+## 电脑端（app.py）
+
+### 服务端
+- 收到文件按**原始文件名**直存 `ReceivedFiles/`，同名自动 `文件名 (1).后缀` 递增。
+- `history.json` 每条消息带 `seq`（全局递增）和 `rel_path`（真实相对路径）。
+- WebSocket `/ws`：连接后发注册包 `{type:"register", device_id, device_name, device_type, last_seq}`，
+  服务端维护在线设备并向全员广播 `online_devices`。
+- UDP 广播 `FILETRANSFER|8000` 供手机自动发现；单实例 + 端口占用重试。
+- `DesktopApi`（pywebview）：打开文件夹、复制文件到剪贴板（CF_HDROP）、另存为、原生 OLE 拖出。
+
+### 路由
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 前端页面 |
+| GET | `/api/history` | 全量；`?after_seq=N` 只取 N 之后的新消息 |
+| GET | `/api/info` | 本机局域网地址 |
+| GET | `/api/qrcode` | 连接二维码 |
+| POST | `/api/upload` | 上传文件（流式写盘） |
+| POST | `/api/text` | 发送文字 |
+| GET | `/files/{saved_name}` | 下载 / `?inline=1` 内联 |
+| DELETE | `/api/clear` | 清空记录（不删文件） |
+| DELETE | `/api/message/{msg_id}` | 删除单条，`?with_file=1` 同时删文件 |
+| POST | `/api/delete_batch` | 批量删除 |
+| POST | `/api/star/{msg_id}` | 收藏 / 取消收藏 |
+| WS | `/ws` | 实时同步 + 设备在线列表 |
+
+**注意**：`/api/preview` 已彻底移除，只有图片走应用内全屏预览，其他文件一律点击用系统程序打开。
+
+### 前端要点
+- 上传乐观更新：先插 `_pending` 临时气泡，接口返回后 `finalizePending()` 替换；WS 按 `msgMap.has(msg.id)` 去重。
+- 所有消息统一靠右，来源和时间显示为灰色小字。
+- 设备身份：`localStorage['transfer_sender_id']`（即 `device_id`）、`device_name` 存本地。
+- 顶部左上角显示「N台在线」，点击弹设备列表并可改本机名。
+
+## 手机端（Android）
+
+### 存储策略
+- 图片 / 视频 → MediaStore 写入 `Pictures/文件传输助手/`（系统相册和微信发图立刻可见）。
+- 其他文件 → `Download/文件传输助手/`，原文件名。
+- **200MB 以内**自动静默直存；超过 200MB 不后台拉取，卡片显示「文件较大 · 点击接收」。
+- 本机自己发出的消息（`msg.sender_id === senderId`）**不触发自动下载**。
+
+### 原生桥接口（`window.Android.*`）
+| 方法 | 说明 |
+|---|---|
+| `receiveFile(msgId, savedName, fileName, kind, thenOpen)` | 下载到公共目录，`thenOpen=true` 下完自动打开 |
+| `hasPublic(fileName, kind)` | 公共目录里是否已有，返回 `content://` URI |
+| `openPublic(msgId, uriStr, fileName)` | 用给定 URI 拉起系统程序 |
+| `openFile(msgId, savedName, fileName, kind)` | **三级打开优先级**，返回 `"local"` / `"public"` / `"download"` |
+| `bindLocalFile(msgId, fileName, size)` | 上传完成后把 `msg_id` 绑到用户选中的原始 Uri |
+| `saveFile(savedName, fileName, kind)` | 兜底重新保存 |
+| `saveToAlbum(savedName, fileName)` | 看图长按菜单的「保存到相册」 |
+| `share(json)` | 系统原生分享面板（微信 / QQ） |
+| `setDeviceName(name)` | 同步设备名 |
+| `setViewerMode(on)` | 看图开关：同一帧触发状态栏 240ms 淡出 / 淡入 |
+| `haptic()` | 轻微震动 |
+
+### 三级打开优先级
+1. **本机原文件**：`SharedPreferences` 里 `msg_id → original_uri` 映射，用 `openAssetFileDescriptor` 校验可读（`SecurityException` 视为失效并清映射）。
+2. **公共目录已接收文件**：`findPublicUri()` 命中即用 `content://` 秒开。
+3. **兜底拉取**：前两级都不行才走进度条从电脑下载，下完自动打开。
+
+前两级直接秒开，**绝不出进度条**。
+
+### 文件选择
+`onShowFileChooser` 用 `Intent.ACTION_OPEN_DOCUMENT`（带 `FLAG_GRANT_PERSISTABLE_URI_PERMISSION`），
+在 `onActivityResult` 里 `try-catch` 调 `takePersistableUriPermission`，不支持的第三方选择器静默跳过。
+选中的 Uri 先记进 `local_pending`，上传完成后由 `bindLocalFile` 按文件名 + 大小绑定到 `msg_id`。
+
+### 状态栏
+- `statusBarColor` **写死 `Color.TRANSPARENT`**，全工程不再动态修改。
+- Edge-to-Edge（`setDecorFitsSystemWindows(false)`）+ 挖孔区 `SHORT_EDGES` + 清单 `hardwareAccelerated="true"`。
+- `animateStatusBar(show, 240ms)`：API 30+ 走 `controlWindowInsetsAnimation` + `ValueAnimator` 插值
+  `setInsetsAndAlpha(insets, alpha, fraction)`，结束调 `controller.finish(show)`；
+  用 `barGen` 代数 + 超时 Runnable 防卡死；低版本回退直接 show/hide。
+- `pushInsets()` 注入 `--safe-top` / `--safe-bottom`，**必须除以 density** 再 `coerceIn(24, 56)`。
+  前端只在 `.header` 一处用 `var(--safe-top, env(safe-area-inset-top, 0px))`。
+
+### 预测式返回（侧滑跟手）
+- 清单 `android:enableOnBackInvokedCallback="true"`。
+- API 34+ 注册 `android.window.OnBackAnimationCallback`（平台 API，非 AndroidX），
+  API 33 注册普通 `OnBackInvokedCallback`，更低版本走 `onBackPressed()`。
+- 预览打开时把 `onBackStarted` / `onBackProgressed(progress, swipeEdge)` / `onBackCancelled` / `onBackInvoked`
+  透传给前端 `window.onNativeBackStarted` / `onNativeBackProgress` / `onNativeBackCancelled` / `onNativeBackPressed`。
+- 前端在 `requestAnimationFrame` 里按进度实时缩小（`1.0 → 0.72`）+ 向滑动方向偏移，黑底同步变浅。
+
+### 看图动画
+- 预览层与 `<img>` **常驻挂载**（平时 `visibility: hidden`），不创建任何临时飞行层。
+- 只动画 `transform` 和 `opacity`，严禁动 `top/left/width/height/border-radius`。
+- 缩放与位移按 `naturalWidth / naturalHeight` 算出 `object-fit: contain` 下的**真实内容矩形**，
+  再与气泡 `getBoundingClientRect()` 对齐。
+- 进入 260ms `cubic-bezier(0.28, 0.84, 0.42, 1)`；退出 300ms `cubic-bezier(0.22, 1, 0.36, 1)`，
+  最后 20%（约 60ms）提前恢复缩略图并让预览图淡出交接。
+- `touchmove` 只记录坐标，样式写在 rAF 里，每帧最多一次。
+
+### 液态玻璃菜单
+- 看图长按浮层（深色）：`rgba(32,32,36,0.72)` + `blur(28px) saturate(180%)` + 22px 圆角，
+  左右 14px 边距、底部 `calc(12px + env(safe-area-inset-bottom))`，52px 行高、0.5px 分割线，
+  下方 10px 独立「取消」胶囊；遮罩 `rgba(0,0,0,0.32)`。
+- 聊天气泡长按菜单（浅色）：`rgba(255,255,255,0.82)` + `blur(24px) saturate(180%)` + 18px 圆角，
+  18px 线性 SVG（`stroke-width: 1.75`），文字 `#1C1C1E`，删除用 `#FF3B30`；
+  按气泡上下位置智能定位、留 12px 安全边距，`transform-origin` 跟着触发点走。
+
+## 已知注意点
+
+- **打包 EXE 前必须结束正在运行的旧 `文件传输助手.exe`**（它占着 `dist/` 里的 exe 和 8000 端口）。
+- `android/keystore.jks` 是固定签名密钥，不要换，否则手机端无法覆盖安装。
+- MediaStore 的 APK URI 少数机型装不上时，`launchInstaller` 会兜底复制到缓存再走 Provider。
+- Android 10 及以下没有渐进控制，看图时不隐藏状态栏，只切图标深浅（不使用被禁的 `FLAG_FULLSCREEN`）。
+- 平台 API 34 的 `OnBackAnimationCallback` 只在 Android 14+ 有效；更早版本侧滑返回没有实时进度。
+- `WindowInsetsAnimationControlListener` 的真实签名是 `onReady(controller, int types)` / `onFinished` / `onCancelled`，
+  `setInsetsAndAlpha(Insets, float alpha, float fraction)` 是三参数。
+
+## 验证方式
+
+无头 Chrome + CDP 脚本跑真实页面（`build/viewer_test.html` + `build/cdp_test.js`），
+确认动画关键帧只有 `transform` / `opacity`、无临时层、关闭后 `<img>` 仍挂载、缩略图可见性正确恢复、
+侧滑进度驱动缩放与背景透明度、液态玻璃材质与图标数量。
+
+## 第四轮改动（顶栏 / 多选 / 收藏夹 / 背景 / 看图切图）
+
+### 长按震动
+- `haptic()` 加 `lastHapticTime` 500ms 防抖锁，JS 是**唯一震动源**。
+- `chatBox` / 收藏夹 / 看图 `stage` 的 `contextmenu` 一律 `e.stopPropagation()`，防止子元素与父气泡各触发一次。
+- Android `configureWeb()` 里 `web.setHapticFeedbackEnabled(false)`——关掉 WebView 自带的长按触感。
+  `setLongClickable(true)` 保留，输入框长按粘贴不受影响。
+
+### 顶栏与窗口
+- 电脑端窗口 `460 x 740`，`min_size=(420, 560)`。
+- `.brand-title` / `.online-count` 都是 `white-space: nowrap; flex-shrink: 0`。
+- 顶栏只剩 4 个 18px 线性 SVG（`stroke-width: 1.75`）：收藏 / 多选 / 扫码 / 更多。
+- 「更多」弹出同款浅色液态玻璃菜单：更换聊天背景、（已设背景时才有的）恢复默认背景、清空全部记录（`#FF3B30` + 二次确认）。
+
+### 多选
+- 进入多选：`app.selecting` 让输入胶囊 `opacity:0 + translateY(10px) + pointer-events:none` 淡出，
+  `.sel-bar.show` 在**同一位置**顶替（`display:flex`）。
+- 已删除「完成」按钮。退出方式：再点顶栏高亮的多选图标 / 左上角 `×` / 手机返回键。
+- 顶栏左侧 `.sel-head`（`已选 X 项` + `×`）在多选时替换 `.brand`。
+- 底部胶囊 4 个等宽 `.sel-act`：全选 / 转发 / 收藏 / 删除，上 18px 图标 + 下 11px `white-space:nowrap` 文字。
+
+### 独立收藏夹
+- `#favPanel`：`position: fixed; inset: 0; z-index: 800`，280ms `cubic-bezier(0.22,1,0.36,1)` 从右侧推入。
+- **主聊天列表 DOM 与 `scrollTop` 完全不动**——彻底废除原先「重新渲染主列表筛选收藏」的做法。
+- 内含液态玻璃导航栏（`← 返回` + `我的收藏 (N)`）、时间倒序列表；可直接预览图片 / 系统打开文件 / 复制文字 /
+  取消收藏（`.leaving` 淡出后移除，并同步主列表星星）。
+- `showFav` / `toggleFavView` / `renderAll` 里的收藏筛选已全部删除。
+- 返回键与 Escape 都会先关收藏夹。
+
+### 聊天背景
+- `#bgInput` 选图 → `compressImage()`（长边 ≤1920px，JPEG 0.85）→ IndexedDB（库 `ft_chat_bg`，store `kv`），
+  避开 `localStorage` 5MB 上限，重启保留。
+- `.chat-bg`：`background-size: cover; background-position: center`，`::after` 叠 `rgba(255,255,255,0.18)` 柔光遮罩。
+
+### 看图左右切换
+- 预览层常驻三张图：`#ivPrev` / `#ivImg` / `#ivNext`，全部 `position:absolute` 按各自 contain 尺寸定位，
+  动画只动 `transform` / `opacity`。
+- `ivCollect(scope, msg)` 从当前列表（主聊天或收藏夹）提取图片序列与 `ivIndex`。
+- 手势：移动超过 `IV_AXIS_LOCK = 8px` 立刻锁定轴向。水平 → `ivTrack` 跟手，相邻图间隔 `IV_GAP = 16px`；
+  超过屏宽 `IV_COMMIT = 25%` 或 flick（`> 0.45 px/ms`）触发 260ms 切换；首尾无图时 `dx * 0.32` 阻尼回弹。
+  垂直 → 原有跟手下拉退出。放大态（`scale > 1.02`）优先平移，到边缘继续拖才切图。
+- 电脑端：`←` / `→` 键切图，两侧 `.iv-arrow` 鼠标移动时显示、静止 1.6s 淡出（仅 `isDesktop`）。
+- 切换后恢复上一张气泡原图、隐藏当前张气泡原图；退出时落点取**当前正在看的那张**气泡坐标，
+  气泡滚出可视区会先 `scrollIntoView({block:'center', behavior:'instant'})` 再飞回。
+- `#ivPager` 页码胶囊：切换时浮现，1.2s 无操作自动淡出。
