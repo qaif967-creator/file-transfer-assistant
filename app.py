@@ -681,7 +681,7 @@ HTML_CONTENT = r"""
   button:disabled { cursor: default; opacity: .38; transform: none !important; }
   html, body { height: 100%; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     background: #E4E6EA;
     color: var(--text);
     overflow: hidden;
@@ -844,9 +844,10 @@ HTML_CONTENT = r"""
     cursor: pointer;
     white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
-    transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+    transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .12s ease;
   }
   .tab:hover { color: var(--text); }
+  .tab:active { transform: scale(.93); }
   .tab.on {
     background: #fff;
     color: var(--text);
@@ -2236,7 +2237,7 @@ HTML_CONTENT = r"""
   }
 
   // ===== 弹窗：Web Animations API，「从哪来、回哪去」=====
-  const MODAL_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+  const MODAL_EASE = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 
   // 等动画结束：正常等 anim.finished；万一动画被系统禁用或回调丢失，超时后也照常往下走，
   // 保证界面绝不会卡在半路。
@@ -2268,7 +2269,7 @@ HTML_CONTENT = r"""
     modal.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: MODAL_EASE });
     if (card) {
       card.animate([{ transform: 'scale(0.86)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
-                   { duration: 240, easing: MODAL_EASE });
+                   { duration: 320, easing: MODAL_EASE });
     }
   }
 
@@ -2372,6 +2373,7 @@ HTML_CONTENT = r"""
       try { window.Android.setDeviceName(deviceName); } catch (e) {}
     }
     sendRegister();
+    renderCurrentView();
     toast('已修改设备名');
   }
 
@@ -3668,6 +3670,18 @@ HTML_CONTENT = r"""
     });
   }
 
+  // 视图重建调度器：先让按钮高亮立刻生效，列表重建推迟到下一帧；
+  // 同一帧内连续切换（如「管理」→「收藏」）只渲染一次，避免双重全量重建造成的卡顿
+  let viewRenderScheduled = false;
+  function scheduleRenderCurrentView() {
+    if (viewRenderScheduled) return;
+    viewRenderScheduled = true;
+    requestAnimationFrame(() => {
+      viewRenderScheduled = false;
+      renderCurrentView();
+    });
+  }
+
   function renderCurrentView(preserveReading) {
     const beforeHeight = chatBox.scrollHeight;
     const beforeTop = chatBox.scrollTop;
@@ -3739,14 +3753,16 @@ HTML_CONTENT = r"""
     favSavedScroll = chatBox.scrollTop;
     favMode = true;
     document.querySelector('.app').classList.add('fav-mode');
-    renderCurrentView();
+    favRenderCount();
+    scheduleRenderCurrentView();
   }
 
   function closeFavPanel(restore) {
     if (!favMode) return;
     favMode = false;
     document.querySelector('.app').classList.remove('fav-mode');
-    renderCurrentView();
+    favRenderCount();
+    scheduleRenderCurrentView();
     if (restore !== false) requestAnimationFrame(() => { chatBox.scrollTop = favSavedScroll; });
   }
 
@@ -3763,7 +3779,8 @@ HTML_CONTENT = r"""
     document.getElementById('fileSearch').value = fileQuery;
     setFilePanel(true);
     renderFileCategories();
-    renderCurrentView();
+    favRenderCount();
+    scheduleRenderCurrentView();
   }
 
   // 管理面板：点「管理」弹出，点面板外任意处收起；列表保持不变
@@ -3787,7 +3804,8 @@ HTML_CONTENT = r"""
     fileMode = false;
     setFilePanel(false);
     document.querySelector('.app').classList.remove('file-mode');
-    renderCurrentView();
+    favRenderCount();
+    scheduleRenderCurrentView();
     if (restore !== false) requestAnimationFrame(() => { chatBox.scrollTop = fileSavedScroll; });
   }
 
@@ -4248,7 +4266,7 @@ HTML_CONTENT = r"""
       <path d="M12.5 8.5h10l6.5 6.5v14.5a2 2 0 0 1-2 2h-14.5a2 2 0 0 1-2-2V10.5a2 2 0 0 1 2-2z" fill="${color}"/>
       <path d="M22.5 8.5v6.5h6.5" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" opacity="0.85"/>
       <text x="19.5" y="28.5" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#fff"
-            font-family="-apple-system, Segoe UI, Roboto, sans-serif">${escapeHtml(label)}</text>
+            font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">${escapeHtml(label)}</text>
     </svg>`;
   }
 
@@ -4288,9 +4306,11 @@ HTML_CONTENT = r"""
     const meta = document.createElement('div');
     meta.className = 'msg-meta';
     // 主聊天流时间已居中聚合展示，气泡上方仅保留极简设备来源（收藏夹无居中时间条，保留完整时间）
+    // 自己发的消息始终显示当前设备名（改名立即全局生效），对方消息显示其报名时的设备名
+    const metaName = (msg.sender_id === senderId) ? deviceName : (msg.device_name || '');
     meta.textContent = host === chatBox
-      ? (msg.device_name || '').trim()
-      : `${msg.device_name || ''} ${formatCenterTime(msg) || msg.timestamp || ''}`.trim();
+      ? metaName.trim()
+      : `${metaName} ${formatCenterTime(msg) || msg.timestamp || ''}`.trim();
     if (msg.starred) {
       const star = document.createElement('span');
       star.className = 'star-mark';
