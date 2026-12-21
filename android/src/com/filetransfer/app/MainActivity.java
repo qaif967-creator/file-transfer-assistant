@@ -668,10 +668,11 @@ public class MainActivity extends Activity {
 
         Button btn = new Button(this);
         btn.setText("连接");
+        btn.setTextSize(17);
         btn.setTextColor(0xFFFFFFFF);
         btn.setBackgroundColor(0xFF07C160);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
         blp.topMargin = dp(16);
         btn.setLayoutParams(blp);
         btn.setOnClickListener(new View.OnClickListener() {
