@@ -43,7 +43,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='LinkDrop_v1.3.6_20261221_Windows',
+    name='LinkDrop_v1.4.0_20261222_Windows',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

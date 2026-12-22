@@ -810,50 +810,7 @@ HTML_CONTENT = r"""
     background: rgba(0, 0, 0, 0.08);
     color: #3C4450;
   }
-  /* ===== 三段常驻页签：顶栏下方独立一行，居中的液态玻璃胶囊 ===== */
-  .tabs {
-    display: flex;
-    position: fixed;
-    bottom: calc(74px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 20;
-    align-items: center;
-    gap: 2px;
-    justify-content: center;
-    flex-shrink: 0;
-    padding: 3px;
-    border-radius: 20px;
-    background: #FFFFFF;
-    border: 1px solid rgba(0, 0, 0, 0.07);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
-    transition: opacity .2s ease, transform .2s ease;
-  }
-  @media (min-width: 860px) { .tabs { position: absolute; } }
-  .app.selecting .tabs { opacity: 0; transform: translateX(-50%) translateY(8px); pointer-events: none; }
-  .tab {
-    border: none;
-    background: transparent;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    letter-spacing: 0;
-    color: var(--sub);
-    padding: 5px 11px;
-    border-radius: 16px;
-    cursor: pointer;
-    white-space: nowrap;
-    -webkit-tap-highlight-color: transparent;
-    transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .12s ease;
-  }
-  .tab:hover { color: var(--text); }
-  .tab:active { transform: scale(.93); }
-  .tab.on {
-    background: #fff;
-    color: var(--text);
-    font-weight: 600;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-  }
+  /* 主界面只保留传输流；收藏与搜索是顶栏入口，不再占用底部输入区。 */
   .app.selecting .online-count { display: none; }
   /* 多选时品牌名位置临时换成「已选 X 项」+ × 退出 */
   .sel-head {
@@ -913,12 +870,14 @@ HTML_CONTENT = r"""
   @media (max-width: 600px) {
     .header { left: 8px; right: 8px; padding-left: 10px; padding-right: 2px; }
     .brand { gap: 5px; font-size: 14px; }
-    .tab { font-size: 13px; padding: 5px 12px; }
     .ibtn { width: 40px; height: 44px; }
   }
   @media (max-width: 360px) {
     .sel-head-count { font-size: 13px; }
     .ibtn { width: 38px; }
+  }
+  @media (max-width: 340px) {
+    .online-count { display: none; }
   }
   @media (min-width: 861px) {
     .ibtn { width: 36px; height: 36px; }
@@ -929,7 +888,7 @@ HTML_CONTENT = r"""
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: calc(70px + var(--safe-top, env(safe-area-inset-top, 0px))) 14px calc(138px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    padding: calc(70px + var(--safe-top, env(safe-area-inset-top, 0px))) 14px calc(96px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -1236,7 +1195,7 @@ HTML_CONTENT = r"""
     position: absolute;
     left: 12px;
     right: 12px;
-    bottom: calc(120px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    bottom: calc(78px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
     z-index: 18;
     background: rgba(255, 255, 255, 0.86);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
@@ -1277,11 +1236,12 @@ HTML_CONTENT = r"""
   .input-area {
     transition: opacity .2s cubic-bezier(0.22, 1, 0.36, 1), transform .2s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .app.selecting .input-area {
+  .app.selecting .input-area, .app.lookup-mode .input-area {
     opacity: 0;
     transform: translateY(10px);
     pointer-events: none;
   }
+  .app.lookup-mode .input-area { visibility: hidden; }
   body.viewer-lock .input-area {
     pointer-events: none !important;
   }
@@ -1621,32 +1581,68 @@ HTML_CONTENT = r"""
   }
   .chat { position: relative; z-index: 1; background: transparent; }
 
-  /* 收藏 / 文件管理共用主聊天与原位标题，不创建第二套导航或背景。 */
-  /* 管理面板打开时，列表底部留出面板高度 */
-  .app.file-mode.panel-open:not(.selecting) .chat {
-    padding-bottom: calc(var(--file-panel-h, 150px) + 138px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  /* ===== 统一查找：主界面原位切换，搜索与筛选固定在顶部 ===== */
+  .app.lookup-mode:not(.selecting) .top-fade { height: calc(176px + var(--safe-top, env(safe-area-inset-top, 0px))); }
+  .app.lookup-mode:not(.selecting) .chat {
+    padding-top: calc(176px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    padding-bottom: calc(24px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
+  .app.lookup-mode.selecting .chat { padding-bottom: calc(100px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
   .file-tools {
     position: fixed;
-    bottom: calc(116px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    top: calc(64px + var(--safe-top, env(safe-area-inset-top, 0px)));
     left: 12px;
     right: 12px;
     z-index: 19;
-    padding: 10px;
+    padding: 9px 10px 10px;
     border: 1px solid rgba(0, 0, 0, 0.07);
     border-radius: 20px;
     background: #FFFFFF;
     box-shadow: 0 4px 18px rgba(0, 0, 0, 0.10);
     opacity: 0;
-    transform: translateY(16px) scale(.94);
-    transform-origin: bottom center;
+    transform: translateY(-10px) scale(.96);
+    transform-origin: top center;
     pointer-events: none;
     visibility: hidden;
     transition: opacity .2s cubic-bezier(0.22, 1, 0.36, 1), transform .2s cubic-bezier(0.22, 1, 0.36, 1), visibility .2s;
   }
   @media (min-width: 860px) { .file-tools { position: absolute; } }
-  .app.file-mode.panel-open:not(.selecting) .file-tools { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; visibility: visible; transition: opacity .38s cubic-bezier(.34, 1.56, .64, 1), transform .38s cubic-bezier(.34, 1.56, .64, 1), visibility .38s; }
-  .app:not(.file-mode) .file-tools, .app:not(.panel-open) .file-tools, .app.selecting .file-tools { opacity: 0; transform: translateY(16px) scale(.94); pointer-events: none; visibility: hidden; }
+  .app.lookup-mode:not(.selecting) .file-tools {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    visibility: visible;
+    transition: opacity .38s cubic-bezier(.34, 1.56, .64, 1), transform .38s cubic-bezier(.34, 1.56, .64, 1), visibility .38s;
+  }
+  .lookup-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .lookup-back {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 50%;
+    background: #F2F3F5;
+    color: #1F2329;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .lookup-back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .lookup-back:active { transform: scale(.92); background: #E6E8EB; }
+  .lookup-filters {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lookup-filters::-webkit-scrollbar { display: none; }
+  .lookup-sep { width: 1px; height: 20px; flex: 0 0 auto; background: rgba(0, 0, 0, 0.10); }
   /* 长按输入框回到底部：按住时轻微下沉放大，触发时回弹 */
   @keyframes holdPulse {
     0% { transform: scale(1); }
@@ -1663,7 +1659,7 @@ HTML_CONTENT = r"""
   .hold-hint {
     position: fixed;
     left: 50%;
-    bottom: calc(122px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    bottom: calc(78px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
     margin-left: -10px;
     z-index: 400;
     width: 20px;
@@ -1680,9 +1676,11 @@ HTML_CONTENT = r"""
   .hold-hint.show { animation: holdFly .6s ease-out forwards; }
   .file-search {
     box-sizing: border-box;
-    width: 100%;
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
     height: 36px;
-    margin-bottom: 8px;
+    margin-bottom: 0;
     padding: 0 16px;
     border: 1px solid rgba(0, 0, 0, 0.06);
     border-radius: 18px;
@@ -1693,8 +1691,8 @@ HTML_CONTENT = r"""
     font-size: 13px;
   }
   .file-search:focus { border-color: rgba(7, 193, 96, 0.42); }
-  .file-categories { display: flex; flex-wrap: wrap; gap: 6px; }
-  .file-category {
+  .file-categories { display: flex; flex-wrap: nowrap; flex: 0 0 auto; gap: 6px; }
+  .file-category, .fav-filter {
     flex: 0 0 auto;
     height: 30px;
     padding: 0 12px;
@@ -1705,8 +1703,10 @@ HTML_CONTENT = r"""
     font: inherit;
     font-size: 12px;
     cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
   }
-  .file-category.on { background: #07C160; color: #fff; }
+  .file-category.on, .fav-filter.on { background: #07C160; color: #fff; }
   .file-load-more { align-self: center; margin: 4px auto 12px; }
   .msg-wrap.locate-flash .bubble, .msg-wrap.locate-flash .msg-row { animation: locateFlash 1.8s ease-out; }
   @keyframes locateFlash { 0%, 38% { filter: drop-shadow(0 0 8px rgba(7,193,96,.75)); } 100% { filter: none; } }
@@ -1805,6 +1805,12 @@ HTML_CONTENT = r"""
       <span class="sel-head-count" id="selCount">已选0项</span>
     </div>
     <div class="actions">
+      <button class="ibtn" id="favBtn" title="查看收藏" aria-label="查看收藏" onclick="openLookup(true)">
+        <svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.95 5.6L12 16.4 6.95 19l.95-5.6-4-3.9 5.6-.8z"/></svg>
+      </button>
+      <button class="ibtn" id="searchBtn" title="搜索记录与文件" aria-label="搜索记录与文件" onclick="openLookup(false)">
+        <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5L20 20"/></svg>
+      </button>
       <button class="ibtn" id="selBtn" title="多选" onclick="toggleSelectMode()">
         <svg viewBox="0 0 24 24"><path d="M4 7l2 2 3.5-3.5"/><path d="M4 16l2 2 3.5-3.5"/><path d="M13 7h7"/><path d="M13 17h7"/></svg>
       </button>
@@ -1817,20 +1823,22 @@ HTML_CONTENT = r"""
     </div>
   </div>
 
-  <!-- 三段常驻页签：传输 / 收藏 / 管理，顶栏下方独立一行，当前段高亮 -->
-  <div class="tabs" id="viewTabs" role="tablist" aria-label="视图切换">
-    <button class="tab" type="button" role="tab" data-view="chat" onclick="switchView('chat')">传输</button>
-    <button class="tab" type="button" role="tab" data-view="fav" onclick="switchView('fav')">收藏</button>
-    <button class="tab" type="button" role="tab" data-view="file" onclick="switchView('file')">管理</button>
-  </div>
-
   <!-- 自定义聊天背景：固定铺底 + 极轻柔光遮罩，衬托顶栏与输入胶囊的液态玻璃折射 -->
   <div class="chat-bg" id="chatBg"></div>
 
   <div class="chat" id="chatBox"></div>
-  <div class="file-tools" id="fileTools">
-    <input class="file-search" id="fileSearch" type="search" maxlength="200" placeholder="搜索名称、内容或来源" aria-label="搜索文件">
-    <div class="file-categories" id="fileCategories" role="group" aria-label="文件分类"></div>
+  <div class="file-tools" id="fileTools" aria-hidden="true">
+    <div class="lookup-row">
+      <button class="lookup-back" type="button" onclick="closeLookup()" title="返回聊天" aria-label="返回聊天">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <input class="file-search" id="fileSearch" type="search" maxlength="200" placeholder="搜索文件、文字或来源" aria-label="搜索文件、文字或来源">
+    </div>
+    <div class="lookup-filters">
+      <button class="fav-filter" id="favFilter" type="button" onclick="toggleLookupFavorites()" aria-pressed="false">★ 收藏</button>
+      <span class="lookup-sep" aria-hidden="true"></span>
+      <div class="file-categories" id="fileCategories" role="group" aria-label="内容类型"></div>
+    </div>
   </div>
 
   <div class="upload-bar" id="uploadBar">
@@ -2087,10 +2095,7 @@ HTML_CONTENT = r"""
         allMessages = [];
         knownMessageIds.clear();
         msgMap.clear();
-        chatBox.innerHTML = '';
-        favRenderCount();
-        if (favMode) showChatState('还没有收藏的内容\n在消息上长按即可收藏', false);
-        else if (fileMode) renderCurrentView();
+        renderCurrentView();
         return;
       }
       if (msg.type === 'ping') return;
@@ -2107,8 +2112,8 @@ HTML_CONTENT = r"""
       allMessages.push(msg);
       knownMessageIds.add(msg.id);
       allMessages.forEach(m => { if (m._pending) knownMessageIds.add(m.id); });
-      if (fileMode) renderCurrentView(true);
-      else if (!favMode) renderMessage(msg, true, isNearBottom(), true);
+      if (lookupMode) renderCurrentView(true);
+      else renderMessage(msg, true, isNearBottom(), true);
     };
   }
 
@@ -2152,8 +2157,7 @@ HTML_CONTENT = r"""
     allMessages = Array.from(merged.values()).concat(pending);
     allMessages.forEach(m => { if (m.id) knownMessageIds.add(m.id); });
     renderCurrentView();
-    showChatState(allMessages.length ? '' : '暂无消息，发个文字或文件试试', false);
-    if (!favMode && !fileMode && (!silent || isNearBottom())) scrollToBottom(false);
+    if (!lookupMode && (!silent || isNearBottom())) scrollToBottom(false);
   }
 
   // 增量补拉：熄屏 / 断线回来，只取最后一条消息之后的新内容，按 msg.id 去重
@@ -2166,19 +2170,18 @@ HTML_CONTENT = r"""
       const list = await res.json();
       if (!Array.isArray(list)) return;
       let added = 0;
-      const follow = !favMode && !fileMode && isNearBottom();
+      const follow = !lookupMode && isNearBottom();
       list.forEach(m => {
         if (!m || !m.id) return;
         knownMessageIds.add(m.id);
         if (allMessages.some(item => item.id === m.id)) return;
         allMessages.push(m);
-        if (!favMode && !fileMode) renderMessage(m, false, follow, true);
+        if (!lookupMode) renderMessage(m, false, follow, true);
         added++;
       });
       if (added) {
         chatBox.querySelectorAll('.chat-state').forEach(el => el.remove());
-        if (fileMode) renderCurrentView(true);
-        else if (favMode) favRenderCount();
+        if (lookupMode) renderCurrentView(true);
         else if (follow) scrollToBottom(false);
       }
     } catch (err) {
@@ -3573,11 +3576,7 @@ HTML_CONTENT = r"""
 
   function setStarred(id, starred) {
     applyStarMark(id, starred);
-    if (favMode || fileMode) {
-      renderCurrentView();
-    } else {
-      favRenderCount();
-    }
+    if (lookupMode && lookupFavOnly) renderCurrentView(true);
     toast(starred ? '已收藏' : '已取消收藏');
   }
 
@@ -3603,16 +3602,14 @@ HTML_CONTENT = r"""
     const wrap = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
     if (wrap) wrap.remove();
     cleanupDateSeps();
-    favRenderCount();
-    refreshSelectUI();
+    if (lookupMode) scheduleRenderCurrentView();
+    else refreshSelectUI();
   }
 
-  // ===== 收藏 / 文件管理：原位筛选主聊天，保留各自滚动位置 =====
-  let favMode = false;
-  let fileMode = false;
-  let favSavedScroll = 0;
-  let fileSavedScroll = 0;
-  let filePanelOpen = false;
+  // ===== 统一查找：主界面只做传输，收藏是查找里的一个筛选条件 =====
+  let lookupMode = false;
+  let lookupFavOnly = false;
+  let chatSavedScroll = 0;
   let fileQuery = '';
   let fileCategory = 'all';
   let fileBatch = 50;
@@ -3629,10 +3626,6 @@ HTML_CONTENT = r"""
     document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'epub', 'txt', 'md']
   };
 
-  function favStarred() {
-    return allMessages.filter(m => m.starred).slice().reverse();
-  }
-
   function messageCategory(msg) {
     if (!msg) return 'other';
     if (msg.type === 'image') return 'image';
@@ -3647,10 +3640,11 @@ HTML_CONTENT = r"""
     return 'other';
   }
 
-  function filesFiltered() {
+  function lookupFiltered() {
     const query = fileQuery.trim().toLocaleLowerCase();
     return allMessages.filter(m => {
       if (m._pending) return false;
+      if (lookupFavOnly && !m.starred) return false;
       if (fileCategory !== 'all' && messageCategory(m) !== fileCategory) return false;
       if (!query) return true;
       return [m.filename, m.content, m.device_name].some(value =>
@@ -3661,17 +3655,34 @@ HTML_CONTENT = r"""
     });
   }
 
-  function favRenderCount() {
-    const tabs = document.querySelectorAll('#viewTabs .tab');
-    tabs.forEach(t => {
-      const on = (fileMode ? 'file' : (favMode ? 'fav' : 'chat')) === t.dataset.view;
-      t.classList.toggle('on', on);
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
+  function syncLookupChrome() {
+    const app = document.querySelector('.app');
+    if (app) app.classList.toggle('lookup-mode', lookupMode);
+    const favBtn = document.getElementById('favBtn');
+    const searchBtn = document.getElementById('searchBtn');
+    const favFilter = document.getElementById('favFilter');
+    const tools = document.getElementById('fileTools');
+    if (favBtn) {
+      const on = lookupMode && lookupFavOnly;
+      favBtn.classList.toggle('on', on);
+      favBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    if (searchBtn) {
+      const on = lookupMode && !lookupFavOnly;
+      searchBtn.classList.toggle('on', on);
+      searchBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    if (favFilter) {
+      favFilter.classList.toggle('on', lookupFavOnly);
+      favFilter.setAttribute('aria-pressed', lookupFavOnly ? 'true' : 'false');
+    }
+    if (tools) tools.setAttribute('aria-hidden', lookupMode ? 'false' : 'true');
+    const input = document.getElementById('fileSearch');
+    if (input) input.placeholder = lookupFavOnly ? '在收藏中搜索…' : '搜索文件、文字或来源';
   }
 
   // 视图重建调度器：先让按钮高亮立刻生效，列表重建推迟到下一帧；
-  // 同一帧内连续切换（如「管理」→「收藏」）只渲染一次，避免双重全量重建造成的卡顿
+  // 同一帧内连续切换筛选只渲染一次，避免重复全量重建。
   let viewRenderScheduled = false;
   function scheduleRenderCurrentView() {
     if (viewRenderScheduled) return;
@@ -3687,28 +3698,33 @@ HTML_CONTENT = r"""
     const beforeTop = chatBox.scrollTop;
     chatBox.innerHTML = '';
     msgMap.clear();
-    const filtered = fileMode ? filesFiltered() : null;
-    const items = filtered ? filtered.slice(-fileBatch) : (favMode ? favStarred() : allMessages);
-    if (filtered && filtered.length > items.length) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'chip file-load-more';
-      more.textContent = '加载更早内容';
-      more.addEventListener('click', () => {
-        const height = chatBox.scrollHeight;
-        const top = chatBox.scrollTop;
-        fileBatch += FILE_PAGE;
-        renderCurrentView();
-        requestAnimationFrame(() => { chatBox.scrollTop = top + chatBox.scrollHeight - height; });
-      });
-      chatBox.appendChild(more);
+    let items = allMessages;
+    let loadMore = null;
+    if (lookupMode) {
+      const filtered = lookupFiltered();
+      items = filtered.slice(0, fileBatch);
+      if (filtered.length > items.length) {
+        loadMore = document.createElement('button');
+        loadMore.type = 'button';
+        loadMore.className = 'chip file-load-more';
+        loadMore.textContent = '加载更早内容';
+        loadMore.addEventListener('click', () => {
+          const top = chatBox.scrollTop;
+          fileBatch += FILE_PAGE;
+          renderCurrentView();
+          requestAnimationFrame(() => { chatBox.scrollTop = top; });
+        });
+      }
+      renderFileItems(items);
+      if (loadMore) chatBox.appendChild(loadMore);
+    } else {
+      items.forEach(m => renderMessage(m, false, false, true));
     }
-    if (fileMode) renderFileItems(items);
-    else items.forEach(m => renderMessage(m, false, false, !favMode));
-    favRenderCount();
+    syncLookupChrome();
     if (preserveReading === true) requestAnimationFrame(() => { chatBox.scrollTop = beforeTop + chatBox.scrollHeight - beforeHeight; });
+    else if (lookupMode) chatBox.scrollTop = 0;
     if (!items.length) {
-      if (fileMode && (fileQuery || fileCategory !== 'all')) {
+      if (lookupMode && (fileQuery.trim() || fileCategory !== 'all')) {
         const state = document.createElement('div');
         state.className = 'chat-state';
         const label = document.createElement('div');
@@ -3720,7 +3736,11 @@ HTML_CONTENT = r"""
         state.appendChild(label);
         state.appendChild(reset);
         chatBox.appendChild(state);
-      } else showChatState(favMode ? '还没有收藏的内容\n在消息上长按即可收藏' : (fileMode ? '暂无文件，发个文字或文件试试' : '暂无消息，发个文字或文件试试'), false);
+      } else if (lookupMode && lookupFavOnly) {
+        showChatState('还没有收藏的内容\n在消息上长按即可收藏', false);
+      } else {
+        showChatState('暂无消息，发个文字或文件试试', false);
+      }
     }
     refreshSelectUI();
   }
@@ -3745,76 +3765,58 @@ HTML_CONTENT = r"""
     });
   }
 
-  function openFavPanel() {
-    if (favMode) return;
+  function openLookup(favOnly) {
+    const targetFav = !!favOnly;
+    if (lookupMode && lookupFavOnly === targetFav) {
+      closeLookup();
+      return;
+    }
+    const entering = !lookupMode;
     if (selectMode) toggleSelectMode(false);
     closeCtx();
-    if (fileMode) closeFilePanel(false);
-    favSavedScroll = chatBox.scrollTop;
-    favMode = true;
-    document.querySelector('.app').classList.add('fav-mode');
-    favRenderCount();
-    scheduleRenderCurrentView();
-  }
-
-  function closeFavPanel(restore) {
-    if (!favMode) return;
-    favMode = false;
-    document.querySelector('.app').classList.remove('fav-mode');
-    favRenderCount();
-    scheduleRenderCurrentView();
-    if (restore !== false) requestAnimationFrame(() => { chatBox.scrollTop = favSavedScroll; });
-  }
-
-  function openFilePanel() {
-    // 已在管理页：再点一次 = 重新弹出面板
-    if (fileMode) { setFilePanel(!filePanelOpen); return; }
-    if (selectMode) toggleSelectMode(false);
-    closeCtx();
-    if (favMode) closeFavPanel(false);
-    fileSavedScroll = chatBox.scrollTop;
-    fileMode = true;
+    const active = document.activeElement;
+    if (active && typeof active.blur === 'function') active.blur();
+    if (entering) {
+      chatSavedScroll = chatBox.scrollTop;
+      fileQuery = '';
+      fileCategory = 'all';
+      const input = document.getElementById('fileSearch');
+      if (input) {
+        input.value = '';
+      }
+      renderFileCategories();
+    }
     fileBatch = FILE_PAGE;
-    document.querySelector('.app').classList.add('file-mode');
-    document.getElementById('fileSearch').value = fileQuery;
-    setFilePanel(true);
-    renderFileCategories();
-    favRenderCount();
+    lookupMode = true;
+    lookupFavOnly = targetFav;
+    const filters = document.querySelector('.lookup-filters');
+    if (filters) filters.scrollLeft = 0;
+    syncLookupChrome();
     scheduleRenderCurrentView();
   }
 
-  // 管理面板：点「管理」弹出，点面板外任意处收起；列表保持不变
-  function setFilePanel(open) {
-    filePanelOpen = !!open && fileMode;
-    document.querySelector('.app').classList.toggle('panel-open', filePanelOpen);
-    requestAnimationFrame(syncFilePanelHeight);
+  function closeLookup(restore, skipRender) {
+    if (!lookupMode) return;
+    if (selectMode) toggleSelectMode(false);
+    lookupMode = false;
+    lookupFavOnly = false;
+    const input = document.getElementById('fileSearch');
+    if (input) input.blur();
+    syncLookupChrome();
+    if (!skipRender) scheduleRenderCurrentView();
+    if (restore !== false) {
+      requestAnimationFrame(() => {
+        if (!lookupMode) chatBox.scrollTop = chatSavedScroll;
+      });
+    }
   }
 
-  document.addEventListener('pointerdown', (e) => {
-    if (!filePanelOpen) return;
-    if (e.target.closest('#fileTools') || e.target.closest('#viewTabs')) return;
-    setFilePanel(false);
-  }, true);
-  // 在列表里随手滑动也收起
-  chatBox.addEventListener('touchmove', () => { if (filePanelOpen) setFilePanel(false); }, { passive: true });
-  chatBox.addEventListener('wheel', () => { if (filePanelOpen) setFilePanel(false); }, { passive: true });
-
-  function closeFilePanel(restore) {
-    if (!fileMode) return;
-    fileMode = false;
-    setFilePanel(false);
-    document.querySelector('.app').classList.remove('file-mode');
-    favRenderCount();
-    scheduleRenderCurrentView();
-    if (restore !== false) requestAnimationFrame(() => { chatBox.scrollTop = fileSavedScroll; });
-  }
-
-  // 页签切换：三段平级，点当前段不重复渲染
-  function switchView(view) {
-    if (view === 'fav') { openFavPanel(); return; }
-    if (view === 'file') { openFilePanel(); return; }
-    if (fileMode) closeFilePanel();
-    else if (favMode) closeFavPanel();
+  function toggleLookupFavorites() {
+    if (!lookupMode) return;
+    lookupFavOnly = !lookupFavOnly;
+    fileBatch = FILE_PAGE;
+    syncLookupChrome();
+    renderCurrentView();
   }
 
   function resetFileFilters() {
@@ -3824,13 +3826,6 @@ HTML_CONTENT = r"""
     document.getElementById('fileSearch').value = '';
     renderFileCategories();
     renderCurrentView();
-  }
-
-  function syncFilePanelHeight() {
-    const el = document.getElementById('fileTools');
-    if (!el) return;
-    const h = Math.round(el.getBoundingClientRect().height);
-    if (h > 0) document.documentElement.style.setProperty('--file-panel-h', h + 'px');
   }
 
   function renderFileCategories() {
@@ -3850,9 +3845,7 @@ HTML_CONTENT = r"""
       });
       box.appendChild(btn);
     });
-    requestAnimationFrame(syncFilePanelHeight);
   }
-  window.addEventListener('resize', syncFilePanelHeight);
 
   document.getElementById('fileSearch').addEventListener('input', e => {
     fileQuery = e.target.value;
@@ -3869,8 +3862,7 @@ HTML_CONTENT = r"""
     fileCategory = 'all';
     fileBatch = FILE_PAGE;
     document.getElementById('fileSearch').value = '';
-    if (fileMode) closeFilePanel(false);
-    if (favMode) closeFavPanel(false);
+    if (lookupMode) closeLookup(false, true);
     renderAll();
     requestAnimationFrame(() => {
       const target = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
@@ -3885,7 +3877,6 @@ HTML_CONTENT = r"""
   // ===== 多选：输入胶囊淡出，多选栏原位顶替 =====
   function toggleSelectMode(on) {
     selectMode = on === undefined ? !selectMode : on;
-    if (!selectMode) setFilePanel(fileMode && filePanelOpen);
     selected.clear();
     chatBox.classList.toggle('select-mode', selectMode);
     const app = document.querySelector('.app');
@@ -3981,7 +3972,6 @@ HTML_CONTENT = r"""
         succeeded++;
       } catch (err) {}
     }
-    favRenderCount();
     toast(succeeded ? `已收藏 ${succeeded} 项${succeeded < ids.length ? '，部分失败请重试' : ''}` : '收藏失败，请检查连接');
     if (succeeded === ids.length) toggleSelectMode(false);
   }
@@ -4217,12 +4207,24 @@ HTML_CONTENT = r"""
     autoGrow();
   }
 
-  function pasteFromClipboard() {
+  async function pasteFromClipboard() {
     msgInput.focus();
-    let pasted = false;
-    try { pasted = document.execCommand('paste') === true; } catch (err) {}
-    if (!pasted) toast('请直接按 Ctrl+V 粘贴');
-    return pasted;
+    // ① 浏览器模式：标准剪贴板 API（需安全上下文/授权）
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text) { insertAtCursor(text); return true; }
+      }
+    } catch (err) {}
+    // ② EXE 窗口（pywebview）：直接走后端读系统剪贴板，点了就粘
+    try {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.read_clipboard_text) {
+        const res = await window.pywebview.api.read_clipboard_text();
+        if (res && res.ok && res.text) { insertAtCursor(res.text); return true; }
+      }
+    } catch (err) {}
+    toast('剪贴板里没有可粘贴的文本');
+    return false;
   }
 
   msgInput.addEventListener('contextmenu', (e) => {
@@ -4349,7 +4351,7 @@ HTML_CONTENT = r"""
           msg._nw = img.naturalWidth;
           msg._nh = img.naturalHeight;
         }
-        if (host !== chatBox || favMode || fileMode) return; // 筛选视图的图片不改变阅读位置
+        if (host !== chatBox || lookupMode) return; // 查找结果的图片不改变阅读位置
         if (isNearBottom()) scrollToBottom(true);
       });
       bubble.appendChild(img);
@@ -4409,8 +4411,8 @@ HTML_CONTENT = r"""
       row.appendChild(txt);
       wrap._fill = fill;
       wrap._txt = txt;
-    } else if ((msg.type === 'file' && hasDesktopApi()) || fileMode || favMode) {
-      // 卡片本身仍是「打开」；文件管理和收藏均可原位定位。
+    } else if ((msg.type === 'file' && hasDesktopApi()) || lookupMode) {
+      // 卡片本身仍是「打开」；查找结果可原位定位。
       const acts = document.createElement('div');
       acts.className = 'card-actions';
       if (msg.type === 'file' && hasDesktopApi()) {
@@ -4428,7 +4430,7 @@ HTML_CONTENT = r"""
         acts.appendChild(b1);
         acts.appendChild(b2);
       }
-      if (fileMode || favMode) {
+      if (lookupMode) {
         const locate = document.createElement('button');
         locate.type = 'button';
         locate.className = 'card-btn';
@@ -4555,7 +4557,7 @@ HTML_CONTENT = r"""
   function renderMessage(msg, animate, follow, receive) {
     // 默认是历史 / 筛选渲染：绝不自动接收，也不强制滚动。
     follow = follow === true;
-    receive = receive === true && !favMode && !fileMode;
+    receive = receive === true && !lookupMode;
     if (follow && !isNearBottom()) follow = false;
     insertDateSepIfNeeded(msg);
     const node = createMessageNode(msg, chatBox);
@@ -4728,11 +4730,12 @@ HTML_CONTENT = r"""
     msgMap.delete(tempId);
     knownMessageIds.delete(tempId);
     knownMessageIds.add(msg.id);
+    if (lookupMode) { renderCurrentView(true); return; }
     const node = createMessageNode(msg, chatBox);
     node.classList.add('anim');
     if (wrap) wrap.replaceWith(node); else chatBox.appendChild(node);
-    if (!favMode && !fileMode) maybeAutoReceive(msg);
-    if (!favMode && !fileMode) scrollToBottom(true);
+    maybeAutoReceive(msg);
+    scrollToBottom(true);
   }
 
   function failPending(tempId, file, node, reason) {
@@ -4989,8 +4992,7 @@ HTML_CONTENT = r"""
     const qr = document.getElementById('qrModal');
     if (qr.classList.contains('open')) { closeModal(qr); return true; }
     if (selectMode) { toggleSelectMode(false); return true; }
-    if (fileMode) { closeFilePanel(); return true; }
-    if (favMode) { closeFavPanel(); return true; }
+    if (lookupMode) { closeLookup(); return true; }
     return false;
   }
   window.__handleBack = handleBack;
@@ -5039,6 +5041,8 @@ HTML_CONTENT = r"""
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted) onResume(); });
 
+  renderFileCategories();
+  syncLookupChrome();
   loadHistory();
   connectWS();
   autoGrow();
@@ -5167,6 +5171,43 @@ def copy_files_to_clipboard(paths) -> bool:
     return bool(ok)
 
 
+def read_clipboard_text() -> str:
+    """读取 Windows 剪贴板里的文本（CF_UNICODETEXT），失败或无文本返回空字符串"""
+    CF_UNICODETEXT = 13
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.GetClipboardData.restype = ctypes.c_void_p
+    user32.GetClipboardData.argtypes = [ctypes.c_uint]
+
+    opened = False
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            opened = True
+            break
+        time.sleep(0.1)
+    if not opened:
+        return ""
+    try:
+        if not user32.IsClipboardFormatAvailable(CF_UNICODETEXT):
+            return ""
+        h = user32.GetClipboardData(CF_UNICODETEXT)
+        if not h:
+            return ""
+        ptr = kernel32.GlobalLock(h)
+        if not ptr:
+            return ""
+        try:
+            return ctypes.wstring_at(ptr)
+        finally:
+            kernel32.GlobalUnlock(h)
+    finally:
+        user32.CloseClipboard()
+
+
 def _get_window_form():
     """取 pywebview 主窗口的 WinForms 表单（它跑在 GUI 线程上，且拥有鼠标捕获）"""
     try:
@@ -5277,6 +5318,14 @@ class DesktopApi:
         except Exception as e:
             log(f"复制文件失败: {e}")
             return {"ok": False, "error": str(e)}
+
+    def read_clipboard_text(self):
+        """读取系统剪贴板文本，供输入框右键「粘贴」直接插入（不再要求 Ctrl+V）"""
+        try:
+            return {"ok": True, "text": read_clipboard_text()}
+        except Exception as e:
+            log(f"读取剪贴板失败: {e}")
+            return {"ok": False, "text": "", "error": str(e)}
 
     def start_drag(self, saved_names):
         """发起原生拖拽，把文件直接拖进外部程序"""

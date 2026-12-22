@@ -16,7 +16,8 @@
 - 文字、图片、任意大文件互传，上传带进度
 - 收到即自动保存（电脑端按原名存 `ReceivedFiles/`）
 - 多设备实时同步，顶部显示在线设备数
-- 收藏模式与自定义聊天背景（与主聊天共用悬浮顶栏和背景，本地 IndexedDB 保存）
+- 收藏与文件搜索合并为统一查找：顶栏星标 / 放大镜入口，支持关键词、类型与“只看收藏”组合筛选
+- 自定义聊天背景（与主聊天共用悬浮顶栏和背景，本地 IndexedDB 保存）
 - 沉浸式看图：全屏、左右滑动切图、手势返回、长按存相册
 - 多选批量转发 / 收藏 / 删除；消息长按复制、收藏、删除
 - 手机端可原生分享到微信 / QQ，本机与已接收文件点击秒开
@@ -49,7 +50,7 @@ PROJECT_STATE.md           详细项目状态与历次改动记录
 
 ### Windows 电脑端
 
-1. 下载并解压 `.zip`，找到 `LinkDrop_v1.2.1_20261221_Windows.exe`，双击打开。
+1. 下载并解压 `.zip`，找到 `LinkDrop_v1.4.0_20261222_Windows.exe`，双击打开。
 2. 若 Windows 弹拦截提示，点「更多信息 → 仍要运行」；弹防火墙提示时勾选允许访问（否则手机连不上）。
 3. 程序打开后是独立窗口，右上角有二维码图标，手机扫码即可连接。
    收到文件按原名保存在 exe 同级的 `ReceivedFiles/` 文件夹。
@@ -77,7 +78,7 @@ PROJECT_STATE.md           详细项目状态与历次改动记录
 ```bash
 pip install fastapi uvicorn websockets pywebview pyinstaller
 python -m PyInstaller --noconfirm 文件传输助手.spec
-# 产物：dist/LinkDrop_v1.2.1_20261221_Windows.exe
+# 产物：dist/LinkDrop_v1.4.0_20261222_Windows.exe
 ```
 
 ### Android APK（手工工具链）
@@ -86,7 +87,7 @@ python -m PyInstaller --noconfirm 文件传输助手.spec
 bash build_apk.sh
 # 需要 aapt2 / javac / d8 / zipalign / apksigner（Android SDK 34 + JDK 17）
 # 扫码依赖已内置在 android/libs/，无需 Gradle
-# 产物：dist/LinkDrop_v1.2.1_20261221_Android.apk
+# 产物：dist/LinkDrop_v1.4.0_20261222_Android.apk
 ```
 
 ### 云端构建
