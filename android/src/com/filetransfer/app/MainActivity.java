@@ -1456,6 +1456,17 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** 网页顶栏「扫一扫」：直接调系统相机扫码，扫到电脑屏幕二维码自动连接 */
+        @JavascriptInterface
+        public void scanConnect() {
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.startQrScan();
+                }
+            });
+        }
+
         /** 兜底重新保存：相册 / 下载目录里的原文件被误删时，从电脑再拉一份 */
         @JavascriptInterface
         public void saveFile(final String savedName, final String fileName, final String kind) {

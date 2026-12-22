@@ -699,10 +699,14 @@ HTML_CONTENT = r"""
     background: var(--bg);
     position: relative;
   }
-  /* 首页入场动画：从 0.92 倍放大进入（结束帧 transform: none，不给 fixed 子元素留定位副作用） */
-  @keyframes appEnter { from { opacity: .6; transform: scale(.92); } to { opacity: 1; transform: none; } }
-  .app { animation: appEnter .34s cubic-bezier(.34, 1.3, .64, 1) both; }
+  /* 首页入场动画：轻度放大进入（幅度小、时长短，减少整页重绘掉帧） */
+  @keyframes appEnter { from { opacity: .5; transform: scale(.94); } to { opacity: 1; transform: none; } }
+  .app { animation: appEnter .28s cubic-bezier(.22, .8, .36, 1) both; }
   @media (prefers-reduced-motion: reduce) { .app { animation: none; } }
+  /* 首屏聊天内容淡入上浮：历史消息加载完成后播一次，不再"啪"地突然出现 */
+  @keyframes contentEnter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .chat.content-in { animation: contentEnter .32s cubic-bezier(.22, 1, .36, 1) both; }
+  @media (prefers-reduced-motion: reduce) { .chat.content-in { animation: none; } }
   @media (min-width: 860px) {
     .app {
       height: calc(100dvh - 40px);
@@ -1714,37 +1718,42 @@ HTML_CONTENT = r"""
     transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
   }
   .lookup-close:active { transform: scale(.95); background: #E6E8EB; }
-  /* 长按输入框回到底部：按住时轻微下沉放大，触发时回弹 */
-  @keyframes holdPulse {
-    0% { transform: scale(1); }
-    40% { transform: scale(0.985) translateY(1px); }
-    100% { transform: scale(0.975) translateY(2px); }
-  }
-  .input-area.holding { animation: holdPulse .45s ease-out forwards; }
-  .input-area.hold-fired { animation: none; transition: transform .28s cubic-bezier(.34, 1.56, .64, 1); transform: scale(1.015) translateY(-1px); }
-  @keyframes holdFly {
-    0% { transform: translateY(0); opacity: 0.9; }
-    70% { transform: translateY(-26px); opacity: 1; }
-    100% { transform: translateY(-38px); opacity: 0; }
-  }
-  .hold-hint {
-    position: fixed;
-    left: 50%;
-    bottom: calc(78px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
-    margin-left: -10px;
-    z-index: 400;
-    width: 20px;
-    height: 20px;
-    font-size: 13px;
-    line-height: 20px;
-    text-align: center;
-    color: #fff;
-    background: rgba(0, 0, 0, 0.72);
+  /* 回到底部小箭头：滚动超出一屏时自动出现在输入框上方一点点 */
+  .jump-bottom {
+    position: absolute;
+    right: 16px;
+    bottom: calc(92px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    z-index: 19;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.07);
     border-radius: 50%;
-    pointer-events: none;
+    background: #FFFFFF;
+    color: #1F2329;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
     opacity: 0;
+    transform: translateY(8px) scale(.9);
+    pointer-events: none;
+    visibility: hidden;
+    transition: opacity .2s ease, transform .22s cubic-bezier(.34, 1.56, .64, 1), visibility .2s;
   }
-  .hold-hint.show { animation: holdFly .6s ease-out forwards; }
+  .jump-bottom.show {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  .jump-bottom svg {
+    width: 18px; height: 18px;
+    stroke: currentColor; fill: none;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .app.selecting .jump-bottom, body.viewer-lock .jump-bottom { display: none; }
   .file-search {
     box-sizing: border-box;
     width: auto;
@@ -1907,6 +1916,10 @@ HTML_CONTENT = r"""
       <div class="file-categories" id="fileCategories" role="group" aria-label="内容类型"></div>
     </div>
   </div>
+
+  <button class="jump-bottom" id="jumpBottom" type="button" aria-label="回到底部" title="回到底部">
+    <svg viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></svg>
+  </button>
 
   <div class="upload-bar" id="uploadBar">
     <div id="uploadText">正在上传...</div>
@@ -2243,6 +2256,7 @@ HTML_CONTENT = r"""
     allMessages = Array.from(merged.values()).concat(pending);
     allMessages.forEach(m => { if (m.id) knownMessageIds.add(m.id); });
     renderCurrentView();
+    if (!chatBox.classList.contains('content-in')) chatBox.classList.add('content-in');
     if (!lookupMode && (!silent || isNearBottom())) scrollToBottom(false);
   }
 
@@ -4028,6 +4042,7 @@ HTML_CONTENT = r"""
       const all = ids.length > 0 && ids.every(id => selected.has(id));
       txt.textContent = all ? '取消全选' : '全选';
     }
+    updateJumpBottom();
   }
 
   function toggleSelectAll() {
@@ -4265,49 +4280,29 @@ HTML_CONTENT = r"""
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') handleBack();
   });
-  chatBox.addEventListener('scroll', closeCtx);
+  chatBox.addEventListener('scroll', () => { closeCtx(); updateJumpBottom(); });
 
-  // ===== 长按输入框：回到最底部（仅输入框为空时；有草稿时不打扰） =====
-  const HOLD_MS = 600;
-  let holdTimer = null, holdStart = 0, holdFired = false;
-  const holdHint = document.createElement('span');
-  holdHint.className = 'hold-hint';
-  holdHint.textContent = '↓';
-  document.querySelector('.app').appendChild(holdHint);
-  function holdEnd() {
-    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-    document.querySelector('.input-area').classList.remove('holding');
-    if (holdFired) {
-      const ia = document.querySelector('.input-area');
-      ia.classList.add('hold-fired');
-      setTimeout(() => ia.classList.remove('hold-fired'), 300);
-    }
-    holdFired = false;
-  }
-  msgInput.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || msgInput.value.trim()) return;
-    // 输入法已弹出（输入框已聚焦）：长按留给系统粘贴面板（震动+粘贴），不触发回底
-    if (document.activeElement === msgInput) return;
-    holdStart = Date.now(); holdFired = false;
-    document.querySelector('.input-area').classList.remove('hold-fired');
-    document.querySelector('.input-area').classList.add('holding');
-    holdTimer = setTimeout(() => {
-      holdFired = true;
-      holdTimer = null;
-      holdHint.classList.remove('show');
-      void holdHint.offsetWidth;
-      holdHint.classList.add('show');
-      scrollToBottom(true);
-      if (navigator.vibrate) { try { navigator.vibrate(18); } catch (err) {} }
-    }, HOLD_MS);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => msgInput.addEventListener(ev, holdEnd));
+  // ===== 输入框长按：完全交给系统原生菜单（复制/粘贴/全选），只补一下震动 =====
   msgInput.addEventListener('contextmenu', (e) => {
-    // 手机端长按弹系统「粘贴」浮条：回底已触发时拦掉面板防双触发；
-    // 其余情况（底部纯长按粘贴）放行，并给一下微信同款震动
-    if (holdFired) { e.preventDefault(); return; }
+    // 不拦截：系统原生长按菜单直接弹出（像微信）
     if (hasAndroidBridge() || !isDesktop) haptic();
   }, true);
+
+  // ===== 回到底部小箭头：滚动超出一屏时自动出现在输入框上方一点点 =====
+  const jumpBottom = document.getElementById('jumpBottom');
+  function updateJumpBottom() {
+    if (!jumpBottom) return;
+    const away = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight > chatBox.clientHeight;
+    const uploadShowing = document.getElementById('uploadBar').style.display === 'block';
+    const show = away && !selectMode && !document.body.classList.contains('viewer-lock') && !uploadShowing;
+    jumpBottom.classList.toggle('show', show);
+  }
+  if (jumpBottom) {
+    jumpBottom.addEventListener('click', () => {
+      jumpBottom.classList.remove('show');
+      scrollToBottom(true);
+    });
+  }
 
   // ===== 输入框右键（电脑端）：轻量编辑菜单，粘贴能直接读剪贴板 =====
   function insertAtCursor(text) {
@@ -4931,11 +4926,15 @@ HTML_CONTENT = r"""
   }
 
   async function showQR(trigger) {
+    // Android App 内：点二维码按钮 = 扫一扫，直接调系统相机扫电脑屏幕二维码，自动连接
+    if (hasAndroidBridge() && typeof window.Android.scanConnect === 'function') {
+      try { window.Android.scanConnect(); return; } catch (err) {}
+    }
     const qm = document.getElementById('qrModal');
     const phoneView = hasAndroidBridge() || !isDesktop;
     const qt = qm.querySelector('.modal-title');
     const qs = qm.querySelector('.modal-sub');
-    if (qt) qt.textContent = phoneView ? '扫二维码' : '手机扫码连接';
+    if (qt) qt.textContent = phoneView ? '扫一扫' : '手机扫码连接';
     if (qs) qs.textContent = phoneView ? '扫电脑屏幕上的二维码连接' : '手机与电脑需在同一个 Wi-Fi';
     openModal(qm, trigger);
     document.getElementById('lanUrl').textContent = '加载中...';
