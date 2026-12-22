@@ -526,15 +526,19 @@ async def download_file(saved_name: str, name: str = None, inline: int = 0):
         return Response(content="文件不存在", status_code=404)
 
     download_name = name or saved_name
+    # mimetypes 不认识 .apk，不显式指定会让手机下载到 text/plain/octet-stream，
+    # 点开就找不到安装程序
+    media_type = "application/vnd.android.package-archive" if file_path.suffix.lower() == ".apk" else None
     if inline:
-        return FileResponse(file_path)
+        return FileResponse(file_path, media_type=media_type)
 
-    # 兼容中文文件名下载
+    # 兼容中文文件名下载：同时给 ASCII filename 供老安卓下载管理器识别
     encoded_name = quote(download_name)
+    ascii_name = "".join(ch if ch.isascii() and ch not in '"\\' else "_" for ch in download_name)
     headers = {
-        "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"
+        "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
     }
-    return FileResponse(file_path, headers=headers)
+    return FileResponse(file_path, media_type=media_type, headers=headers)
 
 
 # ================= 文件类型（只用于前端判断图片 / 视频） =================
