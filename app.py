@@ -699,9 +699,9 @@ HTML_CONTENT = r"""
     background: var(--bg);
     position: relative;
   }
-  /* 首页入场动画：启动淡入（只动 opacity，避免影响 fixed 子元素定位） */
+  /* 首页入场动画：启动淡入（只动 opacity，避免影响 fixed 子元素定位；不用过冲曲线防闪烁） */
   @keyframes appEnter { from { opacity: 0; } to { opacity: 1; } }
-  .app { animation: appEnter .38s cubic-bezier(.34, 1.56, .64, 1) both; }
+  .app { animation: appEnter .3s ease-out both; }
   @media (prefers-reduced-motion: reduce) { .app { animation: none; } }
   @media (min-width: 860px) {
     .app {
@@ -1645,21 +1645,21 @@ HTML_CONTENT = r"""
   .lookup-sep { width: 1px; height: 20px; flex: 0 0 auto; background: rgba(0, 0, 0, 0.10); }
   .lookup-close {
     display: block;
-    width: 100%;
-    margin-top: 8px;
-    padding: 9px 0;
+    width: fit-content;
+    margin: 8px auto 0;
+    padding: 5px 16px;
     border: none;
-    border-radius: 14px;
+    border-radius: 15px;
     background: #F2F3F5;
     color: #1F2329;
     font: inherit;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
     cursor: pointer;
     touch-action: manipulation;
     transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
   }
-  .lookup-close:active { transform: scale(.97); background: #E6E8EB; }
+  .lookup-close:active { transform: scale(.95); background: #E6E8EB; }
   /* 长按输入框回到底部：按住时轻微下沉放大，触发时回弹 */
   @keyframes holdPulse {
     0% { transform: scale(1); }
@@ -2015,6 +2015,29 @@ HTML_CONTENT = r"""
     window.visualViewport.addEventListener('resize', syncIOSKeyboard);
     window.visualViewport.addEventListener('scroll', syncIOSKeyboard);
   }
+
+  // 软键盘开关监听：键盘收起时把搜索框/输入框自动失焦，避免聚焦高亮残留
+  (function watchSoftKeyboard() {
+    let baseH = 0;
+    let kbOpen = false;
+    const curH = () => Math.round((window.visualViewport && window.visualViewport.height) || window.innerHeight);
+    const check = () => {
+      const h = curH();
+      if (!baseH || h > baseH) baseH = h;
+      const open = baseH - h > 120;
+      if (open === kbOpen) return;
+      kbOpen = open;
+      if (!open) {
+        const ae = document.activeElement;
+        if (ae && (ae.id === 'fileSearch' || ae.id === 'msgInput')) {
+          try { ae.blur(); } catch (err) {}
+        }
+      }
+    };
+    window.addEventListener('resize', check);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', check);
+    baseH = curH();
+  })();
 
   const chatBox = document.getElementById('chatBox');
   const msgInput = document.getElementById('msgInput');
@@ -2416,7 +2439,7 @@ HTML_CONTENT = r"""
     toast('当前环境不支持打开文件地址');
   }
 
-  // 另存为：手机端是「兜底重新保存到手机」，电脑端走浏览器下载
+  // 另存为：手机端走原生保存，电脑端走浏览器下载
   function saveAs(msg) {
     if (hasAndroidBridge() && typeof window.Android.saveFile === 'function') {
       try {
@@ -3599,7 +3622,16 @@ HTML_CONTENT = r"""
 
   function setStarred(id, starred) {
     applyStarMark(id, starred);
-    if (lookupMode && lookupFavOnly) renderCurrentView(true);
+    if (lookupMode && lookupFavOnly) {
+      if (!starred) {
+        // 收藏视图里取消收藏：只移除该条 DOM，不整页重建（避免列表弹动）
+        const wrap = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
+        if (wrap) wrap.remove();
+        if (!chatBox.querySelector('.msg-wrap')) renderCurrentView(true);
+      } else {
+        renderCurrentView(true);
+      }
+    }
     toast(starred ? '已收藏' : '已取消收藏');
   }
 
@@ -4133,9 +4165,6 @@ HTML_CONTENT = r"""
         items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
         items.push({ label: '打开所在文件夹', icon: 'folder', act: () => openFolder(msg.saved_name) });
         items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
-      } else if (hasAndroidBridge()) {
-        // 兜底：相册 / 下载目录里的原图被误删时，重新保存一份
-        items.push({ label: '重新保存到手机', icon: 'save', act: () => saveAs(msg) });
       }
     }
     items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
@@ -4201,8 +4230,8 @@ HTML_CONTENT = r"""
   }
   msgInput.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || msgInput.value.trim()) return;
-    // 已在底部：长按留给系统粘贴面板（像微信），不再触发回底
-    if (isNearBottom()) return;
+    // 输入法已弹出（输入框已聚焦）：长按留给系统粘贴面板（震动+粘贴），不触发回底
+    if (document.activeElement === msgInput) return;
     holdStart = Date.now(); holdFired = false;
     document.querySelector('.input-area').classList.remove('hold-fired');
     document.querySelector('.input-area').classList.add('holding');
