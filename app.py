@@ -679,7 +679,7 @@ HTML_CONTENT = r"""
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #07843F;
+    outline: 2px solid rgba(0, 0, 0, 0.18);
     outline-offset: 2px;
   }
   button:disabled { cursor: default; opacity: .38; transform: none !important; }
@@ -1589,14 +1589,21 @@ HTML_CONTENT = r"""
   }
   .chat { position: relative; z-index: 1; background: transparent; }
 
-  /* ===== 独立搜索页（微信式全屏覆盖层） ===== */
+  /* ===== 独立搜索页（悬浮卡片，与主界面一致） ===== */
   .search-page {
     position: fixed;
-    inset: 0;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
     z-index: 260;
     display: flex;
     flex-direction: column;
-    background: #F2F3F5;
+    background: #FFFFFF;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 20px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.14);
+    overflow: hidden;
     opacity: 0;
     transform: translateY(14px) scale(.985);
     transform-origin: center top;
@@ -1605,7 +1612,16 @@ HTML_CONTENT = r"""
     transition: opacity .26s cubic-bezier(.34, 1.56, .64, 1), transform .26s cubic-bezier(.34, 1.56, .64, 1), visibility .26s;
   }
   @media (min-width: 860px) {
-    .search-page { position: absolute; }
+    .search-page {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      border: none;
+      border-radius: 14px;
+      box-shadow: none;
+    }
   }
   .search-page.open {
     opacity: 1;
@@ -1639,8 +1655,8 @@ HTML_CONTENT = r"""
     padding: 0 9px;
     border: none;
     border-radius: 12px;
-    background: rgba(7, 193, 96, 0.14);
-    color: #07A050;
+    background: rgba(0, 0, 0, 0.06);
+    color: #555B63;
     font: inherit;
     font-size: 12px;
     white-space: nowrap;
@@ -1672,6 +1688,7 @@ HTML_CONTENT = r"""
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    background: #F5F6F8;
     padding: 18px 14px calc(20px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   .search-hint {
@@ -1731,7 +1748,7 @@ HTML_CONTENT = r"""
     padding: 7px 14px;
     cursor: pointer;
   }
-  .search-date-quick button.on { background: #07C160; color: #fff; }
+  .search-date-quick button.on { background: #E6E8EB; color: #1F2329; font-weight: 600; }
   .search-date-custom { display: none; margin-top: 12px; gap: 8px; align-items: center; flex-wrap: wrap; }
   .search-date-custom.show { display: flex; }
   .search-date-custom input {
@@ -1746,7 +1763,7 @@ HTML_CONTENT = r"""
     font: inherit;
     font-size: 13px;
   }
-  .search-date-apply { background: #07C160; color: #fff; }
+  .search-date-apply { background: #1F2329; color: #fff; }
   .search-result-list { display: none; flex-direction: column; gap: 8px; }
   .search-result-list.show { display: flex; }
   .search-result-row {
@@ -1765,16 +1782,19 @@ HTML_CONTENT = r"""
   .search-result-row:active { background: #EDEEF0; }
   .search-result-ico {
     flex-shrink: 0;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    background: #F2F3F5;
-    color: #07C160;
+    width: 38px;
+    height: 38px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 11px;
-    font-weight: 600;
+  }
+  .search-result-ico svg { width: 38px; height: 38px; }
+  .search-result-text-tag {
+    flex-shrink: 0;
+    min-width: 38px;
+    text-align: center;
+    color: #8A9098;
+    font-size: 12px;
   }
   .search-result-main { flex: 1 1 auto; min-width: 0; }
   .search-result-title {
@@ -4015,9 +4035,18 @@ HTML_CONTENT = r"""
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'search-result-row';
-      const ico = document.createElement('div');
-      ico.className = 'search-result-ico';
-      ico.textContent = m.type === 'text' ? '文字' : messageCategory(m).toUpperCase().slice(0, 4);
+      let ico;
+      if (m.type === 'text' || (!m.filename && !m.saved_name)) {
+        // 文字消息：不再放小方块，直接用浅灰文字标签标明类型
+        ico = document.createElement('div');
+        ico.className = 'search-result-text-tag';
+        ico.textContent = '文字';
+      } else {
+        // 文件消息：复用主界面按扩展名上色的文件图标（PDF 红 / APK 绿 / 图片紫…）
+        ico = document.createElement('div');
+        ico.className = 'search-result-ico';
+        ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
+      }
       const main = document.createElement('div');
       main.className = 'search-result-main';
       const title = document.createElement('div');
