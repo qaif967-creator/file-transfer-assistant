@@ -699,6 +699,10 @@ HTML_CONTENT = r"""
     background: var(--bg);
     position: relative;
   }
+  /* 首页入场动画：启动淡入（只动 opacity，避免影响 fixed 子元素定位） */
+  @keyframes appEnter { from { opacity: 0; } to { opacity: 1; } }
+  .app { animation: appEnter .38s cubic-bezier(.34, 1.56, .64, 1) both; }
+  @media (prefers-reduced-motion: reduce) { .app { animation: none; } }
   @media (min-width: 860px) {
     .app {
       height: calc(100dvh - 40px);
@@ -1457,11 +1461,9 @@ HTML_CONTENT = r"""
   }
   .iv-sheet.open { visibility: visible; pointer-events: auto; }
   .iv-glass {
-    background: rgba(32, 32, 36, 0.72);
-    -webkit-backdrop-filter: blur(28px) saturate(180%);
-    backdrop-filter: blur(28px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    background: #2C2C2E;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
     border-radius: 22px;
     overflow: hidden;
     will-change: transform, opacity;
@@ -1519,16 +1521,14 @@ HTML_CONTENT = r"""
   .recv-hint { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.3; cursor: pointer; }
   .recv-hint.err { color: #FA5151; }
 
-  /* 消息长按 / 右键菜单：浅色液态玻璃悬浮气泡 */
+  /* 消息长按 / 右键菜单：实色悬浮菜单（与其他面板统一，去毛玻璃） */
   .ctx-menu {
     display: none;
     position: fixed;
     z-index: 300;
-    background: rgba(255, 255, 255, 0.82);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.9);
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    background: #FFFFFF;
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.14);
     border-radius: 18px;
     padding: 6px;
     min-width: 176px;
@@ -1643,6 +1643,23 @@ HTML_CONTENT = r"""
   }
   .lookup-filters::-webkit-scrollbar { display: none; }
   .lookup-sep { width: 1px; height: 20px; flex: 0 0 auto; background: rgba(0, 0, 0, 0.10); }
+  .lookup-close {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    padding: 9px 0;
+    border: none;
+    border-radius: 14px;
+    background: #F2F3F5;
+    color: #1F2329;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .lookup-close:active { transform: scale(.97); background: #E6E8EB; }
   /* 长按输入框回到底部：按住时轻微下沉放大，触发时回弹 */
   @keyframes holdPulse {
     0% { transform: scale(1); }
@@ -1829,9 +1846,6 @@ HTML_CONTENT = r"""
   <div class="chat" id="chatBox"></div>
   <div class="file-tools" id="fileTools" aria-hidden="true">
     <div class="lookup-row">
-      <button class="lookup-back" type="button" onclick="closeLookup()" title="返回聊天" aria-label="返回聊天">
-        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
-      </button>
       <input class="file-search" id="fileSearch" type="search" maxlength="200" placeholder="搜索文件、文字或来源" aria-label="搜索文件、文字或来源">
     </div>
     <div class="lookup-filters">
@@ -1839,6 +1853,7 @@ HTML_CONTENT = r"""
       <span class="lookup-sep" aria-hidden="true"></span>
       <div class="file-categories" id="fileCategories" role="group" aria-label="内容类型"></div>
     </div>
+    <button class="lookup-close" type="button" onclick="closeLookup()" title="收起查找" aria-label="收起查找">收起</button>
   </div>
 
   <div class="upload-bar" id="uploadBar">
@@ -2391,6 +2406,14 @@ HTML_CONTENT = r"""
   function openFolder(savedName) {
     if (!hasDesktopApi()) { toast('文件保存在电脑端 ReceivedFiles 文件夹'); return; }
     window.pywebview.api.open_folder(savedName);
+  }
+
+  // 手机端：打开系统文件管理器，定位到 LinkDrop 保存目录
+  function openFileLocation(msg) {
+    if (hasAndroidBridge() && typeof window.Android.openFileLocation === 'function') {
+      try { window.Android.openFileLocation(msg.saved_name || '', msg.filename || '', mediaKind(msg)); return; } catch (err) {}
+    }
+    toast('当前环境不支持打开文件地址');
   }
 
   // 另存为：手机端是「兜底重新保存到手机」，电脑端走浏览器下载
@@ -4178,6 +4201,8 @@ HTML_CONTENT = r"""
   }
   msgInput.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || msgInput.value.trim()) return;
+    // 已在底部：长按留给系统粘贴面板（像微信），不再触发回底
+    if (isNearBottom()) return;
     holdStart = Date.now(); holdFired = false;
     document.querySelector('.input-area').classList.remove('hold-fired');
     document.querySelector('.input-area').classList.add('holding');
@@ -4193,8 +4218,10 @@ HTML_CONTENT = r"""
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => msgInput.addEventListener(ev, holdEnd));
   msgInput.addEventListener('contextmenu', (e) => {
-    // 手机端长按会弹出系统「粘贴」浮条：如果刚触发回底，这次先拦掉
-    if (holdFired) e.preventDefault();
+    // 手机端长按弹系统「粘贴」浮条：回底已触发时拦掉面板防双触发；
+    // 其余情况（底部纯长按粘贴）放行，并给一下微信同款震动
+    if (holdFired) { e.preventDefault(); return; }
+    if (hasAndroidBridge() || !isDesktop) haptic();
   }, true);
 
   // ===== 输入框右键（电脑端）：轻量编辑菜单，粘贴能直接读剪贴板 =====
@@ -4209,18 +4236,20 @@ HTML_CONTENT = r"""
 
   async function pasteFromClipboard() {
     msgInput.focus();
-    // ① 浏览器模式：标准剪贴板 API（需安全上下文/授权）
-    try {
-      if (navigator.clipboard && navigator.clipboard.readText) {
-        const text = await navigator.clipboard.readText();
-        if (text) { insertAtCursor(text); return true; }
-      }
-    } catch (err) {}
-    // ② EXE 窗口（pywebview）：直接走后端读系统剪贴板，点了就粘
+    // ① EXE 窗口（pywebview）：直接走后端读系统剪贴板，零权限申请，点了就粘
     try {
       if (window.pywebview && window.pywebview.api && window.pywebview.api.read_clipboard_text) {
         const res = await window.pywebview.api.read_clipboard_text();
         if (res && res.ok && res.text) { insertAtCursor(res.text); return true; }
+        toast('剪贴板里没有可粘贴的文本');
+        return false;
+      }
+    } catch (err) {}
+    // ② 浏览器模式：标准剪贴板 API（需安全上下文/授权）
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text) { insertAtCursor(text); return true; }
       }
     } catch (err) {}
     toast('剪贴板里没有可粘贴的文本');
@@ -4411,7 +4440,7 @@ HTML_CONTENT = r"""
       row.appendChild(txt);
       wrap._fill = fill;
       wrap._txt = txt;
-    } else if ((msg.type === 'file' && hasDesktopApi()) || lookupMode) {
+    } else if ((msg.type === 'file' && (hasDesktopApi() || hasAndroidBridge())) || lookupMode) {
       // 卡片本身仍是「打开」；查找结果可原位定位。
       const acts = document.createElement('div');
       acts.className = 'card-actions';
@@ -4429,6 +4458,13 @@ HTML_CONTENT = r"""
         b2.addEventListener('click', (e) => { e.stopPropagation(); openFolder(msg.saved_name); });
         acts.appendChild(b1);
         acts.appendChild(b2);
+      } else if (msg.type === 'file' && hasAndroidBridge()) {
+        const bl = document.createElement('button');
+        bl.type = 'button';
+        bl.className = 'card-btn';
+        bl.textContent = '打开文件地址';
+        bl.addEventListener('click', (e) => { e.stopPropagation(); openFileLocation(msg); });
+        acts.appendChild(bl);
       }
       if (lookupMode) {
         const locate = document.createElement('button');
@@ -4605,6 +4641,9 @@ HTML_CONTENT = r"""
         active.focus();
         if (start !== null && active.setSelectionRange) active.setSelectionRange(start, end);
       } catch (err) {}
+    }
+    if (!copied && window.pywebview && window.pywebview.api && window.pywebview.api.copy_text) {
+      try { const r = await window.pywebview.api.copy_text(text); copied = !!(r && r.ok); } catch (err) {}
     }
     if (!copied && navigator.clipboard && window.isSecureContext) {
       try { await navigator.clipboard.writeText(text); copied = true; } catch (err) {}
@@ -4807,7 +4846,13 @@ HTML_CONTENT = r"""
   }
 
   async function showQR(trigger) {
-    openModal(document.getElementById('qrModal'), trigger);
+    const qm = document.getElementById('qrModal');
+    const phoneView = hasAndroidBridge() || !isDesktop;
+    const qt = qm.querySelector('.modal-title');
+    const qs = qm.querySelector('.modal-sub');
+    if (qt) qt.textContent = phoneView ? '扫二维码' : '手机扫码连接';
+    if (qs) qs.textContent = phoneView ? '扫电脑屏幕上的二维码连接' : '手机与电脑需在同一个 Wi-Fi';
+    openModal(qm, trigger);
     document.getElementById('lanUrl').textContent = '加载中...';
     loadQrCode();
     try {
@@ -5208,6 +5253,45 @@ def read_clipboard_text() -> str:
         user32.CloseClipboard()
 
 
+def set_clipboard_text(text: str) -> bool:
+    """把文本写入 Windows 剪贴板（CF_UNICODETEXT），供复制免浏览器权限申请使用"""
+    CF_UNICODETEXT = 13
+    data = (text or "").encode("utf-16-le") + b"\x00\x00"
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GlobalAlloc.restype = ctypes.c_void_p
+    kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+
+    hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+    if not hmem:
+        return False
+    ptr = kernel32.GlobalLock(hmem)
+    if not ptr:
+        return False
+    ctypes.memmove(ptr, data, len(data))
+    kernel32.GlobalUnlock(hmem)
+
+    opened = False
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            opened = True
+            break
+        time.sleep(0.1)
+    if not opened:
+        return False
+    try:
+        user32.EmptyClipboard()
+        ok = user32.SetClipboardData(CF_UNICODETEXT, hmem)
+    finally:
+        user32.CloseClipboard()
+    return bool(ok)
+
+
 def _get_window_form():
     """取 pywebview 主窗口的 WinForms 表单（它跑在 GUI 线程上，且拥有鼠标捕获）"""
     try:
@@ -5326,6 +5410,14 @@ class DesktopApi:
         except Exception as e:
             log(f"读取剪贴板失败: {e}")
             return {"ok": False, "text": "", "error": str(e)}
+
+    def copy_text(self, text):
+        """把文本写入系统剪贴板（免浏览器权限申请）"""
+        try:
+            return {"ok": set_clipboard_text(str(text or ""))}
+        except Exception as e:
+            log(f"写剪贴板失败: {e}")
+            return {"ok": False, "error": str(e)}
 
     def start_drag(self, saved_names):
         """发起原生拖拽，把文件直接拖进外部程序"""

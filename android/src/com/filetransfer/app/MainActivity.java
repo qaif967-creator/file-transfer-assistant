@@ -1445,6 +1445,17 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** 打开系统文件管理器，定位到 LinkDrop 保存目录 */
+        @JavascriptInterface
+        public void openFileLocation(final String savedName, final String fileName, final String kind) {
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.openFileLocation(fileName, kind);
+                }
+            });
+        }
+
         /** 兜底重新保存：相册 / 下载目录里的原文件被误删时，从电脑再拉一份 */
         @JavascriptInterface
         public void saveFile(final String savedName, final String fileName, final String kind) {
@@ -2017,6 +2028,23 @@ public class MainActivity extends Activity {
             }
         } catch (Exception e) {
             Toast.makeText(this, "无法打开文件", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 打开系统文件管理器，定位到 LinkDrop 保存目录（Download/LinkDrop 或 Pictures/LinkDrop） */
+    private void openFileLocation(String fileName, String kind) {
+        try {
+            boolean media = "image".equals(kind) || "video".equals(kind);
+            String rel = (media ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/" + DIR_NAME;
+            Uri dirUri = android.provider.DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents", "primary:" + rel);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(dirUri, "vnd.android.document/directory");
+            intent.putExtra("android.provider.extra.INITIAL_URI", dirUri);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法打开文件管理器", Toast.LENGTH_SHORT).show();
         }
     }
 
