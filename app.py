@@ -699,9 +699,9 @@ HTML_CONTENT = r"""
     background: var(--bg);
     position: relative;
   }
-  /* 首页入场动画：启动淡入（只动 opacity，避免影响 fixed 子元素定位；不用过冲曲线防闪烁） */
-  @keyframes appEnter { from { opacity: 0; } to { opacity: 1; } }
-  .app { animation: appEnter .3s ease-out both; }
+  /* 首页入场动画：从 0.92 倍放大进入（结束帧 transform: none，不给 fixed 子元素留定位副作用） */
+  @keyframes appEnter { from { opacity: .6; transform: scale(.92); } to { opacity: 1; transform: none; } }
+  .app { animation: appEnter .34s cubic-bezier(.34, 1.3, .64, 1) both; }
   @media (prefers-reduced-motion: reduce) { .app { animation: none; } }
   @media (min-width: 860px) {
     .app {
@@ -1582,15 +1582,15 @@ HTML_CONTENT = r"""
   .chat { position: relative; z-index: 1; background: transparent; }
 
   /* ===== 统一查找：主界面原位切换，搜索与筛选固定在顶部 ===== */
-  .app.lookup-mode:not(.selecting) .top-fade { height: calc(176px + var(--safe-top, env(safe-area-inset-top, 0px))); }
+  .app.lookup-mode:not(.selecting) .top-fade { height: calc(204px + var(--safe-top, env(safe-area-inset-top, 0px))); }
   .app.lookup-mode:not(.selecting) .chat {
-    padding-top: calc(176px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    padding-top: calc(204px + var(--safe-top, env(safe-area-inset-top, 0px)));
     padding-bottom: calc(24px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   .app.lookup-mode.selecting .chat { padding-bottom: calc(100px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
   .file-tools {
     position: fixed;
-    top: calc(64px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    top: calc(88px + var(--safe-top, env(safe-area-inset-top, 0px)));
     left: 12px;
     right: 12px;
     z-index: 19;
@@ -1613,6 +1613,60 @@ HTML_CONTENT = r"""
     pointer-events: auto;
     visibility: visible;
     transition: opacity .38s cubic-bezier(.34, 1.56, .64, 1), transform .38s cubic-bezier(.34, 1.56, .64, 1), visibility .38s;
+  }
+  /* 查找面板把手：双 V 箭头（一个 V 一个小 V），点一下/上下拉切换面板展开收起 */
+  .lookup-handle {
+    position: fixed;
+    top: calc(64px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    border-top: none;
+    border-radius: 0 0 13px 13px;
+    background: #FFFFFF;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+    color: #1F2329;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease, visibility .2s;
+  }
+  @media (min-width: 860px) { .lookup-handle { position: absolute; } }
+  .app.lookup-mode:not(.selecting) .lookup-handle {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .lookup-handle svg {
+    width: 18px; height: 18px;
+    stroke: currentColor; fill: none;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: transform .25s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .app.panel-collapsed .lookup-handle svg { transform: rotate(180deg); }
+  /* 面板收起态：面板滑走只留把手，列表上移补齐顶部空间 */
+  .app.lookup-mode.panel-collapsed:not(.selecting) .file-tools {
+    opacity: 0;
+    transform: translateY(-12px) scale(.96);
+    pointer-events: none;
+    visibility: hidden;
+    transition: opacity .2s cubic-bezier(0.22, 1, 0.36, 1), transform .2s cubic-bezier(0.22, 1, 0.36, 1), visibility .2s;
+  }
+  .app.lookup-mode.panel-collapsed:not(.selecting) .chat {
+    padding-top: calc(104px + var(--safe-top, env(safe-area-inset-top, 0px)));
+  }
+  .app.lookup-mode.panel-collapsed:not(.selecting) .top-fade {
+    height: calc(104px + var(--safe-top, env(safe-area-inset-top, 0px)));
   }
   .lookup-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
   .lookup-back {
@@ -1822,9 +1876,6 @@ HTML_CONTENT = r"""
       <span class="sel-head-count" id="selCount">已选0项</span>
     </div>
     <div class="actions">
-      <button class="ibtn" id="favBtn" title="查看收藏" aria-label="查看收藏" onclick="openLookup(true)">
-        <svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.95 5.6L12 16.4 6.95 19l.95-5.6-4-3.9 5.6-.8z"/></svg>
-      </button>
       <button class="ibtn" id="searchBtn" title="搜索记录与文件" aria-label="搜索记录与文件" onclick="openLookup(false)">
         <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5L20 20"/></svg>
       </button>
@@ -1844,16 +1895,17 @@ HTML_CONTENT = r"""
   <div class="chat-bg" id="chatBg"></div>
 
   <div class="chat" id="chatBox"></div>
+  <!-- 查找面板：顶栏下方可下拉的抽屉，把手是双 V 箭头（点一下/下拉展开收起） -->
+  <button class="lookup-handle" id="lookupHandle" type="button" aria-label="展开或收起筛选面板" title="展开或收起筛选面板">
+    <svg viewBox="0 0 24 24"><path d="M6 6.5l6 5 6-5"/><path d="M6 12.5l6 5 6-5"/></svg>
+  </button>
   <div class="file-tools" id="fileTools" aria-hidden="true">
     <div class="lookup-row">
       <input class="file-search" id="fileSearch" type="search" maxlength="200" placeholder="搜索文件、文字或来源" aria-label="搜索文件、文字或来源">
     </div>
     <div class="lookup-filters">
-      <button class="fav-filter" id="favFilter" type="button" onclick="toggleLookupFavorites()" aria-pressed="false">★ 收藏</button>
-      <span class="lookup-sep" aria-hidden="true"></span>
       <div class="file-categories" id="fileCategories" role="group" aria-label="内容类型"></div>
     </div>
-    <button class="lookup-close" type="button" onclick="closeLookup()" title="收起查找" aria-label="收起查找">收起</button>
   </div>
 
   <div class="upload-bar" id="uploadBar">
@@ -1870,10 +1922,6 @@ HTML_CONTENT = r"""
     <button class="sel-act" data-selection-action onclick="forwardSelected()">
       <svg viewBox="0 0 24 24"><path d="M14 5h5v5"/><path d="M19 5l-8 8"/><path d="M19 14v4a1.6 1.6 0 0 1-1.6 1.6H6.6A1.6 1.6 0 0 1 5 18V6.6A1.6 1.6 0 0 1 6.6 5h4"/></svg>
       <span>转发</span>
-    </button>
-    <button class="sel-act" data-selection-action onclick="starSelected()">
-      <svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.95 5.6L12 16.4 6.95 19l.95-5.6-4-3.9 5.6-.8z"/></svg>
-      <span>收藏</span>
     </button>
     <button class="sel-act danger" data-selection-action onclick="deleteSelected()">
       <svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9.5 7V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3V7"/><path d="M6.5 7l.8 11.4a1.6 1.6 0 0 0 1.6 1.6h6.2a1.6 1.6 0 0 0 1.6-1.6L17.5 7"/><path d="M10.5 11v5M13.5 11v5"/></svg>
@@ -3661,9 +3709,44 @@ HTML_CONTENT = r"""
     else refreshSelectUI();
   }
 
-  // ===== 统一查找：主界面只做传输，收藏是查找里的一个筛选条件 =====
+  // ===== 统一查找：顶栏搜索进入，面板可下拉抽屉式展开/收起 =====
   let lookupMode = false;
   let lookupFavOnly = false;
+  // 查找面板抽屉：双 V 把手点一下切换展开/收起，支持上下拉手势
+  let panelCollapsed = false;
+  function setPanelCollapsed(collapsed) {
+    const next = !!collapsed && lookupMode;
+    if (panelCollapsed === next) return;
+    panelCollapsed = next;
+    const appEl = document.querySelector('.app');
+    if (appEl) appEl.classList.toggle('panel-collapsed', next);
+  }
+  (function setupLookupDrawer() {
+    const handle = document.getElementById('lookupHandle');
+    if (!handle) return;
+    let dragging = false, startY = 0, moved = 0;
+    handle.addEventListener('pointerdown', (e) => {
+      if (!lookupMode) return;
+      dragging = true;
+      startY = e.clientY;
+      moved = 0;
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      moved = e.clientY - startY;
+    });
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      haptic();
+      if (moved > 24) setPanelCollapsed(false);        // 往下拉：展开
+      else if (moved < -24) setPanelCollapsed(true);   // 往上推：收起
+      else setPanelCollapsed(!panelCollapsed);         // 轻点：切换
+    };
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', () => { dragging = false; });
+  })();
   let chatSavedScroll = 0;
   let fileQuery = '';
   let fileCategory = 'all';
@@ -3699,7 +3782,6 @@ HTML_CONTENT = r"""
     const query = fileQuery.trim().toLocaleLowerCase();
     return allMessages.filter(m => {
       if (m._pending) return false;
-      if (lookupFavOnly && !m.starred) return false;
       if (fileCategory !== 'all' && messageCategory(m) !== fileCategory) return false;
       if (!query) return true;
       return [m.filename, m.content, m.device_name].some(value =>
@@ -3713,27 +3795,14 @@ HTML_CONTENT = r"""
   function syncLookupChrome() {
     const app = document.querySelector('.app');
     if (app) app.classList.toggle('lookup-mode', lookupMode);
-    const favBtn = document.getElementById('favBtn');
     const searchBtn = document.getElementById('searchBtn');
-    const favFilter = document.getElementById('favFilter');
     const tools = document.getElementById('fileTools');
-    if (favBtn) {
-      const on = lookupMode && lookupFavOnly;
-      favBtn.classList.toggle('on', on);
-      favBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
     if (searchBtn) {
-      const on = lookupMode && !lookupFavOnly;
+      const on = lookupMode;
       searchBtn.classList.toggle('on', on);
       searchBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    if (favFilter) {
-      favFilter.classList.toggle('on', lookupFavOnly);
-      favFilter.setAttribute('aria-pressed', lookupFavOnly ? 'true' : 'false');
-    }
     if (tools) tools.setAttribute('aria-hidden', lookupMode ? 'false' : 'true');
-    const input = document.getElementById('fileSearch');
-    if (input) input.placeholder = lookupFavOnly ? '在收藏中搜索…' : '搜索文件、文字或来源';
   }
 
   // 视图重建调度器：先让按钮高亮立刻生效，列表重建推迟到下一帧；
@@ -3791,8 +3860,6 @@ HTML_CONTENT = r"""
         state.appendChild(label);
         state.appendChild(reset);
         chatBox.appendChild(state);
-      } else if (lookupMode && lookupFavOnly) {
-        showChatState('还没有收藏的内容\n在消息上长按即可收藏', false);
       } else {
         showChatState('暂无消息，发个文字或文件试试', false);
       }
@@ -3844,6 +3911,7 @@ HTML_CONTENT = r"""
     fileBatch = FILE_PAGE;
     lookupMode = true;
     lookupFavOnly = targetFav;
+    setPanelCollapsed(false);
     const filters = document.querySelector('.lookup-filters');
     if (filters) filters.scrollLeft = 0;
     syncLookupChrome();
@@ -3855,6 +3923,7 @@ HTML_CONTENT = r"""
     if (selectMode) toggleSelectMode(false);
     lookupMode = false;
     lookupFavOnly = false;
+    setPanelCollapsed(false);
     const input = document.getElementById('fileSearch');
     if (input) input.blur();
     syncLookupChrome();
@@ -3864,14 +3933,6 @@ HTML_CONTENT = r"""
         if (!lookupMode) chatBox.scrollTop = chatSavedScroll;
       });
     }
-  }
-
-  function toggleLookupFavorites() {
-    if (!lookupMode) return;
-    lookupFavOnly = !lookupFavOnly;
-    fileBatch = FILE_PAGE;
-    syncLookupChrome();
-    renderCurrentView();
   }
 
   function resetFileFilters() {
@@ -4169,11 +4230,6 @@ HTML_CONTENT = r"""
     }
     items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
     items.push({ sep: true });
-    items.push({
-      label: msg.starred ? '取消收藏' : '收藏',
-      icon: msg.starred ? 'starOff' : 'star',
-      act: () => toggleStar(msg.id)
-    });
     items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
     if (msg.saved_name && isDesktop) {
       items.push({ label: '删除并移除本地文件', icon: 'trash', danger: true, act: () => deleteMsg(msg, true) });
