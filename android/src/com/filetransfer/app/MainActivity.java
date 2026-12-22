@@ -5,10 +5,14 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
@@ -28,6 +32,7 @@ import android.os.Vibrator;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -61,6 +66,7 @@ import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.DatagramPacket;
@@ -69,15 +75,15 @@ import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import com.google.zxing.integration.android.IntentIntegrator;
-import com.google.zxing.integration.android.IntentResult;
 
 /**
  * LinkDrop（手机 / 平板端）
@@ -90,7 +96,6 @@ public class MainActivity extends Activity {
     private static final int DISCOVERY_PORT = 53317;
     private static final int FILE_REQUEST = 1001;
     private static final int PERM_REQUEST = 2001;
-    private static final int CAMERA_REQUEST = 2002;
     private static final String PREF = "filetransfer";
     private static final String KEY_SERVER = "server";
     private static final String KEY_DEVICE_NAME = "device_name";
@@ -108,6 +113,11 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    // 连接看门狗：到点还没加载出页面就退回手动页，别让人对着白屏干等
+    private Runnable connectWatchdog = null;
+    private int connectSeq = 0;
+    private boolean pageReady = false;
+    private String lastAddr = "";
     private volatile boolean discovering = false;
     private Thread discoveryThread;
     private String serverHost = "";
@@ -131,6 +141,14 @@ public class MainActivity extends Activity {
     // 等用户在系统设置里打开「安装未知应用」后回来继续安装的 apk
     private Uri pendingInstallUri = null;
     private String pendingInstallName = "app.apk";
+
+    /** 安装相关：走系统安装会话（PackageInstaller），不再依赖隐式 ACTION_VIEW */
+    private static final String TAG_INSTALL = "APK_INSTALL";
+    private static final String ACTION_INSTALL_COMMIT = "com.filetransfer.app.ACTION_INSTALL_COMMIT";
+
+    private final ExecutorService installExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean installWriting = new AtomicBoolean(false);
+    private int activeInstallSessionId = -1;
     // 接收文件用的后台线程池（最多同时下 2 个）
     private final ExecutorService saveExec = Executors.newFixedThreadPool(2);
 
@@ -160,13 +178,21 @@ public class MainActivity extends Activity {
         buildUi();
         setupBackHandler();
         handleShareIntent(getIntent());
+        // Activity 被系统回收重建后，安装结果仍可能在这里补回来
+        handleInstallResultIntent(getIntent());
         requestLegacyStoragePermission();
 
         String saved = prefs.getString(KEY_SERVER, "");
         if (saved != null && saved.length() > 0) {
+            // 先按上次的地址试着连；连不上会自动落回手动填地址这一屏
+            lastAddr = saved;
+            statusText.setTextColor(0xFF07C160);
+            statusText.setText("正在连接上次的电脑…");
             loadServer(saved);
         } else {
+            // 从没连过就直接给输入框，别先转圈再让人干等
             showConnect(true);
+            statusText.setText("没找到上次的地址，请在电脑上查看地址后填入下方");
         }
     }
 
@@ -175,6 +201,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleShareIntent(intent);
+        handleInstallResultIntent(intent);
         if (serverHost != null && serverHost.length() > 0) {
             processPending();
         }
@@ -636,21 +663,6 @@ public class MainActivity extends Activity {
         statusText.setPadding(0, 0, 0, dp(16));
         connectScreen.addView(statusText);
 
-        Button scanBtn = new Button(this);
-        scanBtn.setText("扫码连接电脑");
-        scanBtn.setTextSize(17);
-        scanBtn.setTextColor(0xFFFFFFFF);
-        scanBtn.setBackgroundColor(0xFF07C160);
-        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
-        scanLp.bottomMargin = dp(18);
-        scanBtn.setLayoutParams(scanLp);
-        scanBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { startQrScan(); }
-        });
-        connectScreen.addView(scanBtn);
-
         TextView manualHint = new TextView(this);
         manualHint.setText("或输入电脑右上角二维码下方的地址");
         manualHint.setTextSize(12);
@@ -886,6 +898,11 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                // 只有真的停在网页上才算连上；错误页也会走这里，所以看可见性
+                if (web.getVisibility() == View.VISIBLE) {
+                    pageReady = true;
+                    cancelConnectWatchdog();
+                }
                 pushInsets();
             }
 
@@ -895,8 +912,8 @@ public class MainActivity extends Activity {
                     ui.post(new Runnable() {
                         @Override
                         public void run() {
-                            showConnect(false);
-                            statusText.setText("连接失败，请确认电脑端已启动且在同一 Wi-Fi");
+                            fallBackToManual(lastAddr,
+                                    "连不上 " + hostOf(lastAddr) + "：请确认电脑端已启动，手机和电脑在同一个网络");
                         }
                     });
                 }
@@ -959,26 +976,6 @@ public class MainActivity extends Activity {
     }
 
     // ================= 连接管理 =================
-    private void startQrScan() {
-        stopDiscovery();
-        if (Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_REQUEST);
-            return;
-        }
-        try {
-            IntentIntegrator integrator = new IntentIntegrator(this);
-            integrator.setPrompt("对准电脑上的二维码");
-            integrator.setBeepEnabled(false);
-            integrator.setOrientationLocked(true);
-            integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
-            integrator.initiateScan();
-        } catch (Exception e) {
-            Toast.makeText(this, "无法打开扫码：" + e.getMessage(), Toast.LENGTH_LONG).show();
-            statusText.setText("扫码不可用，请手动输入电脑地址");
-        }
-    }
-
     private void showConnect(boolean search) {
         web.setVisibility(View.GONE);
         connectScreen.setVisibility(View.VISIBLE);
@@ -1020,6 +1017,81 @@ public class MainActivity extends Activity {
                 + "&dname=" + Uri.encode(deviceName());
         web.loadUrl(url);
         processPending();
+        armConnectWatchdog(a);
+    }
+
+    // 看门狗：N 秒内没把网页加载出来，就认定这次连不上
+    private void armConnectWatchdog(final String addr) {
+        cancelConnectWatchdog();
+        pageReady = false;
+        final int seq = ++connectSeq;
+        connectWatchdog = new Runnable() {
+            @Override
+            public void run() {
+                if (seq != connectSeq || pageReady) {
+                    return;
+                }
+                fallBackToManual(addr,
+                        "连不上 " + hostOf(addr) + "：请确认电脑端已启动，手机和电脑在同一个网络");
+            }
+        };
+        ui.postDelayed(connectWatchdog, 7000);
+    }
+
+    private void cancelConnectWatchdog() {
+        if (connectWatchdog != null) {
+            ui.removeCallbacks(connectWatchdog);
+            connectWatchdog = null;
+        }
+    }
+
+    /** 退回手动填地址这一屏，顺手把刚才试过的地址填进输入框，改两个数字就能重连 */
+    private void fallBackToManual(String addr, String msg) {
+        cancelConnectWatchdog();
+        connectSeq++;           // 让在途的看门狗彻底失效
+        stopDiscovery();
+        web.setVisibility(View.GONE);
+        connectScreen.setVisibility(View.VISIBLE);
+        if (addr != null && addr.length() > 0) {
+            lastAddr = addr;
+            addrInput.setText(compactAddr(addr));
+        }
+        statusText.setTextColor(0xFFD14343);
+        statusText.setText(msg == null || msg.length() == 0
+                ? "连接失败，请检查地址或换个网络再试" : msg);
+    }
+
+    /** 只取 host:port，用来写提示文案 */
+    private String hostOf(String addr) {
+        String a = addr == null ? "" : addr.trim();
+        if (a.length() == 0) {
+            return "电脑";
+        }
+        try {
+            Uri u = Uri.parse(a.startsWith("http") ? a : "http://" + a);
+            String h = u.getHost();
+            if (h != null && h.length() > 0) {
+                int p = u.getPort();
+                return p > 0 ? h + ":" + p : h + ":8000";
+            }
+        } catch (Exception ignored) {
+        }
+        return a;
+    }
+
+    /** 输入框里只显示 10.0.0.1:8000 这种紧凑形式，别塞满 http:// */
+    private String compactAddr(String addr) {
+        String a = addr == null ? "" : addr.trim();
+        a = a.replaceFirst("(?i)^https?://", "");
+        int slash = a.indexOf('/');
+        if (slash > 0) {
+            a = a.substring(0, slash);
+        }
+        int q = a.indexOf('?');
+        if (q > 0) {
+            a = a.substring(0, q);
+        }
+        return a;
     }
 
     // ================= 自动发现（UDP 广播） =================
@@ -1388,7 +1460,7 @@ public class MainActivity extends Activity {
                 return;
             }
             if (server == null || server.length() == 0) {
-                notifyRecv(msgId, false, "未连接电脑，请重新扫码或检查电脑是否已打开");
+                notifyRecv(msgId, false, "未连接电脑，请检查电脑是否已打开");
                 return;
             }
             saveExec.execute(new Runnable() {
@@ -1452,17 +1524,6 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     MainActivity.this.openFileLocation(fileName, kind);
-                }
-            });
-        }
-
-        /** 网页顶栏「扫一扫」：直接调系统相机扫码，扫到电脑屏幕二维码自动连接 */
-        @JavascriptInterface
-        public void scanConnect() {
-            ui.post(new Runnable() {
-                @Override
-                public void run() {
-                    MainActivity.this.startQrScan();
                 }
             });
         }
@@ -2116,52 +2177,338 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 用 content:// URI 唤起系统安装器（Android 8.0+ 先引导开安装权限） */
-    private void launchInstaller(Uri uri, String displayName) {
+    /**
+     * 点 apk 的统一入口：直接把安装包喂给系统安装会话，
+     * 由系统弹出它自己的安装界面（真机上那个「是否安装该应用」的官方页面）。
+     * 不再用 ACTION_VIEW 去猜哪个 App 能打开 apk，从根上避免「没有找到系统安装程序」。
+     */
+    private void launchInstaller(final Uri uri, final String displayName) {
         if (uri == null) {
             return;
         }
-        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            pendingInstallUri = uri;
-            pendingInstallName = displayName;
-            Toast.makeText(this, "请允许「安装未知应用」，返回后自动继续安装", Toast.LENGTH_LONG).show();
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                    pendingInstallUri = uri;
+                    pendingInstallName = displayName;
+                    Toast.makeText(MainActivity.this, "请允许「安装未知应用」，返回后自动继续安装", Toast.LENGTH_LONG).show();
+                    openUnknownAppSourcesSettings();
+                    return;
+                }
+                pendingInstallUri = null;
+                installViaPackageInstaller(uri, displayName);
+            }
+        });
+    }
+
+    /** 跳到「安装未知应用」授权页；带 package 的入口打不开就退到总列表 */
+    private void openUnknownAppSourcesSettings() {
+        if (Build.VERSION.SDK_INT < 26) {
+            return;
+        }
+        try {
+            Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName()));
+            s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(s);
+        } catch (Exception e) {
+            Log.w(TAG_INSTALL, "带 package 跳未知来源设置失败: " + e.getClass().getName(), e);
             try {
-                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName()));
+                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
                 s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(s);
-            } catch (Exception e) {
+            } catch (Exception e2) {
+                Log.e(TAG_INSTALL, "跳未知来源设置彻底失败", e2);
+                Toast.makeText(this, "请到系统设置-安全-安装外部来源应用中允许本应用", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    /**
+     * 主路径：系统安装会话。
+     * 本应用自己 openInputStream 读字节、写进 session，全程不把 content:// 交给别人，
+     * 因此不需要跨进程 Uri 授权，也不受国产 ROM 是否注册 ACTION_VIEW 的影响。
+     */
+    private void installViaPackageInstaller(final Uri uri, final String displayName) {
+        if (!installWriting.compareAndSet(false, true)) {
+            Toast.makeText(this, "正在准备安装包，请稍候…", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        installExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final PackageInstaller installer = getPackageManager().getPackageInstaller();
+                PackageInstaller.Session session = null;
+                int sessionId = -1;
+                boolean committed = false;
+                Exception failure = null;
                 try {
-                    Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
-                    s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(s);
+                    abandonStaleSessions(installer);
+
+                    long sizeBytes = queryUriSize(uri);
+                    Log.i(TAG_INSTALL, "准备写入安装会话 uri=" + uri + " size=" + sizeBytes);
+
+                    PackageInstaller.SessionParams params =
+                            new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                    if (sizeBytes > 0) {
+                        params.setSize(sizeBytes);
+                    }
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE);
+                    }
+
+                    sessionId = installer.createSession(params);
+                    activeInstallSessionId = sessionId;
+                    session = installer.openSession(sessionId);
+
+                    InputStream in = null;
+                    OutputStream out = null;
+                    long written = 0L;
+                    try {
+                        in = getContentResolver().openInputStream(uri);
+                        if (in == null) {
+                            throw new IOException("openInputStream 返回 null: " + uri);
+                        }
+                        out = session.openWrite("base.apk", 0, sizeBytes > 0 ? sizeBytes : -1);
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            out.write(buf, 0, n);
+                            written += n;
+                        }
+                        if (written == 0L) {
+                            throw new IOException("安装包读出来是 0 字节: " + uri);
+                        }
+                        session.fsync(out);
+                    } finally {
+                        if (out != null) {
+                            try { out.close(); } catch (IOException ignored) {}
+                        }
+                        if (in != null) {
+                            try { in.close(); } catch (IOException ignored) {}
+                        }
+                    }
+                    Log.i(TAG_INSTALL, "写入完成 sessionId=" + sessionId + " bytes=" + written);
+
+                    // Android 14 要求 FLAG_MUTABLE 必须配显式组件，所以这里明确指向自己
+                    Intent cb = new Intent(MainActivity.this, MainActivity.class);
+                    cb.setAction(ACTION_INSTALL_COMMIT);
+                    cb.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        piFlags |= PendingIntent.FLAG_MUTABLE;
+                    }
+                    PendingIntent pi = PendingIntent.getActivity(MainActivity.this, sessionId, cb, piFlags);
+                    IntentSender sender = pi.getIntentSender();
+                    session.commit(sender);
+                    committed = true;
+                    Log.i(TAG_INSTALL, "已提交安装会话 sessionId=" + sessionId);
+                } catch (Exception e) {
+                    failure = e;
+                    Log.e(TAG_INSTALL, "安装会话失败: " + e.getClass().getName() + ": " + e.getMessage(), e);
+                    if (!committed) {
+                        if (session != null) {
+                            try { session.abandon(); } catch (Exception ignored) {}
+                        }
+                        if (sessionId != -1) {
+                            try { installer.abandonSession(sessionId); } catch (Exception ignored) {}
+                        }
+                        if (activeInstallSessionId == sessionId) {
+                            activeInstallSessionId = -1;
+                        }
+                    }
+                } finally {
+                    if (session != null) {
+                        try { session.close(); } catch (Exception ignored) {}
+                    }
+                    installWriting.set(false);
+                }
+
+                if (failure != null) {
+                    final Exception err = failure;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            fallbackLaunchInstallerIntent(uri, displayName, err);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    /** 装之前先清掉上次没走完的会话，避免复用冲突或会话数超限 */
+    private void abandonStaleSessions(PackageInstaller installer) {
+        int prev = activeInstallSessionId;
+        if (prev != -1) {
+            try {
+                installer.abandonSession(prev);
+            } catch (Exception ignored) {
+            }
+            activeInstallSessionId = -1;
+        }
+        try {
+            List<PackageInstaller.SessionInfo> mine = installer.getMySessions();
+            if (mine != null) {
+                for (int i = 0; i < mine.size(); i++) {
+                    PackageInstaller.SessionInfo info = mine.get(i);
+                    if (info == null) {
+                        continue;
+                    }
+                    try {
+                        installer.abandonSession(info.getSessionId());
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG_INSTALL, "枚举历史会话异常: " + e.getMessage());
+        }
+    }
+
+    /** 取安装包字节数，拿不到就返回 -1（系统允许未知长度） */
+    private long queryUriSize(Uri uri) {
+        if (ContentResolver.SCHEME_FILE.equals(uri.getScheme())) {
+            String path = uri.getPath();
+            if (path != null) {
+                long len = new File(path).length();
+                if (len > 0) {
+                    return len;
+                }
+            }
+        }
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.SIZE);
+                if (idx >= 0 && !c.isNull(idx)) {
+                    long len = c.getLong(idx);
+                    if (len > 0) {
+                        return len;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignored) {}
+            }
+        }
+        AssetFileDescriptor afd = null;
+        try {
+            afd = getContentResolver().openAssetFileDescriptor(uri, "r");
+            if (afd != null && afd.getLength() > 0) {
+                return afd.getLength();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (afd != null) {
+                try { afd.close(); } catch (IOException ignored) {}
+            }
+        }
+        return -1L;
+    }
+
+    /** 系统安装器的回调：PENDING_USER_ACTION 时把系统确认页拉起来 */
+    @SuppressWarnings("deprecation")
+    private void handleInstallResultIntent(Intent intent) {
+        if (intent == null || !ACTION_INSTALL_COMMIT.equals(intent.getAction())) {
+            return;
+        }
+        intent.setAction(null);
+
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
+        int sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        Log.i(TAG_INSTALL, "安装回调 status=" + status + " sessionId=" + sessionId + " msg=" + msg);
+
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm;
+            if (Build.VERSION.SDK_INT >= 33) {
+                confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+            } else {
+                confirm = (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            }
+            if (confirm == null) {
+                Log.e(TAG_INSTALL, "PENDING_USER_ACTION 但确认 Intent 为空");
+                Toast.makeText(this, "没能唤起系统安装界面，请重试一次", Toast.LENGTH_LONG).show();
+                return;
+            }
+            try {
+                startActivity(confirm);
+            } catch (Exception e) {
+                Log.w(TAG_INSTALL, "直接拉起确认页失败，加 NEW_TASK 重试: " + e.getClass().getName(), e);
+                try {
+                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(confirm);
                 } catch (Exception e2) {
-                    Toast.makeText(this, "请到系统设置里允许本应用安装未知应用", Toast.LENGTH_LONG).show();
+                    Log.e(TAG_INSTALL, "拉起系统安装确认页彻底失败", e2);
+                    Toast.makeText(this, "没能唤起系统安装界面，请重试一次", Toast.LENGTH_LONG).show();
                 }
             }
             return;
         }
-        pendingInstallUri = null;
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(uri, "application/vnd.android.package-archive");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(intent);
-        } catch (Exception e) {
-            // 部分机型的安装器不认 MediaStore 的 URI：复制一份到应用缓存再交给 Provider
-            Uri fallback = copyToCache(uri, displayName);
-            if (fallback != null) {
-                Intent retry = new Intent(Intent.ACTION_VIEW);
-                retry.setDataAndType(fallback, "application/vnd.android.package-archive");
-                retry.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                try {
-                    startActivity(retry);
-                    return;
-                } catch (Exception ignored) {
-                }
-            }
-            Toast.makeText(this, "没有找到系统安装程序", Toast.LENGTH_LONG).show();
+
+        if (activeInstallSessionId == sessionId) {
+            activeInstallSessionId = -1;
         }
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            Toast.makeText(this, "安装成功", Toast.LENGTH_SHORT).show();
+        } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            Toast.makeText(this, "已取消安装", Toast.LENGTH_SHORT).show();
+        } else if (status == PackageInstaller.STATUS_FAILURE_CONFLICT) {
+            Toast.makeText(this, "安装失败：已有签名不同的同名应用", Toast.LENGTH_LONG).show();
+        } else if (status == PackageInstaller.STATUS_FAILURE_STORAGE) {
+            Toast.makeText(this, "安装失败：存储空间不足", Toast.LENGTH_LONG).show();
+        } else if (status == PackageInstaller.STATUS_FAILURE_INVALID) {
+            Toast.makeText(this, "安装失败：安装包损坏", Toast.LENGTH_LONG).show();
+        } else if (status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
+            Toast.makeText(this, "安装失败：与当前系统不兼容", Toast.LENGTH_LONG).show();
+        } else if (status == PackageInstaller.STATUS_FAILURE_BLOCKED) {
+            Toast.makeText(this, "安装被系统拦下（检查纯净模式/安全管控）", Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "安装失败（" + status + "）" + (msg != null ? "：" + msg : ""), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** 安装会话本身失败时的手动兜底：先试专属安装动作，再退回 ACTION_VIEW */
+    @SuppressWarnings("deprecation")
+    private void fallbackLaunchInstallerIntent(Uri uri, String displayName, Exception primaryError) {
+        Uri target = uri;
+        if (!"com.filetransfer.app.files".equals(uri.getAuthority())) {
+            Uri cached = copyToCache(uri, displayName);
+            if (cached != null) {
+                target = cached;
+            }
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            i.setData(target);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            i.putExtra(Intent.EXTRA_RETURN_RESULT, false);
+            startActivity(i);
+            Log.i(TAG_INSTALL, "兜底 ACTION_INSTALL_PACKAGE 成功");
+            return;
+        } catch (Exception e1) {
+            Log.e(TAG_INSTALL, "兜底 ACTION_INSTALL_PACKAGE 失败: " + e1.getClass().getName(), e1);
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(target, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            Log.i(TAG_INSTALL, "兜底 ACTION_VIEW 成功");
+            return;
+        } catch (Exception e2) {
+            Log.e(TAG_INSTALL, "兜底 ACTION_VIEW 失败: " + e2.getClass().getName(), e2);
+        }
+        String why = primaryError == null ? "未知原因" : primaryError.getClass().getSimpleName();
+        Toast.makeText(this, "安装没能启动（" + why + "），请重试", Toast.LENGTH_LONG).show();
     }
 
     private Uri copyToCache(Uri src, String displayName) {
@@ -2280,15 +2627,6 @@ public class MainActivity extends Activity {
     // ================= 系统回调 =================
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        IntentResult scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
-        if (scan != null) {
-            if (scan.getContents() != null) {
-                loadServer(scan.getContents());
-            } else {
-                statusText.setText("已取消扫码，可重新扫码或手动输入地址");
-            }
-            return;
-        }
         if (requestCode != FILE_REQUEST) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
@@ -2326,13 +2664,6 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == CAMERA_REQUEST) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                startQrScan();
-            } else {
-                statusText.setText("扫码需要相机权限，也可手动输入电脑地址");
-            }
-        }
     }
 
     // ================= 本机原文件：msg_id -> original_uri 持久化映射 =================
@@ -2529,6 +2860,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopDiscovery();
         saveExec.shutdownNow();
+        installExecutor.shutdownNow();
         if (web != null) {
             web.destroy();
         }

@@ -677,8 +677,7 @@ HTML_CONTENT = r"""
        普通手机浏览器则回退到 env(safe-area-inset-*)。 */
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
-  [tabindex]:focus-visible {
+  button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
     outline: 2px solid rgba(0, 0, 0, 0.18);
     outline-offset: 2px;
   }
@@ -1385,7 +1384,7 @@ HTML_CONTENT = r"""
     font-size: 14px; outline: none;
     user-select: text; -webkit-user-select: text;
   }
-  .dev-input:focus { border-color: var(--green); background: #fff; }
+  .dev-input:focus { border-color: rgba(0, 0, 0, 0.18); background: #fff; }
 
   /* ===== 全屏看图：常驻预览层，只允许 transform / opacity 动画 ===== */
   .viewer {
@@ -1589,27 +1588,27 @@ HTML_CONTENT = r"""
   }
   .chat { position: relative; z-index: 1; background: transparent; }
 
-  /* ===== 独立搜索页（悬浮卡片，与主界面一致） ===== */
+  /* ===== 独立搜索页 / 收藏页：手机上就是一整页，不再浮起来当卡片 ===== */
   .search-page {
     position: fixed;
-    top: 12px;
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 260;
     display: flex;
     flex-direction: column;
-    background: #FFFFFF;
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 20px;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.14);
+    background: #F5F6F8;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
     overflow: hidden;
     opacity: 0;
-    transform: translateY(14px) scale(.985);
+    transform: translateY(10px);
     transform-origin: center top;
     pointer-events: none;
     visibility: hidden;
-    transition: opacity .26s cubic-bezier(.34, 1.56, .64, 1), transform .26s cubic-bezier(.34, 1.56, .64, 1), visibility .26s;
+    transition: opacity .22s ease, transform .22s ease, visibility .22s;
   }
   @media (min-width: 860px) {
     .search-page {
@@ -1623,19 +1622,45 @@ HTML_CONTENT = r"""
       box-shadow: none;
     }
   }
+  /* 输入类一律不吃焦点环：WebView 触摸聚焦会被判成 focus-visible，画出一圈灰绿描边 */
+  input:focus, input:focus-visible, textarea:focus, textarea:focus-visible, select:focus {
+    outline: none !important;
+    box-shadow: none;
+  }
+  .search-input-wrap:focus-within {
+    border-color: rgba(0, 0, 0, 0.10);
+    background: #EFF1F4;
+  }
   .search-page.open {
     opacity: 1;
     transform: none;
     pointer-events: auto;
     visibility: visible;
   }
+  /* 与主页 .header 完全同款：同样位置、同样 48px 高、同样 26px 圆角与液态玻璃 */
   .search-head {
+    position: absolute;
+    top: calc(8px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    left: 8px;
+    right: 8px;
+    height: 48px;
+    padding: 0 6px 0 14px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow), inset 0 1px 1px rgba(255, 255, 255, 0.82);
+    border-radius: 26px;
     display: flex;
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
-    padding: calc(10px + var(--safe-top, env(safe-area-inset-top, 0px))) 12px 10px;
-    background: #FFFFFF;
+    z-index: 4;
+    transition: background .25s ease, border-color .25s ease, box-shadow .25s ease;
+  }
+  /* 桌面宽屏跟主页一样留 12px */
+  @media (min-width: 601px) {
+    .search-head { left: 12px; right: 12px; }
   }
   .search-input-wrap {
     flex: 1 1 auto;
@@ -1643,11 +1668,64 @@ HTML_CONTENT = r"""
     display: flex;
     align-items: center;
     gap: 5px;
-    min-height: 36px;
+    min-height: 38px;
     padding: 4px 12px;
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 18px;
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    border-radius: 19px;
     background: #F2F3F5;
+    transition: background .18s ease, border-color .18s ease;
+  }
+  /* 收藏夹标题：一颗星 + 标题 + 条数，别让顶栏空成一片 */
+  .fav-head-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-left: 4px;
+  }
+  .fav-head-title svg {
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+    fill: #F5A623;
+    stroke: none;
+  }
+  .fav-title-text {
+    color: #1C1C1E;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: .2px;
+  }
+  .fav-count {
+    color: #9AA1A9;
+    font-size: 12.5px;
+    margin-left: 1px;
+  }
+  /* 抓头上的文字一律收成符号：× 关闭 */
+  .search-icon-btn {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #57616B;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .search-icon-btn:active { background: rgba(0, 0, 0, 0.05); }
+  .search-icon-btn svg {
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .search-chips { display: flex; gap: 4px; flex-shrink: 0; }
   .search-chip {
@@ -1689,56 +1767,75 @@ HTML_CONTENT = r"""
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     background: #F5F6F8;
-    padding: 18px 14px calc(20px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+    /* 顶部 64px = 悬浮胶囊 48 + 上间距 8 + 留白 8；再加状态栏安全区 */
+    padding: calc(64px + var(--safe-top, env(safe-area-inset-top, 0px))) 14px calc(24px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   .search-hint {
     margin: 6px 2px 14px;
     color: #8A9098;
     font-size: 13px;
   }
+  /* 分类：一行可横滑的胶囊，图标 + 短字，别占半屏 */
   .search-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px 0;
-    background: #FFFFFF;
-    border-radius: 16px;
-    padding: 10px 0;
-  }
-  .search-grid-item {
-    height: 46px;
     display: flex;
+    gap: 8px;
+    padding: 2px 14px 4px;
+    margin: 0 -14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    background: transparent;
+    border-radius: 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .search-grid::-webkit-scrollbar { display: none; }
+  .search-grid-item {
+    flex: 0 0 auto;
+    height: 34px;
+    padding: 0 13px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     border: none;
-    background: transparent;
-    color: #576B95;
+    border-radius: 17px;
+    background: #FFFFFF;
+    color: #4C5661;
     font: inherit;
-    font-size: 14px;
+    font-size: 13.5px;
+    white-space: nowrap;
     cursor: pointer;
     position: relative;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.045);
+    transition: background .16s ease, color .16s ease;
     -webkit-tap-highlight-color: transparent;
   }
-  .search-grid-item:active { background: rgba(0, 0, 0, 0.04); }
-  .search-grid-item:nth-child(3n+2)::before,
-  .search-grid-item:nth-child(3n+2)::after {
-    content: '';
-    position: absolute;
-    top: 12px;
-    bottom: 12px;
-    width: 1px;
-    background: rgba(0, 0, 0, 0.07);
+  .search-grid-item svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
-  .search-grid-item:nth-child(3n+2)::before { left: 0; }
-  .search-grid-item:nth-child(3n+2)::after { right: 0; }
+  .search-grid-item:active { background: #E9EBEF; }
+  .search-grid-item.on {
+    background: #1F2329;
+    color: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  }
   .search-date-panel {
     background: #FFFFFF;
     border-radius: 16px;
-    padding: 14px;
-    margin-top: 4px;
+    padding: 12px 14px 14px;
+    margin-top: 10px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.045);
   }
   .search-date-title { font-size: 13px; color: #8A9098; margin-bottom: 10px; }
   .search-date-quick { display: flex; flex-wrap: wrap; gap: 8px; }
-  .search-date-quick button, .search-date-toggle, .search-date-apply {
+  .search-date-quick button {
     border: none;
     border-radius: 15px;
     background: #F2F3F5;
@@ -1749,21 +1846,207 @@ HTML_CONTENT = r"""
     cursor: pointer;
   }
   .search-date-quick button.on { background: #E6E8EB; color: #1F2329; font-weight: 600; }
-  .search-date-custom { display: none; margin-top: 12px; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .search-date-custom.show { display: flex; }
-  .search-date-custom input {
-    flex: 1 1 120px;
-    min-width: 0;
-    height: 34px;
+  /* 月历筛选面板 */
+  .cal-panel {
+    width: 100%;
+    max-width: none;
+    background: transparent;
+    color: #1C1C1E;
+    border-radius: 0;
+    box-shadow: none;
+    border: none;
+    padding: 6px 0 0;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+
+  .cal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .cal-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1C1C1E;
+  }
+
+  .cal-nav-btn {
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #1C1C1E;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    outline: none;
+    touch-action: manipulation;
+  }
+
+  .cal-nav-btn:hover,
+  .cal-nav-btn:active {
+    background: #F2F3F5;
+  }
+
+  .cal-weekdays,
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px 0;
+  }
+
+  .cal-weekdays {
+    margin-bottom: 4px;
+  }
+
+  .cal-weekday {
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: #8A9099;
+  }
+
+  .cal-cell-empty {
+    height: 36px;
+  }
+
+  .cal-day {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    margin: 0 auto;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #1C1C1E;
+    font-size: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    outline: none;
+    touch-action: manipulation;
+  }
+
+  .cal-day:hover {
+    background: #F2F3F5;
+  }
+
+  /* 今天：中性灰描边 */
+  .cal-day.is-today {
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+    font-weight: 600;
+  }
+
+  /* 选中态：深色实心圆底 + 白字 */
+  .cal-day.is-selected,
+  .cal-day.is-selected:hover {
+    background: #1C1C1E;
+    color: #FFFFFF;
+    box-shadow: none;
+    font-weight: 600;
+  }
+
+  .cal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    padding-bottom: 2px;
+    border-top: 1px solid rgba(0, 0, 0, 0.06);
+  }
+
+  /* 已选日期文字自己顶到最右，左边按钮组自然靠左并排 */
+  .cal-footer .cal-status {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  .cal-clear-btn {
+    height: 32px;
     padding: 0 10px;
-    border: 1px solid rgba(0, 0, 0, 0.08);
+    border: none;
     border-radius: 10px;
     background: #F2F3F5;
     color: #1C1C1E;
-    font: inherit;
-    font-size: 13px;
+    font-size: 12px;
+    cursor: pointer;
+    outline: none;
+    touch-action: manipulation;
   }
-  .search-date-apply { background: #1F2329; color: #fff; }
+
+  .cal-clear-btn:disabled {
+    color: #8A9099;
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .cal-status {
+    font-size: 12px;
+    color: #8A9099;
+  }
+  /* 文字气泡进入局部选择态 */
+  .text-bubble.selectable {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+    cursor: text;
+    box-shadow: none;
+  }
+
+  /* 气泡下方浮动操作胶囊 */
+  .select-pill {
+    position: fixed;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 5px;
+    background: #FFFFFF;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 20px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .select-pill-btn {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 16px;
+    background: #F2F3F5;
+    color: #1C1C1E;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    touch-action: manipulation;
+  }
+
+  .select-pill-btn.is-primary {
+    background: #1C1C1E;
+    color: #FFFFFF;
+  }
+
+  .select-pill-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
   .search-result-list { display: none; flex-direction: column; gap: 8px; }
   .search-result-list.show { display: flex; }
   .search-result-row {
@@ -1813,6 +2096,27 @@ HTML_CONTENT = r"""
     background: rgba(0, 0, 0, 0.05);
     color: #8A9098;
     font-size: 12px;
+  }
+  /* 搜索页空态：只占位置不抢戏 */
+  .search-idle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 68px 24px 0;
+    color: #A8AEB6;
+    font-size: 13px;
+    text-align: center;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .search-idle svg {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: #C4C9CF;
+    stroke-width: 1.6;
+    stroke-linecap: round;
   }
   .search-empty { text-align: center; color: #8A9098; font-size: 14px; padding: 48px 0; }
   .search-empty button {
@@ -1872,23 +2176,6 @@ HTML_CONTENT = r"""
     stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
   }
   .app.selecting .jump-bottom, body.viewer-lock .jump-bottom { display: none; }
-  .file-search {
-    box-sizing: border-box;
-    width: auto;
-    flex: 1 1 auto;
-    min-width: 0;
-    height: 36px;
-    margin-bottom: 0;
-    padding: 0 16px;
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 18px;
-    outline: none;
-    background: #F2F3F5;
-    color: #1C1C1E;
-    font: inherit;
-    font-size: 13px;
-  }
-  .file-search:focus { border-color: rgba(7, 193, 96, 0.42); }
   .file-categories { display: flex; flex-wrap: nowrap; flex: 0 0 auto; gap: 6px; }
   .file-category, .fav-filter {
     flex: 0 0 auto;
@@ -2009,8 +2296,11 @@ HTML_CONTENT = r"""
       <button class="ibtn" id="selBtn" title="多选" onclick="toggleSelectMode()">
         <svg viewBox="0 0 24 24"><path d="M4 7l2 2 3.5-3.5"/><path d="M4 16l2 2 3.5-3.5"/><path d="M13 7h7"/><path d="M13 17h7"/></svg>
       </button>
-      <button class="ibtn" id="qrBtn" title="手机扫码连接" onclick="showQR(this)">
-        <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.4"/><path d="M14 14h2.5v2.5H14z"/><path d="M20.5 14v2.5M17.5 20.5h3M14 20.5h1"/></svg>
+      <button class="ibtn" id="favBtn" title="收藏" aria-label="收藏" onclick="openFavPage()">
+        <svg viewBox="0 0 24 24"><path d="M12 4.3l2.42 4.9 5.41.79-3.92 3.82.93 5.39L12 16.66l-4.84 2.54.93-5.39L4.17 9.99l5.41-.79z"/></svg>
+      </button>
+      <button class="ibtn" id="qrBtn" title="连接地址" aria-label="连接地址" onclick="showQR(this)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V5.6a1.6 1.6 0 0 1 1.6-1.6H9"/><path d="M15 4h3.4A1.6 1.6 0 0 1 20 5.6V9"/><path d="M4 15v3.4A1.6 1.6 0 0 0 5.6 20H9"/><path d="M15 20h3.4a1.6 1.6 0 0 0 1.6-1.6V15"/><path d="M4 12h16"/></svg>
       </button>
       <button class="ibtn" id="moreBtn" title="更多" onclick="event.stopPropagation(); showMoreMenu(this)">
         <svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>
@@ -2029,25 +2319,42 @@ HTML_CONTENT = r"""
         <div class="search-chips" id="searchChips"></div>
         <input class="search-input" id="searchInput" type="search" maxlength="200" placeholder="搜索" aria-label="搜索">
       </div>
-      <button class="search-cancel" type="button" onclick="closeSearchPage()">取消</button>
+      <button class="search-icon-btn" type="button" onclick="closeSearchPage()" title="取消" aria-label="取消">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
+      </button>
     </div>
     <div class="search-body" id="searchBody">
       <div id="searchIntro">
-        <div class="search-hint">搜索指定内容</div>
         <div class="search-grid" id="searchGrid"></div>
         <div class="search-date-panel" id="searchDatePanel" style="display:none">
           <div class="search-date-title">按日期筛选</div>
           <div class="search-date-quick" id="searchDateQuick"></div>
-          <div class="search-date-custom" id="searchDateCustom">
-            <input type="date" id="searchDateFrom" aria-label="开始日期">
-            <span>至</span>
-            <input type="date" id="searchDateTo" aria-label="结束日期">
-            <button class="search-date-apply" id="searchDateApply" type="button">应用</button>
-          </div>
-          <button class="search-date-toggle" id="searchDateToggle" type="button" style="margin-top:10px">自定义区间</button>
+          <div id="searchCalMount"></div>
+        </div>
+        <!-- 空态：没关键词也没筛选时给一句极轻的引导，免得整页空白像没加载出来 -->
+        <div class="search-idle" id="searchIdle">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8L20 20"/></svg>
+          <span>搜索文字、文件名或日期</span>
         </div>
       </div>
       <div class="search-result-list" id="searchResultList"></div>
+    </div>
+  </div>
+
+  <!-- 收藏夹：与搜索页同款悬浮白卡，行也是同一套长方形文件行 -->
+  <div class="search-page" id="favPage" aria-hidden="true">
+    <div class="search-head">
+      <div class="fav-head-title">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>
+        <span class="fav-title-text">收藏</span>
+        <span class="fav-count" id="favCount"></span>
+      </div>
+      <button class="search-icon-btn" type="button" onclick="closeFavPage()" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="search-body" id="favBody">
+      <div class="search-result-list show" id="favList"></div>
     </div>
   </div>
 
@@ -3819,6 +4126,7 @@ HTML_CONTENT = r"""
   function setStarred(id, starred) {
     applyStarMark(id, starred);
     if (searchState.open) scheduleRenderSearchResults();
+    if (favState.open) renderFavList();
     toast(starred ? '已收藏' : '已取消收藏');
   }
 
@@ -3853,14 +4161,27 @@ HTML_CONTENT = r"""
     open: false, kw: '', cat: '', dateStart: '', dateEnd: '', dateLabel: '', batch: 50
   };
   const SEARCH_GRID = [
-    ['date', '日期'], ['media', '图片与视频'], ['document', '文档'],
+    ['all', '全部'], ['text', '文字'], ['media', '图片与视频'], ['document', '文档'],
     ['audio', '音乐与音频'], ['archive', '压缩包'], ['installer', '安装包'],
-    ['text', '文字'], ['other', '其他'], ['all', '全部']
+    ['other', '其他'], ['date', '日期']
   ];
+  // 分类小图标：统一 1.7px 描边、圆头圆角，跟着文字颜色走
+  const SEARCH_ICONS = {
+    all: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.8"/></svg>',
+    text: '<svg viewBox="0 0 24 24"><path d="M7 7.5h10"/><path d="M7 12h10"/><path d="M7 16.5h6"/></svg>',
+    media: '<svg viewBox="0 0 24 24"><rect x="3.4" y="5" width="17.2" height="14" rx="2.6"/><circle cx="8.4" cy="9.8" r="1.3"/><path d="M4.6 16.6l4.5-4 3.2 2.8 2.6-2.2 4.5 4.2"/></svg>',
+    document: '<svg viewBox="0 0 24 24"><path d="M7 3.8h6.1L18 8.6v11.6H7z"/><path d="M13 3.8v5h5"/></svg>',
+    audio: '<svg viewBox="0 0 24 24"><path d="M9.6 17.2V7.6l7.8-2v9"/><circle cx="7.4" cy="17.6" r="2.1"/><circle cx="15.2" cy="15.2" r="2.1"/></svg>',
+    archive: '<svg viewBox="0 0 24 24"><rect x="4" y="4.6" width="16" height="14.8" rx="2.6"/><path d="M4 9.4h16"/><path d="M10.4 13h3.2"/></svg>',
+    installer: '<svg viewBox="0 0 24 24"><path d="M12 4.4v9.4"/><path d="M8.2 10.4l3.8 3.8 3.8-3.8"/><path d="M5 19.2h14"/></svg>',
+    other: '<svg viewBox="0 0 24 24"><circle cx="6.4" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="17.6" cy="12" r="1.5"/></svg>',
+    date: '<svg viewBox="0 0 24 24"><rect x="4" y="5.6" width="16" height="14" rx="2.6"/><path d="M4 10.2h16"/><path d="M8.6 3.8v3.2"/><path d="M15.4 3.8v3.2"/></svg>'
+  };
   const SEARCH_DATE_QUICK = [
-    ['today', '今天'], ['7d', '近7天'], ['30d', '近30天'], ['month', '本月']
+    ['today', '今天'], ['yesterday', '昨天']
   ];
   const SEARCH_PAGE_SIZE = 50;
+  let searchCalendar = null;
   const searchPageEl = document.getElementById('searchPage');
   const searchInputEl = document.getElementById('searchInput');
   const searchBodyEl = document.getElementById('searchBody');
@@ -3868,7 +4189,6 @@ HTML_CONTENT = r"""
   const searchGridEl = document.getElementById('searchGrid');
   const searchDatePanelEl = document.getElementById('searchDatePanel');
   const searchDateQuickEl = document.getElementById('searchDateQuick');
-  const searchDateCustomEl = document.getElementById('searchDateCustom');
   const searchChipsEl = document.getElementById('searchChips');
   const searchResultListEl = document.getElementById('searchResultList');
   let chatSavedScroll = 0;
@@ -3964,10 +4284,18 @@ HTML_CONTENT = r"""
     return hit ? hit[1] : '';
   }
 
+  // 2026-12-20 -> 12月20日，给筛选胶囊用
+  function cnDayLabel(s) {
+    const p = String(s || '').split('-');
+    if (p.length !== 3 || !p[0]) return String(s || '');
+    return `${Number(p[1])}月${Number(p[2])}日`;
+  }
+
   function clearSearchDate() {
     searchState.dateStart = '';
     searchState.dateEnd = '';
     searchState.dateLabel = '';
+    if (searchCalendar) searchCalendar.setValue('');
   }
 
   function searchActive() {
@@ -3993,8 +4321,48 @@ HTML_CONTENT = r"""
       });
     }
     if (searchState.dateLabel) {
-      add(searchState.dateLabel, () => { clearSearchDate(); renderDateQuick(); renderSearchResults(); });
+      add(searchState.dateLabel, () => {
+        clearSearchDate();
+        renderDateQuick();
+        // 擦掉日期就该回到日历，别把面板一起关死
+        if (searchDatePanelEl) searchDatePanelEl.style.display = 'block';
+        refreshSearchGridActive();
+        renderSearchResults();
+      });
     }
+  }
+
+  // 一行结果 = 图标 + 标题 +（时间 · 设备 · 大小），搜索页与收藏夹完全共用
+  function buildResultRow(m, kw) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'search-result-row';
+    const ico = document.createElement('div');
+    ico.className = 'search-result-ico';
+    if (m.type === 'text' || (!m.filename && !m.saved_name)) {
+      // 文字消息：三条横线的文本文档图标
+      ico.innerHTML = textDocIconSvg({ kind: 'text' });
+    } else {
+      // 文件消息：按扩展名上色的文件图标（PDF 红 / APK 绿 / 图片紫…）
+      ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
+    }
+    const main = document.createElement('div');
+    main.className = 'search-result-main';
+    const title = document.createElement('div');
+    title.className = 'search-result-title';
+    const raw = m.filename || m.content || '未知内容';
+    title.innerHTML = kw ? searchHighlight(raw, kw) : escapeHtml(raw);
+    const sub = document.createElement('div');
+    sub.className = 'search-result-sub';
+    const tm = m.ts ? new Date(Number(m.ts) * 1000) : null;
+    const hhmm = tm && !isNaN(tm.getTime())
+      ? `${String(tm.getHours()).padStart(2, '0')}:${String(tm.getMinutes()).padStart(2, '0')}` : '';
+    sub.textContent = [hhmm, m.device_name || '', m.size ? formatSize(m.size) : ''].filter(Boolean).join(' · ');
+    main.appendChild(title);
+    main.appendChild(sub);
+    row.appendChild(ico);
+    row.appendChild(main);
+    return row;
   }
 
   function renderSearchResults() {
@@ -4032,36 +4400,7 @@ HTML_CONTENT = r"""
         searchResultListEl.appendChild(sep);
         lastDate = d;
       }
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'search-result-row';
-      let ico;
-      if (m.type === 'text' || (!m.filename && !m.saved_name)) {
-        // 文字消息：不再放小方块，直接用浅灰文字标签标明类型
-        ico = document.createElement('div');
-        ico.className = 'search-result-text-tag';
-        ico.textContent = '文字';
-      } else {
-        // 文件消息：复用主界面按扩展名上色的文件图标（PDF 红 / APK 绿 / 图片紫…）
-        ico = document.createElement('div');
-        ico.className = 'search-result-ico';
-        ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
-      }
-      const main = document.createElement('div');
-      main.className = 'search-result-main';
-      const title = document.createElement('div');
-      title.className = 'search-result-title';
-      title.innerHTML = searchHighlight(m.filename || m.content || '未知内容', kw);
-      const sub = document.createElement('div');
-      sub.className = 'search-result-sub';
-      const tm = m.ts ? new Date(Number(m.ts) * 1000) : null;
-      const hhmm = tm && !isNaN(tm.getTime())
-        ? `${String(tm.getHours()).padStart(2, '0')}:${String(tm.getMinutes()).padStart(2, '0')}` : '';
-      sub.textContent = [hhmm, m.device_name || '', m.size ? formatSize(m.size) : ''].filter(Boolean).join(' · ');
-      main.appendChild(title);
-      main.appendChild(sub);
-      row.appendChild(ico);
-      row.appendChild(main);
+      const row = buildResultRow(m, kw);
       row.addEventListener('click', () => {
         closeSearchPage();
         locateMessage(m.id);
@@ -4091,6 +4430,249 @@ HTML_CONTENT = r"""
     });
   }
 
+  function createCalendarPanel(opts) {
+    const config = opts || {};
+    const mount = config.mount;
+    if (!mount) {
+      throw new Error('createCalendarPanel: 缺少 mount 容器');
+    }
+
+    const onPick = typeof config.onPick === 'function' ? config.onPick : function() {};
+    const onClear = typeof config.onClear === 'function' ? config.onClear : function() {};
+
+    // 补零格式化
+    function pad2(n) {
+      return n < 10 ? '0' + n : '' + n;
+    }
+
+    // 生成 YYYY-MM-DD（month 为 1~12）
+    function formatDateStr(y, m, d) {
+      return `${y}-${pad2(m)}-${pad2(d)}`;
+    }
+
+    // 生成中文完整日期
+    function formatCnDate(y, m, d) {
+      return `${y}年${m}月${d}日`;
+    }
+
+    // 严格按本地时间解析 YYYY-MM-DD，避免 new Date(str) 的 UTC 偏移
+    function parseDateStr(str) {
+      if (typeof str !== 'string') return null;
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str.trim());
+      if (!match) return null;
+      const y = parseInt(match[1], 10);
+      const m = parseInt(match[2], 10);
+      const d = parseInt(match[3], 10);
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+        return null;
+      }
+      return { y: y, m: m, d: d };
+    }
+
+    // 计算指定年月天数（month 为 1~12）
+    function getDaysInMonth(y, m) {
+      return new Date(y, m, 0).getDate();
+    }
+
+    // 获取当天本地 YYYY-MM-DD
+    function getTodayStr() {
+      const now = new Date();
+      return formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    }
+
+    // 初始化状态
+    const initParsed = parseDateStr(config.value);
+    const nowInit = new Date();
+    let selectedStr = initParsed ? formatDateStr(initParsed.y, initParsed.m, initParsed.d) : '';
+    let viewYear = initParsed ? initParsed.y : nowInit.getFullYear();
+    let viewMonth = initParsed ? initParsed.m : nowInit.getMonth() + 1; // 1~12
+
+    // 构建静态骨架
+    const root = document.createElement('div');
+    root.className = 'cal-panel';
+    root.setAttribute('role', 'region');
+    root.setAttribute('aria-label', '日期筛选月历');
+
+    // 顶部栏
+    const header = document.createElement('div');
+    header.className = 'cal-header';
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'cal-nav-btn';
+    prevBtn.setAttribute('data-action', 'prev');
+    prevBtn.setAttribute('aria-label', '上个月');
+    prevBtn.textContent = '‹';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'cal-title';
+    titleEl.setAttribute('aria-live', 'polite');
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'cal-nav-btn';
+    nextBtn.setAttribute('data-action', 'next');
+    nextBtn.setAttribute('aria-label', '下个月');
+    nextBtn.textContent = '›';
+
+    header.appendChild(prevBtn);
+    header.appendChild(titleEl);
+    header.appendChild(nextBtn);
+
+    // 星期表头
+    const weekdaysEl = document.createElement('div');
+    weekdaysEl.className = 'cal-weekdays';
+    const weekLabels = ['日', '一', '二', '三', '四', '五', '六'];
+    for (let i = 0; i < weekLabels.length; i++) {
+      const wd = document.createElement('div');
+      wd.className = 'cal-weekday';
+      wd.textContent = weekLabels[i];
+      weekdaysEl.appendChild(wd);
+    }
+
+    // 日期网格（固定 6 行 42 格）
+    const gridEl = document.createElement('div');
+    gridEl.className = 'cal-grid';
+
+    // 底部栏
+    const footer = document.createElement('div');
+    footer.className = 'cal-footer';
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'cal-clear-btn';
+    clearBtn.setAttribute('data-action', 'clear');
+    clearBtn.textContent = '全部日期';
+
+    const statusEl = document.createElement('div');
+    statusEl.className = 'cal-status';
+
+    footer.appendChild(clearBtn);
+    footer.appendChild(statusEl);
+
+    root.appendChild(header);
+    root.appendChild(weekdaysEl);
+    root.appendChild(gridEl);
+    root.appendChild(footer);
+    mount.appendChild(root);
+
+    // 渲染网格与状态文字
+    function render() {
+      titleEl.textContent = `${viewYear}年${viewMonth}月`;
+
+      const todayStr = getTodayStr();
+      const firstWeekday = new Date(viewYear, viewMonth - 1, 1).getDay(); // 0=日
+      const totalDays = getDaysInMonth(viewYear, viewMonth);
+
+      // 清空旧节点
+      while (gridEl.firstChild) {
+        gridEl.removeChild(gridEl.firstChild);
+      }
+
+      const frag = document.createDocumentFragment();
+
+      // 末尾整行全空就不占位，免得日历和底栏之间空出一条整行的缝
+      const totalCells = Math.ceil((firstWeekday + totalDays) / 7) * 7;
+      for (let cellIdx = 0; cellIdx < totalCells; cellIdx++) {
+        const dayNum = cellIdx - firstWeekday + 1;
+        if (dayNum < 1 || dayNum > totalDays) {
+          const blank = document.createElement('div');
+          blank.className = 'cal-cell-empty';
+          blank.setAttribute('aria-hidden', 'true');
+          frag.appendChild(blank);
+        } else {
+          const dateStr = formatDateStr(viewYear, viewMonth, dayNum);
+          const isSelected = dateStr === selectedStr;
+          const isToday = dateStr === todayStr;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cal-day' + (isToday ? ' is-today' : '') + (isSelected ? ' is-selected' : '');
+          btn.setAttribute('data-date', dateStr);
+          btn.setAttribute('aria-label', formatCnDate(viewYear, viewMonth, dayNum));
+          btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+          btn.textContent = '' + dayNum;
+          frag.appendChild(btn);
+        }
+      }
+
+      gridEl.appendChild(frag);
+
+      // 更新底部选中日期显示
+      const parsedSel = parseDateStr(selectedStr);
+      statusEl.textContent = parsedSel ? formatCnDate(parsedSel.y, parsedSel.m, parsedSel.d) : '未限定日期';
+      clearBtn.disabled = !selectedStr;
+    }
+
+    // 统一事件委托（使用 click + CSS touch-action: manipulation，避免 300ms 延迟与误触）
+    function handleClick(e) {
+      const target = e.target;
+      const btn = target && target.closest ? target.closest('button') : null;
+      if (!btn || !root.contains(btn)) return;
+
+      const action = btn.getAttribute('data-action');
+      if (action === 'prev') {
+        if (viewMonth === 1) {
+          viewYear -= 1;
+          viewMonth = 12;
+        } else {
+          viewMonth -= 1;
+        }
+        render();
+        return;
+      }
+
+      if (action === 'next') {
+        if (viewMonth === 12) {
+          viewYear += 1;
+          viewMonth = 1;
+        } else {
+          viewMonth += 1;
+        }
+        render();
+        return;
+      }
+
+      if (action === 'clear') {
+        selectedStr = '';
+        render();
+        onClear();
+        return;
+      }
+
+      const picked = btn.getAttribute('data-date');
+      if (picked) {
+        selectedStr = picked;
+        render();
+        onPick(picked);
+      }
+    }
+
+    root.addEventListener('click', handleClick);
+    render();
+
+    return {
+      setValue: function(dateStr) {
+        const parsed = parseDateStr(dateStr);
+        if (parsed) {
+          selectedStr = formatDateStr(parsed.y, parsed.m, parsed.d);
+          viewYear = parsed.y;
+          viewMonth = parsed.m;
+        } else {
+          selectedStr = '';
+        }
+        render();
+      },
+      destroy: function() {
+        root.removeEventListener('click', handleClick);
+        if (root.parentNode) {
+          root.parentNode.removeChild(root);
+        }
+      }
+    };
+  }
+
   function renderDateQuick() {
     if (!searchDateQuickEl) return;
     searchDateQuickEl.innerHTML = '';
@@ -4105,18 +4687,32 @@ HTML_CONTENT = r"""
   }
 
   function applyQuickDate(key, label) {
+    // 再点一次同一个快捷项 = 撤销；日历留在原地，方便接着挑
+    if (searchState.dateLabel === label && searchState.dateStart) {
+      clearSearchDate();
+      searchState.batch = SEARCH_PAGE_SIZE;
+      renderDateQuick();
+      refreshSearchGridActive();
+      renderSearchResults();
+      return;
+    }
     const now = new Date();
-    const end = dateStr(now);
+    let end = dateStr(now);
     let start = end;
-    if (key === '7d') start = dateStr(new Date(now.getTime() - 6 * 86400000));
+    if (key === 'yesterday') {
+      const y = new Date(now.getTime() - 86400000);
+      start = dateStr(y);
+      end = start;
+    } else if (key === '7d') start = dateStr(new Date(now.getTime() - 6 * 86400000));
     else if (key === '30d') start = dateStr(new Date(now.getTime() - 29 * 86400000));
     else if (key === 'month') start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
     searchState.dateStart = start;
     searchState.dateEnd = end;
     searchState.dateLabel = label;
     searchState.batch = SEARCH_PAGE_SIZE;
-    if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+    if (searchCalendar) searchCalendar.setValue(start === end ? start : '');
     renderDateQuick();
+    refreshSearchGridActive();
     renderSearchResults();
   }
 
@@ -4129,6 +4725,22 @@ HTML_CONTENT = r"""
     renderSearchResults();
   }
 
+  function refreshSearchGridActive() {
+    if (!searchGridEl) return;
+    const dateOpen = !!searchDatePanelEl && searchDatePanelEl.style.display === 'block';
+    Array.prototype.forEach.call(searchGridEl.children, (b) => {
+      const val = b.getAttribute('data-cat');
+      let on = false;
+      if (val === 'date') on = dateOpen;
+      else if (val === 'all') on = !searchState.cat && !dateOpen;
+      else on = searchState.cat === val;
+      b.classList.toggle('on', on);
+    });
+    // 空态跟着状态走：一有筛选或关键词就收起来
+    const idle = document.getElementById('searchIdle');
+    if (idle) idle.style.display = (dateOpen || searchActive()) ? 'none' : '';
+  }
+
   function renderSearchGrid() {
     if (!searchGridEl) return;
     searchGridEl.innerHTML = '';
@@ -4136,22 +4748,26 @@ HTML_CONTENT = r"""
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'search-grid-item';
-      b.textContent = label;
+      b.setAttribute('data-cat', val);
+      b.innerHTML = (SEARCH_ICONS[val] || '') + '<span>' + label + '</span>';
       b.addEventListener('click', () => {
         if (val === 'date') {
           if (searchDatePanelEl) {
             searchDatePanelEl.style.display = searchDatePanelEl.style.display === 'none' ? 'block' : 'none';
             renderDateQuick();
           }
+          refreshSearchGridActive();
           return;
         }
         searchState.cat = val === 'all' ? '' : val;
         searchState.batch = SEARCH_PAGE_SIZE;
         if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+        refreshSearchGridActive();
         renderSearchResults();
       });
       searchGridEl.appendChild(b);
     });
+    refreshSearchGridActive();
   }
 
   function openSearchPage() {
@@ -4163,7 +4779,6 @@ HTML_CONTENT = r"""
     searchState.batch = SEARCH_PAGE_SIZE;
     if (searchInputEl) searchInputEl.value = '';
     if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
-    if (searchDateCustomEl) searchDateCustomEl.classList.remove('show');
     renderSearchGrid();
     renderDateQuick();
     syncSearchChrome();
@@ -4180,6 +4795,42 @@ HTML_CONTENT = r"""
 
   (function setupSearchPage() {
     if (!searchInputEl || !searchBodyEl) return;
+    // 月历面板：选到具体某一天，dayStart=dayEnd=那天
+    const calMountEl = document.getElementById('searchCalMount');
+    if (calMountEl && !searchCalendar) {
+      searchCalendar = createCalendarPanel({
+        mount: calMountEl,
+        value: '',
+        onPick(picked) {
+          // 再点一次同一天就是擦掉，日历别跟着收，允许接着挑
+          const same = searchState.dateStart === picked && searchState.dateEnd === picked;
+          if (same) {
+            searchState.dateStart = '';
+            searchState.dateEnd = '';
+            searchState.dateLabel = '';
+            if (searchCalendar) searchCalendar.setValue('');
+          } else {
+            searchState.dateStart = picked;
+            searchState.dateEnd = picked;
+            searchState.dateLabel = cnDayLabel(picked);
+          }
+          searchState.batch = SEARCH_PAGE_SIZE;
+          if (searchInputEl) { try { searchInputEl.blur(); } catch (err) {} }
+          refreshSearchGridActive();
+          renderDateQuick();
+          renderSearchResults();
+        },
+        onClear() {
+          searchState.dateStart = '';
+          searchState.dateEnd = '';
+          searchState.dateLabel = '';
+          searchState.batch = SEARCH_PAGE_SIZE;
+          refreshSearchGridActive();
+          renderDateQuick();
+          renderSearchResults();
+        }
+      });
+    }
     let debounceTimer = null;
     searchInputEl.addEventListener('input', () => {
       searchState.kw = searchInputEl.value;
@@ -4196,26 +4847,70 @@ HTML_CONTENT = r"""
     searchBodyEl.addEventListener('scroll', () => {
       if (document.activeElement === searchInputEl) searchInputEl.blur();
     }, { passive: true });
-    const toggle = document.getElementById('searchDateToggle');
-    const applyBtn = document.getElementById('searchDateApply');
-    const from = document.getElementById('searchDateFrom');
-    const to = document.getElementById('searchDateTo');
-    if (toggle) toggle.addEventListener('click', () => {
-      if (searchDateCustomEl) searchDateCustomEl.classList.toggle('show');
-    });
-    if (applyBtn) applyBtn.addEventListener('click', () => {
-      const s = from ? from.value : '';
-      const e = to ? to.value : '';
-      if (!s || !e) { toast('请选择起止日期'); return; }
-      searchState.dateStart = s;
-      searchState.dateEnd = e;
-      searchState.dateLabel = `${s} 至 ${e}`;
-      searchState.batch = SEARCH_PAGE_SIZE;
-      if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
-      renderDateQuick();
-      renderSearchResults();
-    });
   })();
+
+  // ===== 收藏夹（悬浮白卡 + 长方形行，跟搜索页一套皮）=====
+  const favState = { open: false };
+  const favPageEl = document.getElementById('favPage');
+  const favListEl = document.getElementById('favList');
+
+  function favItems() {
+    return allMessages
+      .filter(m => m && m.starred)
+      .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  }
+
+  function renderFavList() {
+    if (!favListEl) return;
+    favListEl.innerHTML = '';
+    const items = favItems();
+    const favCountEl = document.getElementById('favCount');
+    if (favCountEl) favCountEl.textContent = items.length ? ('共 ' + items.length + ' 条') : '';
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = '还没有收藏的内容，长按任意消息选「收藏」';
+      favListEl.appendChild(empty);
+      return;
+    }
+    let lastDate = '';
+    items.forEach(m => {
+      const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
+      if (d !== lastDate) {
+        const sep = document.createElement('div');
+        sep.className = 'search-date-sep';
+        sep.textContent = formatCenterTime({ date: d }) || d;
+        favListEl.appendChild(sep);
+        lastDate = d;
+      }
+      const row = buildResultRow(m, '');
+      row.addEventListener('click', () => {
+        closeFavPage();
+        locateMessage(m.id);
+      });
+      favListEl.appendChild(row);
+    });
+  }
+
+  function openFavPage() {
+    if (favState.open) return;
+    if (searchState.open) closeSearchPage();
+    favState.open = true;
+    renderFavList();
+    if (favPageEl) {
+      favPageEl.classList.add('open');
+      favPageEl.setAttribute('aria-hidden', 'false');
+    }
+  }
+
+  function closeFavPage() {
+    if (!favState.open) return;
+    favState.open = false;
+    if (favPageEl) {
+      favPageEl.classList.remove('open');
+      favPageEl.setAttribute('aria-hidden', 'true');
+    }
+  }
 
   function locateMessage(id) {
     const msg = allMessages.find(m => m.id === id);
@@ -4379,6 +5074,7 @@ HTML_CONTENT = r"""
 
   // 与顶栏同一套线性图标：18px、stroke-width 1.75
   const MENU_ICONS = {
+    star: '<path d="M12 4.3l2.42 4.9 5.41.79-3.92 3.82.93 5.39L12 16.66l-4.84 2.54.93-5.39L4.17 9.99l5.41-.79z"/>',
     copy: '<rect x="8.6" y="8.6" width="11.8" height="11.8" rx="2.2"/><path d="M5.4 15.4V5.6A2.2 2.2 0 0 1 7.6 3.4h9.8"/>',
     forward: '<path d="M14 5h5v5"/><path d="M19 5l-8 8"/><path d="M19 14v4a1.6 1.6 0 0 1-1.6 1.6H6.6A1.6 1.6 0 0 1 5 18V6.6A1.6 1.6 0 0 1 6.6 5h4"/>',
     star: '<path d="M12 3.6l2.5 5.1 5.6.8-4 3.9.95 5.6L12 16.4 6.95 19l.95-5.6-4-3.9 5.6-.8z"/>',
@@ -4460,10 +5156,265 @@ HTML_CONTENT = r"""
                  { duration: 200, easing: GLASS_EASE });
   }
 
+  // 文本局部选择控制器（粘贴后在长按菜单「选择文字」项里调用 textSelector.enter(bubbleEl)）
+  const textSelector = (function() {
+    let activeBubble = null;
+    let pillEl = null;
+    let copyBtnEl = null;
+    let cachedText = '';
+    let onToastCb = function() {};
+
+    // 兼容局域网非 HTTPS 环境的剪贴板写入
+    async function copyText(text) {
+      if (!text) return false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (err) {
+          // 回落到 execCommand
+        }
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', 'readonly');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (err) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    // 安全读取当前气泡内实际选中的文字
+    function getSelectedText(bubbleEl) {
+      if (!bubbleEl) return '';
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return '';
+      const inBubble = (sel.anchorNode && bubbleEl.contains(sel.anchorNode)) ||
+                       (sel.focusNode && bubbleEl.contains(sel.focusNode));
+      if (!inBubble) return '';
+      const txt = sel.toString();
+      return txt && txt.trim() ? txt : '';
+    }
+
+    // 进入时给一个初始全文选区（桌面端直接高亮，移动端提示可长按/拖选）
+    function selectAllInside(el) {
+      const sel = window.getSelection();
+      if (!sel) return;
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        cachedText = getSelectedText(el);
+      } catch (err) {
+        cachedText = '';
+      }
+    }
+
+    // 计算并更新浮动胶囊位置（默认贴在气泡下方，底部不够则翻到上方）
+    function positionPill() {
+      if (!activeBubble || !pillEl) return;
+      const rect = activeBubble.getBoundingClientRect();
+      const pillRect = pillEl.getBoundingClientRect();
+      const margin = 8;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      let top = rect.bottom + margin;
+      if (top + pillRect.height + margin > vh) {
+        top = Math.max(margin, rect.top - pillRect.height - margin);
+      }
+      let left = rect.left + (rect.width - pillRect.width) / 2;
+      left = Math.max(margin, Math.min(left, vw - pillRect.width - margin));
+
+      pillEl.style.top = `${Math.round(top)}px`;
+      pillEl.style.left = `${Math.round(left)}px`;
+    }
+
+    // 创建气泡下方浮动胶囊
+    function ensurePill() {
+      if (pillEl) return;
+      pillEl = document.createElement('div');
+      pillEl.className = 'select-pill';
+
+      copyBtnEl = document.createElement('button');
+      copyBtnEl.type = 'button';
+      copyBtnEl.className = 'select-pill-btn is-primary';
+      copyBtnEl.textContent = '复制选中';
+
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.className = 'select-pill-btn';
+      doneBtn.textContent = '完成';
+
+      // 关键：阻止按下时失焦导致系统选区被清空
+      function keepSelection(e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      pillEl.addEventListener('mousedown', keepSelection);
+      pillEl.addEventListener('touchstart', keepSelection, { passive: false });
+
+      copyBtnEl.addEventListener('click', function(e) {
+        e.stopPropagation();
+        copySelected();
+      });
+
+      doneBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        exit();
+      });
+
+      pillEl.appendChild(copyBtnEl);
+      pillEl.appendChild(doneBtn);
+      document.body.appendChild(pillEl);
+    }
+
+    function syncCopyBtn() {
+      if (!copyBtnEl) return;
+      const txt = getSelectedText(activeBubble) || cachedText;
+      copyBtnEl.disabled = !txt;
+    }
+
+    function handleSelectionChange() {
+      if (!activeBubble) return;
+      const txt = getSelectedText(activeBubble);
+      if (txt) {
+        cachedText = txt;
+      } else {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) {
+          cachedText = '';
+        }
+      }
+      syncCopyBtn();
+    }
+
+    // 点气泡外部空白处时退出选择模式
+    function handleDocPointerDown(e) {
+      if (!activeBubble) return;
+      const t = e.target;
+      if (activeBubble.contains(t) || (pillEl && pillEl.contains(t))) {
+        return;
+      }
+      exit();
+    }
+
+    // 再次轻点气泡本身且当前没有拖出选区时退出
+    function handleBubbleClick(e) {
+      if (!activeBubble) return;
+      e.stopPropagation(); // 阻止冒泡触发原本的“点击气泡整条复制”
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) {
+        exit();
+      }
+    }
+
+    function handleScrollOrResize() {
+      if (activeBubble) positionPill();
+    }
+
+    async function copySelected() {
+      if (!activeBubble) return false;
+      const text = getSelectedText(activeBubble) || cachedText;
+      if (!text) {
+        onToastCb('请先拖选要复制的文字');
+        return false;
+      }
+      const ok = await copyText(text);
+      onToastCb(ok ? '已复制选中文字' : '复制失败');
+      if (ok) exit();
+      return ok;
+    }
+
+    function enter(bubbleEl, toastFn) {
+      if (!bubbleEl) return;
+      if (activeBubble && activeBubble !== bubbleEl) {
+        exit();
+      }
+      if (typeof toastFn === 'function') {
+        onToastCb = toastFn;
+      }
+
+      activeBubble = bubbleEl;
+      cachedText = '';
+      activeBubble.classList.add('selectable');
+      activeBubble.addEventListener('click', handleBubbleClick);
+
+      ensurePill();
+      pillEl.style.display = 'flex';
+      positionPill();
+
+      // 下一帧落初始选区，避免刚关掉自定义菜单时焦点冲突
+      requestAnimationFrame(function() {
+        if (!activeBubble) return;
+        selectAllInside(activeBubble);
+        syncCopyBtn();
+        positionPill();
+      });
+
+      document.addEventListener('selectionchange', handleSelectionChange);
+      document.addEventListener('pointerdown', handleDocPointerDown, true);
+      window.addEventListener('resize', handleScrollOrResize);
+      window.addEventListener('scroll', handleScrollOrResize, true);
+    }
+
+    function exit() {
+      if (!activeBubble) return;
+      activeBubble.removeEventListener('click', handleBubbleClick);
+      activeBubble.classList.remove('selectable');
+      activeBubble = null;
+      cachedText = '';
+
+      const sel = window.getSelection();
+      if (sel) {
+        try { sel.removeAllRanges(); } catch (err) {}
+      }
+
+      if (pillEl) {
+        pillEl.style.display = 'none';
+      }
+
+      document.removeEventListener('selectionchange', handleSelectionChange);
+      document.removeEventListener('pointerdown', handleDocPointerDown, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+    }
+
+    return {
+      enter: enter,
+      exit: exit,
+      copySelected: copySelected,
+      getSelectedText: function() { return getSelectedText(activeBubble) || cachedText; },
+      isActive: function(el) { return el ? activeBubble === el : !!activeBubble; }
+    };
+  })();
+
+  // 进入某条文字气泡的局部选择态（顶部长按菜单里的「选择文字」走这里）
+  function enterTextSelect(msg) {
+    const wrapEl = chatBox.querySelector(`.msg-wrap[data-id="${msg.id}"]`);
+    const bubbleEl = wrapEl ? wrapEl.querySelector('.text-bubble') : null;
+    if (!bubbleEl) { toast('这条消息已不在当前视图'); return; }
+    textSelector.enter(bubbleEl, toast);
+  }
+
   function showCtx(x, y, msg, anchorRect) {
     const items = [];
     if (msg.type === 'text') {
       items.push({ label: '复制文字', icon: 'copy', act: () => copyText(msg.content) });
+      items.push({ label: '选择文字', icon: 'select', act: () => enterTextSelect(msg) });
     } else {
       // 非图片文件一律点击即用系统程序打开，不再有应用内预览
       if (isDesktop) {
@@ -4473,6 +5424,11 @@ HTML_CONTENT = r"""
       }
     }
     items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+    items.push({
+      label: msg.starred ? '取消收藏' : '收藏',
+      icon: 'star',
+      act: () => toggleStar(msg.id)
+    });
     items.push({ sep: true });
     items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
     if (msg.saved_name && isDesktop) {
@@ -4491,6 +5447,8 @@ HTML_CONTENT = r"""
   chatBox.addEventListener('contextmenu', (e) => {
     // 输入框里的右键一律放行，绝不 preventDefault
     if (e.target.closest && e.target.closest('textarea, input')) return;
+    // 局部选择态下也放行，交给系统原生选区菜单（复制/全选），否则选不动字
+    if (e.target.closest && e.target.closest('.text-bubble.selectable')) return;
     const wrap = e.target.closest('.msg-wrap');
     e.preventDefault();
     // 阻止继续向上冒泡，避免子元素（<img>）和父气泡各触发一次
@@ -4599,6 +5557,9 @@ HTML_CONTENT = r"""
   }
 
   function fileIconSvg(name) {
+    const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+    // .txt / .md 统一走三条横线的文本文档图标，跟纯文字消息保持同款
+    if (ext === 'txt' || ext === 'md') return textDocIconSvg({ kind: 'file' });
     const [color, label] = fileTypeInfo(name);
     const fs = label.length >= 4 ? 6.2 : 7.2;
     return `<svg viewBox="0 0 40 40" aria-hidden="true">
@@ -4607,6 +5568,36 @@ HTML_CONTENT = r"""
       <path d="M22.5 8.5v6.5h6.5" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" opacity="0.85"/>
       <text x="19.5" y="28.5" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#fff"
             font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">${escapeHtml(label)}</text>
+    </svg>`;
+  }
+
+  // 三条横线的文本文档图标：纯文字消息与 .txt/.md 文件共用
+  // 40x40 标准版，沿用 fileIconSvg 的圆角方底 + 折角文件轮廓，中间换成三行文字
+  function textDocIconSvg(opts) {
+    const cfg = opts || {};
+    const color = cfg.color || '#64748B';
+    return `<svg viewBox="0 0 40 40" aria-hidden="true">
+      <rect x="1" y="1" width="38" height="38" rx="10" fill="${color}" opacity="0.12"/>
+      <path d="M12.5 8.5h10l6.5 6.5v14.5a2 2 0 0 1-2 2h-14.5a2 2 0 0 1-2-2V10.5a2 2 0 0 1 2-2z" fill="${color}"/>
+      <path d="M22.5 8.5v6.5h6.5" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" opacity="0.85"/>
+      <line x1="14" y1="16.4" x2="25.5" y2="16.4" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity="0.92"/>
+      <line x1="14" y1="19.9" x2="25.5" y2="19.9" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity="0.92"/>
+      <text x="20.4" y="28.4" text-anchor="middle" font-size="6.4" font-weight="700" fill="#fff"
+            font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">TXT</text>
+    </svg>`;
+  }
+
+  // 24x24 紧凑版，用于小尺寸图标位
+  function textDocMiniIconSvg(opts) {
+    const cfg = opts || {};
+    const color = cfg.color || (cfg.kind === 'file' ? '#64748B' : '#94A3B8');
+    return `<svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="1" y="1" width="22" height="22" rx="6" fill="${color}" opacity="0.12"/>
+      <path d="M7 4h7l4.5 4.5V18.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 7 4z" fill="${color}"/>
+      <path d="M14 4v4.5h4.5" fill="none" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" opacity="0.85"/>
+      <line x1="8" y1="11" x2="16" y2="11" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="8" y1="14" x2="16" y2="14" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="8" y1="17" x2="13.5" y2="17" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
     </svg>`;
   }
 
@@ -4667,6 +5658,7 @@ HTML_CONTENT = r"""
       bubble.innerHTML = linkify(msg.content || '');
       bubble.addEventListener('click', (e) => {
         if (selectMode || Date.now() < suppressClickUntil) return;
+        if (bubble.classList.contains('selectable')) return;   // 选择态：只挑字，不整条复制
         e.stopPropagation();
         copyText(msg.content || '');
       });
@@ -5147,16 +6139,13 @@ HTML_CONTENT = r"""
   }
 
   async function showQR(trigger) {
-    // Android App 内：点二维码按钮 = 扫一扫，直接调系统相机扫电脑屏幕二维码，自动连接
-    if (hasAndroidBridge() && typeof window.Android.scanConnect === 'function') {
-      try { window.Android.scanConnect(); return; } catch (err) {}
-    }
     const qm = document.getElementById('qrModal');
     const phoneView = hasAndroidBridge() || !isDesktop;
     const qt = qm.querySelector('.modal-title');
     const qs = qm.querySelector('.modal-sub');
-    if (qt) qt.textContent = phoneView ? '扫一扫' : '手机扫码连接';
-    if (qs) qs.textContent = phoneView ? '扫电脑屏幕上的二维码连接' : '手机与电脑需在同一个 Wi-Fi';
+    // 扫码能力已移除：这里统一是「看地址」，不再分手机扫还是电脑展示
+    if (qt) qt.textContent = phoneView ? '电脑连接地址' : '手机连接地址';
+    if (qs) qs.textContent = phoneView ? '把这个地址填到连接页即可' : '手机与电脑需在同一个 Wi-Fi';
     openModal(qm, trigger);
     document.getElementById('lanUrl').textContent = '加载中...';
     loadQrCode();
@@ -5342,6 +6331,7 @@ HTML_CONTENT = r"""
     const qr = document.getElementById('qrModal');
     if (qr.classList.contains('open')) { closeModal(qr); return true; }
     if (selectMode) { toggleSelectMode(false); return true; }
+    if (favState.open) { closeFavPage(); return true; }
     if (searchState.open) { closeSearchPage(); return true; }
     return false;
   }

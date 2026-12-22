@@ -11,7 +11,7 @@ ANDROID_JAR=$SDK/platforms/android-34/android.jar
 OUT=$ROOT/android/build_out
 JAVA="$JDK/bin/java.exe"
 JAVAC="$JDK/bin/javac.exe"
-APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.4.8_Android.apk}"
+APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.4.9_Android.apk}"
 ZXING_AAR="$ROOT/android/libs/zxing-android-embedded.aar"
 ZXING_JAR="$ROOT/android/libs/zxing-core.jar"
 ZXING_DIR="$OUT/zxing-aar"
@@ -31,11 +31,16 @@ PY
 "$BT/aapt2.exe" compile --dir "$ZXING_DIR/res" -o "$OUT/zxing-res.zip"
 
 echo "[2/6] 链接资源与清单"
+# zxing 的 classes.jar 里没有 R 类（AAR 的 R 由宿主 res 生成），必须让 aapt2 按这两个包名
+# 补出 R.java，否则 CaptureActivity 一启动就 NoClassDefFoundError，表现就是「点扫一扫瞬间弹回去」。
 "$BT/aapt2.exe" link -o "$OUT/app-unsigned.apk" \
   -I "$ANDROID_JAR" \
   --manifest "$ROOT/android/AndroidManifest.xml" \
   --min-sdk-version 24 --target-sdk-version 34 \
   --auto-add-overlay \
+  --java "$OUT/gen" \
+  --extra-packages com.google.zxing.client.android \
+  --extra-packages com.journeyapps.barcodescanner \
   -R "$OUT/res.zip" -R "$OUT/zxing-res.zip"
 
 echo "[3/6] 编译 Java"
@@ -49,7 +54,7 @@ else
 fi
 "$JAVAC" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$ANDROID_JAR_JAVA" \
   "-cp" "$JAVA_CP" \
-  -d "$OUT/classes" $(find "$ROOT/android/src" -name '*.java')
+  -d "$OUT/classes" $(find "$ROOT/android/src" "$OUT/gen" -name '*.java')
 
 echo "[4/6] 生成 dex"
 "$JAVA" -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 \
