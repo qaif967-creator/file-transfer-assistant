@@ -11,7 +11,7 @@ ANDROID_JAR=$SDK/platforms/android-34/android.jar
 OUT=$ROOT/android/build_out
 JAVA="$JDK/bin/java.exe"
 JAVAC="$JDK/bin/javac.exe"
-APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.4.4_Android.apk}"
+APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.4.5_Android.apk}"
 ZXING_AAR="$ROOT/android/libs/zxing-android-embedded.aar"
 ZXING_JAR="$ROOT/android/libs/zxing-core.jar"
 ZXING_DIR="$OUT/zxing-aar"
@@ -93,6 +93,7 @@ fi
 "$JAVA" -jar "$BT/lib/apksigner.jar" sign \
   --ks "$KEYSTORE" \
   --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --ks-key-alias "$KS_ALIAS" \
+  --v1-signing-enabled true \
   --out "$SIGNED_TMP" "$ALIGNED_IN"
 
 "$JAVA" -jar "$BT/lib/apksigner.jar" verify --verbose "$SIGNED_TMP" | head -6

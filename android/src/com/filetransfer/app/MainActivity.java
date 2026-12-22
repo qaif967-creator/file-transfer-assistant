@@ -2044,18 +2044,75 @@ public class MainActivity extends Activity {
 
     /** 打开系统文件管理器，定位到 LinkDrop 保存目录（Download/LinkDrop 或 Pictures/LinkDrop） */
     private void openFileLocation(String fileName, String kind) {
+        boolean media = "image".equals(kind) || "video".equals(kind);
+        String rel = (media ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/" + DIR_NAME;
+        Uri dirUri = android.provider.DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents", "primary:" + rel);
+        // ① 标准文件管理器精确目录（不附 GRANT 权限，避免系统 Provider URI 触发 SecurityException）
+        Intent l1 = new Intent(Intent.ACTION_VIEW);
+        l1.setDataAndType(dirUri, "vnd.android.document/directory");
+        if (Build.VERSION.SDK_INT >= 26) l1.putExtra("android.provider.extra.INITIAL_URI", dirUri);
+        if (tryStart(l1)) return;
+        // ② 按类型走系统原生视图（国产 ROM 命中率最高，且能直接在列表里操作文件）
+        if (media) {
+            Intent gallery = new Intent(Intent.ACTION_VIEW);
+            gallery.setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "vnd.android.cursor.dir/image");
+            if (tryStart(gallery)) return;
+            Intent galleryPlain = new Intent(Intent.ACTION_VIEW, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            if (tryStart(galleryPlain)) return;
+        } else {
+            Intent downloads = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS);
+            if (tryStart(downloads)) return;
+            if (Build.VERSION.SDK_INT >= 29) {
+                Intent mediaDownloads = new Intent(Intent.ACTION_VIEW);
+                mediaDownloads.setDataAndType(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, "vnd.android.cursor.dir/downloads");
+                if (tryStart(mediaDownloads)) return;
+            }
+        }
+        // ③ 内部存储根目录
+        Uri rootUri = android.provider.DocumentsContract.buildRootUri("com.android.externalstorage.documents", "primary");
+        if (tryStart(new Intent(Intent.ACTION_VIEW, rootUri))) return;
+        // ④ SAF 目录树精确跳转（CTS 必测项，国产 ROM 基本保留，可直接定位子目录）
+        Intent tree = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        if (Build.VERSION.SDK_INT >= 26) tree.putExtra("android.provider.extra.INITIAL_URI", dirUri);
+        if (tryStart(tree)) return;
+        // ⑤ 系统文件管理器首页（CATEGORY_APP_FILES）
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                Intent appFiles = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_FILES);
+                if (tryStart(appFiles)) return;
+            } catch (Exception ignored) {
+            }
+        }
+        // ⑥ 国产 ROM 文件管理器包名兜底
+        String[] pkgs = new String[]{
+                "com.android.fileexplorer", "com.mi.android.globalFileexplorer",
+                "com.huawei.filemanager", "com.hihonor.filemanager",
+                "com.coloros.filemanager", "com.oneplus.filemanager",
+                "com.android.filemanager", "com.iqoo.filemanager",
+                "com.sec.android.app.myfiles", "com.google.android.apps.nbu.files"
+        };
+        for (String pkg : pkgs) {
+            try {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li != null && tryStart(li)) {
+                    Toast.makeText(this, "已打开文件管理，请进入：内部存储/" + rel, Toast.LENGTH_LONG).show();
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        // ⑦ 全失败：提示实际路径
+        Toast.makeText(this, "无法自动跳转，请打开文件管理查看：内部存储/" + rel, Toast.LENGTH_LONG).show();
+    }
+
+    /** 尝试启动 Intent，任何异常都返回 false 便于降级 */
+    private boolean tryStart(Intent intent) {
         try {
-            boolean media = "image".equals(kind) || "video".equals(kind);
-            String rel = (media ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/" + DIR_NAME;
-            Uri dirUri = android.provider.DocumentsContract.buildDocumentUri(
-                    "com.android.externalstorage.documents", "primary:" + rel);
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(dirUri, "vnd.android.document/directory");
-            intent.putExtra("android.provider.extra.INITIAL_URI", dirUri);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
+            return true;
         } catch (Exception e) {
-            Toast.makeText(this, "无法打开文件管理器", Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 
