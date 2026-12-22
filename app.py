@@ -1589,139 +1589,233 @@ HTML_CONTENT = r"""
   }
   .chat { position: relative; z-index: 1; background: transparent; }
 
-  /* ===== 统一查找：主界面原位切换，搜索与筛选固定在顶部 ===== */
-  .app.lookup-mode:not(.selecting) .top-fade { height: calc(204px + var(--safe-top, env(safe-area-inset-top, 0px))); }
-  .app.lookup-mode:not(.selecting) .chat {
-    padding-top: calc(204px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    padding-bottom: calc(24px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
-  }
-  .app.lookup-mode.selecting .chat { padding-bottom: calc(100px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
-  .file-tools {
+  /* ===== 独立搜索页（微信式全屏覆盖层） ===== */
+  .search-page {
     position: fixed;
-    top: calc(88px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    left: 12px;
-    right: 12px;
-    z-index: 19;
-    padding: 9px 10px 10px;
-    border: 1px solid rgba(0, 0, 0, 0.07);
-    border-radius: 20px;
-    background: #FFFFFF;
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.10);
+    inset: 0;
+    z-index: 260;
+    display: flex;
+    flex-direction: column;
+    background: #F2F3F5;
     opacity: 0;
-    transform: translateY(-10px) scale(.96);
-    transform-origin: top center;
+    transform: translateY(14px) scale(.985);
+    transform-origin: center top;
     pointer-events: none;
     visibility: hidden;
-    transition: opacity .2s cubic-bezier(0.22, 1, 0.36, 1), transform .2s cubic-bezier(0.22, 1, 0.36, 1), visibility .2s;
+    transition: opacity .26s cubic-bezier(.34, 1.56, .64, 1), transform .26s cubic-bezier(.34, 1.56, .64, 1), visibility .26s;
   }
-  @media (min-width: 860px) { .file-tools { position: absolute; } }
-  .app.lookup-mode:not(.selecting) .file-tools {
+  @media (min-width: 860px) {
+    .search-page { position: absolute; }
+  }
+  .search-page.open {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
     pointer-events: auto;
     visibility: visible;
-    transition: opacity .38s cubic-bezier(.34, 1.56, .64, 1), transform .38s cubic-bezier(.34, 1.56, .64, 1), visibility .38s;
   }
-  /* 查找面板把手：双 V 箭头（一个 V 一个小 V），点一下/上下拉切换面板展开收起 */
-  .lookup-handle {
-    position: fixed;
-    top: calc(64px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 21;
+  .search-head {
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: 58px;
-    height: 24px;
-    padding: 0;
-    border: 1px solid rgba(0, 0, 0, 0.07);
-    border-top: none;
-    border-radius: 0 0 13px 13px;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: calc(10px + var(--safe-top, env(safe-area-inset-top, 0px))) 12px 10px;
     background: #FFFFFF;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
-    color: #1F2329;
+  }
+  .search-input-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 36px;
+    padding: 4px 12px;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 18px;
+    background: #F2F3F5;
+  }
+  .search-chips { display: flex; gap: 4px; flex-shrink: 0; }
+  .search-chip {
+    height: 24px;
+    padding: 0 9px;
+    border: none;
+    border-radius: 12px;
+    background: rgba(7, 193, 96, 0.14);
+    color: #07A050;
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
     cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: none;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: opacity .2s ease, transform .2s ease, visibility .2s;
   }
-  @media (min-width: 860px) { .lookup-handle { position: absolute; } }
-  .app.lookup-mode:not(.selecting) .lookup-handle {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
+  .search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 26px;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #1C1C1E;
+    font: inherit;
+    font-size: 14px;
   }
-  .lookup-handle svg {
-    width: 18px; height: 18px;
-    stroke: currentColor; fill: none;
-    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-    transition: transform .25s cubic-bezier(.34, 1.56, .64, 1);
-  }
-  .app.panel-collapsed .lookup-handle svg { transform: rotate(180deg); }
-  /* 面板收起态：面板滑走只留把手，列表上移补齐顶部空间 */
-  .app.lookup-mode.panel-collapsed:not(.selecting) .file-tools {
-    opacity: 0;
-    transform: translateY(-12px) scale(.96);
-    pointer-events: none;
-    visibility: hidden;
-    transition: opacity .2s cubic-bezier(0.22, 1, 0.36, 1), transform .2s cubic-bezier(0.22, 1, 0.36, 1), visibility .2s;
-  }
-  .app.lookup-mode.panel-collapsed:not(.selecting) .chat {
-    padding-top: calc(104px + var(--safe-top, env(safe-area-inset-top, 0px)));
-  }
-  .app.lookup-mode.panel-collapsed:not(.selecting) .top-fade {
-    height: calc(104px + var(--safe-top, env(safe-area-inset-top, 0px)));
-  }
-  .lookup-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-  .lookup-back {
-    width: 34px;
-    height: 34px;
+  .search-cancel {
     flex-shrink: 0;
     border: none;
-    border-radius: 50%;
-    background: #F2F3F5;
-    color: #1F2329;
+    background: transparent;
+    color: #576B95;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+    padding: 6px 2px;
+  }
+  .search-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 18px 14px calc(20px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+  .search-hint {
+    margin: 6px 2px 14px;
+    color: #8A9098;
+    font-size: 13px;
+  }
+  .search-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px 0;
+    background: #FFFFFF;
+    border-radius: 16px;
+    padding: 10px 0;
+  }
+  .search-grid-item {
+    height: 46px;
     display: flex;
     align-items: center;
     justify-content: center;
+    border: none;
+    background: transparent;
+    color: #576B95;
+    font: inherit;
+    font-size: 14px;
     cursor: pointer;
-    touch-action: manipulation;
-    transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
   }
-  .lookup-back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-  .lookup-back:active { transform: scale(.92); background: #E6E8EB; }
-  .lookup-filters {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+  .search-grid-item:active { background: rgba(0, 0, 0, 0.04); }
+  .search-grid-item:nth-child(3n+2)::before,
+  .search-grid-item:nth-child(3n+2)::after {
+    content: '';
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    width: 1px;
+    background: rgba(0, 0, 0, 0.07);
   }
-  .lookup-filters::-webkit-scrollbar { display: none; }
-  .lookup-sep { width: 1px; height: 20px; flex: 0 0 auto; background: rgba(0, 0, 0, 0.10); }
-  .lookup-close {
-    display: block;
-    width: fit-content;
-    margin: 8px auto 0;
-    padding: 5px 16px;
+  .search-grid-item:nth-child(3n+2)::before { left: 0; }
+  .search-grid-item:nth-child(3n+2)::after { right: 0; }
+  .search-date-panel {
+    background: #FFFFFF;
+    border-radius: 16px;
+    padding: 14px;
+    margin-top: 4px;
+  }
+  .search-date-title { font-size: 13px; color: #8A9098; margin-bottom: 10px; }
+  .search-date-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .search-date-quick button, .search-date-toggle, .search-date-apply {
     border: none;
     border-radius: 15px;
     background: #F2F3F5;
     color: #1F2329;
     font: inherit;
     font-size: 13px;
-    font-weight: 500;
+    padding: 7px 14px;
     cursor: pointer;
-    touch-action: manipulation;
-    transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1);
   }
-  .lookup-close:active { transform: scale(.95); background: #E6E8EB; }
+  .search-date-quick button.on { background: #07C160; color: #fff; }
+  .search-date-custom { display: none; margin-top: 12px; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .search-date-custom.show { display: flex; }
+  .search-date-custom input {
+    flex: 1 1 120px;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 10px;
+    background: #F2F3F5;
+    color: #1C1C1E;
+    font: inherit;
+    font-size: 13px;
+  }
+  .search-date-apply { background: #07C160; color: #fff; }
+  .search-result-list { display: none; flex-direction: column; gap: 8px; }
+  .search-result-list.show { display: flex; }
+  .search-result-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 12px;
+    border: none;
+    border-radius: 14px;
+    background: #FFFFFF;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .search-result-row:active { background: #EDEEF0; }
+  .search-result-ico {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #F2F3F5;
+    color: #07C160;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .search-result-main { flex: 1 1 auto; min-width: 0; }
+  .search-result-title {
+    font-size: 14px;
+    color: #1C1C1E;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .search-result-title em { color: #07C160; font-style: normal; }
+  .search-result-sub { font-size: 12px; color: #8A9098; margin-top: 3px; }
+  .search-date-sep {
+    align-self: center;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.05);
+    color: #8A9098;
+    font-size: 12px;
+  }
+  .search-empty { text-align: center; color: #8A9098; font-size: 14px; padding: 48px 0; }
+  .search-empty button {
+    margin-top: 12px;
+    border: none;
+    background: transparent;
+    color: #576B95;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .search-load-more {
+    align-self: center;
+    margin: 6px auto 12px;
+    border: none;
+    border-radius: 15px;
+    background: #FFFFFF;
+    color: #576B95;
+    font: inherit;
+    font-size: 13px;
+    padding: 8px 18px;
+    cursor: pointer;
+  }
   /* 回到底部小箭头：滚动超出一屏时自动出现在输入框上方一点点 */
   .jump-bottom {
     position: absolute;
@@ -1889,7 +1983,7 @@ HTML_CONTENT = r"""
       <span class="sel-head-count" id="selCount">已选0项</span>
     </div>
     <div class="actions">
-      <button class="ibtn" id="searchBtn" title="搜索记录与文件" aria-label="搜索记录与文件" onclick="openLookup(false)">
+      <button class="ibtn" id="searchBtn" title="搜索记录与文件" aria-label="搜索记录与文件" onclick="openSearchPage()">
         <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5L20 20"/></svg>
       </button>
       <button class="ibtn" id="selBtn" title="多选" onclick="toggleSelectMode()">
@@ -1908,16 +2002,32 @@ HTML_CONTENT = r"""
   <div class="chat-bg" id="chatBg"></div>
 
   <div class="chat" id="chatBox"></div>
-  <!-- 查找面板：顶栏下方可下拉的抽屉，把手是双 V 箭头（点一下/下拉展开收起） -->
-  <button class="lookup-handle" id="lookupHandle" type="button" aria-label="展开或收起筛选面板" title="展开或收起筛选面板">
-    <svg viewBox="0 0 24 24"><path d="M6 6.5l6 5 6-5"/><path d="M6 12.5l6 5 6-5"/></svg>
-  </button>
-  <div class="file-tools" id="fileTools" aria-hidden="true">
-    <div class="lookup-row">
-      <input class="file-search" id="fileSearch" type="search" maxlength="200" placeholder="搜索文件、文字或来源" aria-label="搜索文件、文字或来源">
+  <!-- 独立全屏搜索页：微信式（搜索框+取消、搜索指定内容、3列网格、日期面板、结果列表） -->
+  <div class="search-page" id="searchPage" aria-hidden="true">
+    <div class="search-head">
+      <div class="search-input-wrap">
+        <div class="search-chips" id="searchChips"></div>
+        <input class="search-input" id="searchInput" type="search" maxlength="200" placeholder="搜索" aria-label="搜索">
+      </div>
+      <button class="search-cancel" type="button" onclick="closeSearchPage()">取消</button>
     </div>
-    <div class="lookup-filters">
-      <div class="file-categories" id="fileCategories" role="group" aria-label="内容类型"></div>
+    <div class="search-body" id="searchBody">
+      <div id="searchIntro">
+        <div class="search-hint">搜索指定内容</div>
+        <div class="search-grid" id="searchGrid"></div>
+        <div class="search-date-panel" id="searchDatePanel" style="display:none">
+          <div class="search-date-title">按日期筛选</div>
+          <div class="search-date-quick" id="searchDateQuick"></div>
+          <div class="search-date-custom" id="searchDateCustom">
+            <input type="date" id="searchDateFrom" aria-label="开始日期">
+            <span>至</span>
+            <input type="date" id="searchDateTo" aria-label="结束日期">
+            <button class="search-date-apply" id="searchDateApply" type="button">应用</button>
+          </div>
+          <button class="search-date-toggle" id="searchDateToggle" type="button" style="margin-top:10px">自定义区间</button>
+        </div>
+      </div>
+      <div class="search-result-list" id="searchResultList"></div>
     </div>
   </div>
 
@@ -2094,7 +2204,7 @@ HTML_CONTENT = r"""
       kbOpen = open;
       if (!open) {
         const ae = document.activeElement;
-        if (ae && (ae.id === 'fileSearch' || ae.id === 'msgInput')) {
+        if (ae && (ae.id === 'searchInput' || ae.id === 'msgInput')) {
           try { ae.blur(); } catch (err) {}
         }
       }
@@ -2215,7 +2325,7 @@ HTML_CONTENT = r"""
       allMessages.push(msg);
       knownMessageIds.add(msg.id);
       allMessages.forEach(m => { if (m._pending) knownMessageIds.add(m.id); });
-      if (lookupMode) renderCurrentView(true);
+      if (searchState.open) scheduleRenderSearchResults();
       else renderMessage(msg, true, isNearBottom(), true);
     };
   }
@@ -2261,7 +2371,7 @@ HTML_CONTENT = r"""
     allMessages.forEach(m => { if (m.id) knownMessageIds.add(m.id); });
     renderCurrentView();
     if (!chatBox.classList.contains('content-in')) chatBox.classList.add('content-in');
-    if (!lookupMode && (!silent || isNearBottom())) scrollToBottom(false);
+    if (!searchState.open && (!silent || isNearBottom())) scrollToBottom(false);
   }
 
   // 增量补拉：熄屏 / 断线回来，只取最后一条消息之后的新内容，按 msg.id 去重
@@ -2274,18 +2384,18 @@ HTML_CONTENT = r"""
       const list = await res.json();
       if (!Array.isArray(list)) return;
       let added = 0;
-      const follow = !lookupMode && isNearBottom();
+      const follow = !searchState.open && isNearBottom();
       list.forEach(m => {
         if (!m || !m.id) return;
         knownMessageIds.add(m.id);
         if (allMessages.some(item => item.id === m.id)) return;
         allMessages.push(m);
-        if (!lookupMode) renderMessage(m, false, follow, true);
+        if (!searchState.open) renderMessage(m, false, follow, true);
         added++;
       });
       if (added) {
         chatBox.querySelectorAll('.chat-state').forEach(el => el.remove());
-        if (lookupMode) renderCurrentView(true);
+        if (searchState.open) scheduleRenderSearchResults();
         else if (follow) scrollToBottom(false);
       }
     } catch (err) {
@@ -3688,16 +3798,7 @@ HTML_CONTENT = r"""
 
   function setStarred(id, starred) {
     applyStarMark(id, starred);
-    if (lookupMode && lookupFavOnly) {
-      if (!starred) {
-        // 收藏视图里取消收藏：只移除该条 DOM，不整页重建（避免列表弹动）
-        const wrap = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
-        if (wrap) wrap.remove();
-        if (!chatBox.querySelector('.msg-wrap')) renderCurrentView(true);
-      } else {
-        renderCurrentView(true);
-      }
-    }
+    if (searchState.open) scheduleRenderSearchResults();
     toast(starred ? '已收藏' : '已取消收藏');
   }
 
@@ -3723,57 +3824,34 @@ HTML_CONTENT = r"""
     const wrap = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
     if (wrap) wrap.remove();
     cleanupDateSeps();
-    if (lookupMode) scheduleRenderCurrentView();
-    else refreshSelectUI();
+    if (searchState.open) scheduleRenderSearchResults();
+    refreshSelectUI();
   }
 
-  // ===== 统一查找：顶栏搜索进入，面板可下拉抽屉式展开/收起 =====
-  let lookupMode = false;
-  let lookupFavOnly = false;
-  // 查找面板抽屉：双 V 把手点一下切换展开/收起，支持上下拉手势
-  let panelCollapsed = false;
-  function setPanelCollapsed(collapsed) {
-    const next = !!collapsed && lookupMode;
-    if (panelCollapsed === next) return;
-    panelCollapsed = next;
-    const appEl = document.querySelector('.app');
-    if (appEl) appEl.classList.toggle('panel-collapsed', next);
-  }
-  (function setupLookupDrawer() {
-    const handle = document.getElementById('lookupHandle');
-    if (!handle) return;
-    let dragging = false, startY = 0, moved = 0;
-    handle.addEventListener('pointerdown', (e) => {
-      if (!lookupMode) return;
-      dragging = true;
-      startY = e.clientY;
-      moved = 0;
-      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
-    });
-    handle.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      moved = e.clientY - startY;
-    });
-    const finish = () => {
-      if (!dragging) return;
-      dragging = false;
-      haptic();
-      if (moved > 24) setPanelCollapsed(false);        // 往下拉：展开
-      else if (moved < -24) setPanelCollapsed(true);   // 往上推：收起
-      else setPanelCollapsed(!panelCollapsed);         // 轻点：切换
-    };
-    handle.addEventListener('pointerup', finish);
-    handle.addEventListener('pointercancel', () => { dragging = false; });
-  })();
-  let chatSavedScroll = 0;
-  let fileQuery = '';
-  let fileCategory = 'all';
-  let fileBatch = 50;
-  const FILE_PAGE = 50;
-  const FILE_CATEGORIES = [
-    ['all', '全部'], ['image', '图片'], ['video', '视频'], ['audio', '音乐'],
-    ['document', '文档'], ['archive', '压缩包'], ['installer', '安装包'], ['text', '文字'], ['other', '其他']
+  // ===== 独立搜索页（微信式全屏层，主聊天 DOM 与滚动位置不动） =====
+  const searchState = {
+    open: false, kw: '', cat: '', dateStart: '', dateEnd: '', dateLabel: '', batch: 50
+  };
+  const SEARCH_GRID = [
+    ['date', '日期'], ['media', '图片与视频'], ['document', '文档'],
+    ['audio', '音乐与音频'], ['archive', '压缩包'], ['installer', '安装包'],
+    ['text', '文字'], ['other', '其他'], ['all', '全部']
   ];
+  const SEARCH_DATE_QUICK = [
+    ['today', '今天'], ['7d', '近7天'], ['30d', '近30天'], ['month', '本月']
+  ];
+  const SEARCH_PAGE_SIZE = 50;
+  const searchPageEl = document.getElementById('searchPage');
+  const searchInputEl = document.getElementById('searchInput');
+  const searchBodyEl = document.getElementById('searchBody');
+  const searchIntroEl = document.getElementById('searchIntro');
+  const searchGridEl = document.getElementById('searchGrid');
+  const searchDatePanelEl = document.getElementById('searchDatePanel');
+  const searchDateQuickEl = document.getElementById('searchDateQuick');
+  const searchDateCustomEl = document.getElementById('searchDateCustom');
+  const searchChipsEl = document.getElementById('searchChips');
+  const searchResultListEl = document.getElementById('searchResultList');
+  let chatSavedScroll = 0;
   const FILE_EXTENSIONS = {
     audio: ['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'wma', 'ape', 'opus', 'mid'],
     video: ['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v'],
@@ -3796,35 +3874,42 @@ HTML_CONTENT = r"""
     return 'other';
   }
 
-  function lookupFiltered() {
-    const query = fileQuery.trim().toLocaleLowerCase();
+  function dateStr(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function searchFiltered() {
+    const kw = searchState.kw.trim().toLocaleLowerCase();
     return allMessages.filter(m => {
       if (m._pending) return false;
-      if (fileCategory !== 'all' && messageCategory(m) !== fileCategory) return false;
-      if (!query) return true;
-      return [m.filename, m.content, m.device_name].some(value =>
-        String(value || '').toLocaleLowerCase().includes(query));
+      const cat = searchState.cat;
+      if (cat && cat !== 'all' && cat !== 'date') {
+        const mc = messageCategory(m);
+        if (cat === 'media') {
+          if (mc !== 'image' && mc !== 'video') return false;
+        } else if (mc !== cat) return false;
+      }
+      const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '');
+      if (searchState.dateStart && d < searchState.dateStart) return false;
+      if (searchState.dateEnd && d > searchState.dateEnd) return false;
+      if (kw) {
+        return [m.filename, m.content, m.device_name].some(value =>
+          String(value || '').toLocaleLowerCase().includes(kw));
+      }
+      return true;
     }).sort((a, b) => {
       const timeDiff = Number(b.ts || 0) - Number(a.ts || 0);
       return timeDiff || String(b.id || '').localeCompare(String(a.id || ''));
     });
   }
 
-  function syncLookupChrome() {
-    const app = document.querySelector('.app');
-    if (app) app.classList.toggle('lookup-mode', lookupMode);
-    const searchBtn = document.getElementById('searchBtn');
-    const tools = document.getElementById('fileTools');
-    if (searchBtn) {
-      const on = lookupMode;
-      searchBtn.classList.toggle('on', on);
-      searchBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
-    if (tools) tools.setAttribute('aria-hidden', lookupMode ? 'false' : 'true');
+  function syncSearchChrome() {
+    if (!searchPageEl) return;
+    searchPageEl.classList.toggle('open', searchState.open);
+    searchPageEl.setAttribute('aria-hidden', searchState.open ? 'false' : 'true');
   }
 
-  // 视图重建调度器：先让按钮高亮立刻生效，列表重建推迟到下一帧；
-  // 同一帧内连续切换筛选只渲染一次，避免重复全量重建。
+  // 视图重建调度器：同一帧内连续切换只渲染一次，避免重复全量重建。
   let viewRenderScheduled = false;
   function scheduleRenderCurrentView() {
     if (viewRenderScheduled) return;
@@ -3840,163 +3925,274 @@ HTML_CONTENT = r"""
     const beforeTop = chatBox.scrollTop;
     chatBox.innerHTML = '';
     msgMap.clear();
-    let items = allMessages;
-    let loadMore = null;
-    if (lookupMode) {
-      const filtered = lookupFiltered();
-      items = filtered.slice(0, fileBatch);
-      if (filtered.length > items.length) {
-        loadMore = document.createElement('button');
-        loadMore.type = 'button';
-        loadMore.className = 'chip file-load-more';
-        loadMore.textContent = '加载更早内容';
-        loadMore.addEventListener('click', () => {
-          const top = chatBox.scrollTop;
-          fileBatch += FILE_PAGE;
-          renderCurrentView();
-          requestAnimationFrame(() => { chatBox.scrollTop = top; });
-        });
-      }
-      renderFileItems(items);
-      if (loadMore) chatBox.appendChild(loadMore);
-    } else {
-      items.forEach(m => renderMessage(m, false, false, true));
-    }
-    syncLookupChrome();
+    allMessages.forEach(m => renderMessage(m, false, false, true));
     if (preserveReading === true) requestAnimationFrame(() => { chatBox.scrollTop = beforeTop + chatBox.scrollHeight - beforeHeight; });
-    else if (lookupMode) chatBox.scrollTop = 0;
-    if (!items.length) {
-      if (lookupMode && (fileQuery.trim() || fileCategory !== 'all')) {
-        const state = document.createElement('div');
-        state.className = 'chat-state';
-        const label = document.createElement('div');
-        label.textContent = '无匹配内容';
-        const reset = document.createElement('button');
-        reset.type = 'button';
-        reset.textContent = '重置筛选';
-        reset.addEventListener('click', resetFileFilters);
-        state.appendChild(label);
-        state.appendChild(reset);
-        chatBox.appendChild(state);
-      } else {
-        showChatState('暂无消息，发个文字或文件试试', false);
-      }
-    }
+    if (!allMessages.length) showChatState('暂无消息，发个文字或文件试试', false);
     refreshSelectUI();
   }
 
-  function renderFileItems(items) {
-    let lastDate = '';
-    items.forEach(msg => {
-      const dt = msg.ts ? new Date(Number(msg.ts) * 1000) : null;
-      const date = msg.date || (dt && !isNaN(dt.getTime())
-        ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` : '未知日期');
-      if (date !== lastDate) {
-        const sep = document.createElement('div');
-        sep.className = 'date-sep';
-        sep.dataset.date = date;
-        const span = document.createElement('span');
-        span.textContent = formatCenterTime({ date: date });
-        sep.appendChild(span);
-        chatBox.appendChild(sep);
-        lastDate = date;
-      }
-      chatBox.appendChild(createMessageNode(msg, chatBox));
-    });
+  function searchHighlight(text, kw) {
+    const safe = escapeHtml(String(text || ''));
+    if (!kw) return safe;
+    const i = safe.toLocaleLowerCase().indexOf(kw.toLocaleLowerCase());
+    if (i < 0) return safe;
+    return safe.slice(0, i) + '<em>' + safe.slice(i, i + kw.length) + '</em>' + safe.slice(i + kw.length);
   }
 
-  function openLookup(favOnly) {
-    const targetFav = !!favOnly;
-    if (lookupMode && lookupFavOnly === targetFav) {
-      closeLookup();
+  function searchCatLabel(cat) {
+    const hit = SEARCH_GRID.find(g => g[0] === cat);
+    return hit ? hit[1] : '';
+  }
+
+  function clearSearchDate() {
+    searchState.dateStart = '';
+    searchState.dateEnd = '';
+    searchState.dateLabel = '';
+  }
+
+  function searchActive() {
+    return !!(searchState.kw.trim() || (searchState.cat && searchState.cat !== 'all') || searchState.dateStart || searchState.dateEnd);
+  }
+
+  function renderSearchChips() {
+    if (!searchChipsEl) return;
+    searchChipsEl.innerHTML = '';
+    const add = (text, act) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'search-chip';
+      b.textContent = text + ' ×';
+      b.addEventListener('click', act);
+      searchChipsEl.appendChild(b);
+    };
+    if (searchState.cat && searchState.cat !== 'all' && searchState.cat !== 'date') {
+      add(searchCatLabel(searchState.cat), () => {
+        searchState.cat = '';
+        searchState.batch = SEARCH_PAGE_SIZE;
+        renderSearchResults();
+      });
+    }
+    if (searchState.dateLabel) {
+      add(searchState.dateLabel, () => { clearSearchDate(); renderDateQuick(); renderSearchResults(); });
+    }
+  }
+
+  function renderSearchResults() {
+    if (!searchState.open || !searchResultListEl) return;
+    renderSearchChips();
+    const active = searchActive();
+    if (searchIntroEl) searchIntroEl.style.display = active ? 'none' : '';
+    searchResultListEl.classList.toggle('show', active);
+    searchResultListEl.innerHTML = '';
+    if (!active) return;
+    const kw = searchState.kw.trim();
+    const filtered = searchFiltered();
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = '未找到相关内容';
+      if (searchState.cat || searchState.dateStart) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '清除筛选';
+        btn.addEventListener('click', clearSearchFilters);
+        empty.appendChild(btn);
+      }
+      searchResultListEl.appendChild(empty);
       return;
     }
-    const entering = !lookupMode;
-    if (selectMode) toggleSelectMode(false);
-    closeCtx();
-    const active = document.activeElement;
-    if (active && typeof active.blur === 'function') active.blur();
-    if (entering) {
-      chatSavedScroll = chatBox.scrollTop;
-      fileQuery = '';
-      fileCategory = 'all';
-      const input = document.getElementById('fileSearch');
-      if (input) {
-        input.value = '';
+    const items = filtered.slice(0, searchState.batch);
+    let lastDate = '';
+    items.forEach(m => {
+      const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
+      if (d !== lastDate) {
+        const sep = document.createElement('div');
+        sep.className = 'search-date-sep';
+        sep.textContent = formatCenterTime({ date: d }) || d;
+        searchResultListEl.appendChild(sep);
+        lastDate = d;
       }
-      renderFileCategories();
-    }
-    fileBatch = FILE_PAGE;
-    lookupMode = true;
-    lookupFavOnly = targetFav;
-    setPanelCollapsed(false);
-    const filters = document.querySelector('.lookup-filters');
-    if (filters) filters.scrollLeft = 0;
-    syncLookupChrome();
-    scheduleRenderCurrentView();
-  }
-
-  function closeLookup(restore, skipRender) {
-    if (!lookupMode) return;
-    if (selectMode) toggleSelectMode(false);
-    lookupMode = false;
-    lookupFavOnly = false;
-    setPanelCollapsed(false);
-    const input = document.getElementById('fileSearch');
-    if (input) input.blur();
-    syncLookupChrome();
-    if (!skipRender) scheduleRenderCurrentView();
-    if (restore !== false) {
-      requestAnimationFrame(() => {
-        if (!lookupMode) chatBox.scrollTop = chatSavedScroll;
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'search-result-row';
+      const ico = document.createElement('div');
+      ico.className = 'search-result-ico';
+      ico.textContent = m.type === 'text' ? '文字' : messageCategory(m).toUpperCase().slice(0, 4);
+      const main = document.createElement('div');
+      main.className = 'search-result-main';
+      const title = document.createElement('div');
+      title.className = 'search-result-title';
+      title.innerHTML = searchHighlight(m.filename || m.content || '未知内容', kw);
+      const sub = document.createElement('div');
+      sub.className = 'search-result-sub';
+      const tm = m.ts ? new Date(Number(m.ts) * 1000) : null;
+      const hhmm = tm && !isNaN(tm.getTime())
+        ? `${String(tm.getHours()).padStart(2, '0')}:${String(tm.getMinutes()).padStart(2, '0')}` : '';
+      sub.textContent = [hhmm, m.device_name || '', m.size ? formatSize(m.size) : ''].filter(Boolean).join(' · ');
+      main.appendChild(title);
+      main.appendChild(sub);
+      row.appendChild(ico);
+      row.appendChild(main);
+      row.addEventListener('click', () => {
+        closeSearchPage();
+        locateMessage(m.id);
       });
+      searchResultListEl.appendChild(row);
+    });
+    if (filtered.length > items.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'search-load-more';
+      more.textContent = '加载更早内容';
+      more.addEventListener('click', () => {
+        searchState.batch += SEARCH_PAGE_SIZE;
+        renderSearchResults();
+      });
+      searchResultListEl.appendChild(more);
     }
   }
 
-  function resetFileFilters() {
-    fileQuery = '';
-    fileCategory = 'all';
-    fileBatch = FILE_PAGE;
-    document.getElementById('fileSearch').value = '';
-    renderFileCategories();
-    renderCurrentView();
-  }
-
-  function renderFileCategories() {
-    const box = document.getElementById('fileCategories');
-    box.innerHTML = '';
-    FILE_CATEGORIES.forEach(([value, label]) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'file-category' + (fileCategory === value ? ' on' : '');
-      btn.textContent = label;
-      btn.setAttribute('aria-pressed', fileCategory === value ? 'true' : 'false');
-      btn.addEventListener('click', () => {
-        fileCategory = value;
-        fileBatch = FILE_PAGE;
-        renderFileCategories();
-        renderCurrentView();
-      });
-      box.appendChild(btn);
+  let searchRenderScheduled = false;
+  function scheduleRenderSearchResults() {
+    if (!searchState.open || searchRenderScheduled) return;
+    searchRenderScheduled = true;
+    requestAnimationFrame(() => {
+      searchRenderScheduled = false;
+      renderSearchResults();
     });
   }
 
-  document.getElementById('fileSearch').addEventListener('input', e => {
-    fileQuery = e.target.value;
-    fileBatch = FILE_PAGE;
-    renderCurrentView();
-  });
+  function renderDateQuick() {
+    if (!searchDateQuickEl) return;
+    searchDateQuickEl.innerHTML = '';
+    SEARCH_DATE_QUICK.forEach(([key, label]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.className = searchState.dateLabel === label ? 'on' : '';
+      b.addEventListener('click', () => applyQuickDate(key, label));
+      searchDateQuickEl.appendChild(b);
+    });
+  }
+
+  function applyQuickDate(key, label) {
+    const now = new Date();
+    const end = dateStr(now);
+    let start = end;
+    if (key === '7d') start = dateStr(new Date(now.getTime() - 6 * 86400000));
+    else if (key === '30d') start = dateStr(new Date(now.getTime() - 29 * 86400000));
+    else if (key === 'month') start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    searchState.dateStart = start;
+    searchState.dateEnd = end;
+    searchState.dateLabel = label;
+    searchState.batch = SEARCH_PAGE_SIZE;
+    if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+    renderDateQuick();
+    renderSearchResults();
+  }
+
+  function clearSearchFilters() {
+    searchState.cat = '';
+    clearSearchDate();
+    searchState.batch = SEARCH_PAGE_SIZE;
+    if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+    renderDateQuick();
+    renderSearchResults();
+  }
+
+  function renderSearchGrid() {
+    if (!searchGridEl) return;
+    searchGridEl.innerHTML = '';
+    SEARCH_GRID.forEach(([val, label]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'search-grid-item';
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        if (val === 'date') {
+          if (searchDatePanelEl) {
+            searchDatePanelEl.style.display = searchDatePanelEl.style.display === 'none' ? 'block' : 'none';
+            renderDateQuick();
+          }
+          return;
+        }
+        searchState.cat = val === 'all' ? '' : val;
+        searchState.batch = SEARCH_PAGE_SIZE;
+        if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+        renderSearchResults();
+      });
+      searchGridEl.appendChild(b);
+    });
+  }
+
+  function openSearchPage() {
+    if (searchState.open) return;
+    searchState.open = true;
+    searchState.kw = '';
+    searchState.cat = '';
+    clearSearchDate();
+    searchState.batch = SEARCH_PAGE_SIZE;
+    if (searchInputEl) searchInputEl.value = '';
+    if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+    if (searchDateCustomEl) searchDateCustomEl.classList.remove('show');
+    renderSearchGrid();
+    renderDateQuick();
+    syncSearchChrome();
+    renderSearchResults();
+    setTimeout(() => { try { searchInputEl.focus(); } catch (err) {} }, 120);
+  }
+
+  function closeSearchPage() {
+    if (!searchState.open) return;
+    searchState.open = false;
+    if (searchInputEl) searchInputEl.blur();
+    syncSearchChrome();
+  }
+
+  (function setupSearchPage() {
+    if (!searchInputEl || !searchBodyEl) return;
+    let debounceTimer = null;
+    searchInputEl.addEventListener('input', () => {
+      searchState.kw = searchInputEl.value;
+      searchState.batch = SEARCH_PAGE_SIZE;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(renderSearchResults, 120);
+    });
+    searchInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !searchInputEl.value) {
+        if (searchState.dateLabel) { clearSearchDate(); renderDateQuick(); renderSearchResults(); }
+        else if (searchState.cat) { searchState.cat = ''; renderSearchResults(); }
+      }
+    });
+    searchBodyEl.addEventListener('scroll', () => {
+      if (document.activeElement === searchInputEl) searchInputEl.blur();
+    }, { passive: true });
+    const toggle = document.getElementById('searchDateToggle');
+    const applyBtn = document.getElementById('searchDateApply');
+    const from = document.getElementById('searchDateFrom');
+    const to = document.getElementById('searchDateTo');
+    if (toggle) toggle.addEventListener('click', () => {
+      if (searchDateCustomEl) searchDateCustomEl.classList.toggle('show');
+    });
+    if (applyBtn) applyBtn.addEventListener('click', () => {
+      const s = from ? from.value : '';
+      const e = to ? to.value : '';
+      if (!s || !e) { toast('请选择起止日期'); return; }
+      searchState.dateStart = s;
+      searchState.dateEnd = e;
+      searchState.dateLabel = `${s} 至 ${e}`;
+      searchState.batch = SEARCH_PAGE_SIZE;
+      if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+      renderDateQuick();
+      renderSearchResults();
+    });
+  })();
 
   function locateMessage(id) {
     const msg = allMessages.find(m => m.id === id);
     if (!msg) { toast('该消息已删除'); return; }
     if (selectMode) toggleSelectMode(false);
     closeCtx();
-    fileQuery = '';
-    fileCategory = 'all';
-    fileBatch = FILE_PAGE;
-    document.getElementById('fileSearch').value = '';
-    if (lookupMode) closeLookup(false, true);
     renderAll();
     requestAnimationFrame(() => {
       const target = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
@@ -4464,7 +4660,7 @@ HTML_CONTENT = r"""
           msg._nw = img.naturalWidth;
           msg._nh = img.naturalHeight;
         }
-        if (host !== chatBox || lookupMode) return; // 查找结果的图片不改变阅读位置
+        if (host !== chatBox) return; // 主聊天流之外的渲染不改变阅读位置
         if (isNearBottom()) scrollToBottom(true);
       });
       bubble.appendChild(img);
@@ -4524,8 +4720,8 @@ HTML_CONTENT = r"""
       row.appendChild(txt);
       wrap._fill = fill;
       wrap._txt = txt;
-    } else if ((msg.type === 'file' && (hasDesktopApi() || hasAndroidBridge())) || lookupMode) {
-      // 卡片本身仍是「打开」；查找结果可原位定位。
+    } else if (msg.type === 'file' && (hasDesktopApi() || hasAndroidBridge())) {
+      // 卡片本身仍是「打开」
       const acts = document.createElement('div');
       acts.className = 'card-actions';
       if (msg.type === 'file' && hasDesktopApi()) {
@@ -4549,14 +4745,6 @@ HTML_CONTENT = r"""
         bl.textContent = '打开文件地址';
         bl.addEventListener('click', (e) => { e.stopPropagation(); openFileLocation(msg); });
         acts.appendChild(bl);
-      }
-      if (lookupMode) {
-        const locate = document.createElement('button');
-        locate.type = 'button';
-        locate.className = 'card-btn';
-        locate.textContent = '定位到聊天';
-        locate.addEventListener('click', e => { e.stopPropagation(); locateMessage(msg.id); });
-        acts.appendChild(locate);
       }
       row.appendChild(acts);
     }
@@ -4677,7 +4865,7 @@ HTML_CONTENT = r"""
   function renderMessage(msg, animate, follow, receive) {
     // 默认是历史 / 筛选渲染：绝不自动接收，也不强制滚动。
     follow = follow === true;
-    receive = receive === true && !lookupMode;
+    receive = receive === true;
     if (follow && !isNearBottom()) follow = false;
     insertDateSepIfNeeded(msg);
     const node = createMessageNode(msg, chatBox);
@@ -4853,7 +5041,7 @@ HTML_CONTENT = r"""
     msgMap.delete(tempId);
     knownMessageIds.delete(tempId);
     knownMessageIds.add(msg.id);
-    if (lookupMode) { renderCurrentView(true); return; }
+    if (searchState.open) scheduleRenderSearchResults();
     const node = createMessageNode(msg, chatBox);
     node.classList.add('anim');
     if (wrap) wrap.replaceWith(node); else chatBox.appendChild(node);
@@ -5125,7 +5313,7 @@ HTML_CONTENT = r"""
     const qr = document.getElementById('qrModal');
     if (qr.classList.contains('open')) { closeModal(qr); return true; }
     if (selectMode) { toggleSelectMode(false); return true; }
-    if (lookupMode) { closeLookup(); return true; }
+    if (searchState.open) { closeSearchPage(); return true; }
     return false;
   }
   window.__handleBack = handleBack;
@@ -5174,8 +5362,9 @@ HTML_CONTENT = r"""
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted) onResume(); });
 
-  renderFileCategories();
-  syncLookupChrome();
+  renderSearchGrid();
+  renderDateQuick();
+  syncSearchChrome();
   loadHistory();
   connectWS();
   autoGrow();
