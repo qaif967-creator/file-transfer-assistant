@@ -42,7 +42,8 @@ jobs:
             [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:KEYSTORE_B64))
             Write-Host "keystore restored: $((Get-Item $path).Length) bytes"
           } else {
-            Write-Host "::warning::未配置 ANDROID_KEYSTORE_BASE64，APK 将无法签名，构建会失败"
+            Write-Host "::error::未配置 ANDROID_KEYSTORE_BASE64，APK 无法签名"
+            exit 1
           }
 
       - name: Build APK
@@ -59,25 +60,24 @@ jobs:
           export JDK_HOME="$(cygpath -u "${JAVA_HOME_17_X64:-${JAVA_HOME}}")"
           bash build_apk.sh
 
+      # 安装包文件名带版本号，每次发版在 .spec 与 build_apk.sh 里各改一处；这里不写死版本，打出来叫什么就传什么
+      - name: List build output
+        shell: bash
+        run: ls -la dist/ | grep -i LinkDrop
+
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
           name: FileTransfer-EXE
-          path: dist/LinkDrop_v1.2.1_20261221_Windows.exe
+          path: dist/LinkDrop_*_Windows.exe
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: FileTransfer-APK
-          path: dist/LinkDrop_v1.2.1_20261221_Android.apk
+          path: dist/LinkDrop_*_Android.apk
 
       # ---------------- Release（仅打 tag 时发布） ----------------
-      - name: Prepare release assets
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          ls -la dist/LinkDrop_v1.2.1_20261221_*
-
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -85,12 +85,11 @@ jobs:
           name: LinkDrop ${{ github.ref_name }}
           body: |
             LinkDrop —— 局域网免登录文件传输
-            - 电脑端：LinkDrop_v1.2.1_20261221_Windows.exe（PyInstaller onefile，双击运行）
-            - 手机端：LinkDrop_v1.2.1_20261221_Android.apk（原生扫码连接，免登录）
-            - 收藏改为主聊天内模式，与主界面共用悬浮顶栏和背景
+            - 电脑端：LinkDrop_*_Windows.exe（PyInstaller onefile，双击运行）
+            - 手机端：LinkDrop_*_Android.apk（原生扫码连接，免登录）
             - iPhone：用 Safari 打开电脑端地址后「添加到主屏幕」
           files: |
-            dist/LinkDrop_v1.2.1_20261221_Windows.exe
-            dist/LinkDrop_v1.2.1_20261221_Android.apk
+            dist/LinkDrop_*_Windows.exe
+            dist/LinkDrop_*_Android.apk
           draft: false
           prerelease: false

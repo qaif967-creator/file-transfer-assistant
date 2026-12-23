@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.filetransfer.app"
-    android:versionCode="22"
-    android:versionName="1.4.9">
+    android:versionCode="23"
+    android:versionName="1.5.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 长按看图弹出菜单时的轻微震动 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 「扫一扫」连接电脑时要调用摄像头；没摄像头的设备也允许安装 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
     <!-- Android 9 及以下保存文件到「下载」目录需要 -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -87,6 +92,13 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- 「扫一扫」连接电脑的扫码页，由主界面启动，不对外暴露 -->
+        <activity
+            android:name=".QrScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
         <!-- 把下载到手机的文件以 content:// 形式交给图库、播放器、安装程序 -->
         <provider

@@ -10,7 +10,9 @@ history.json
 .workbuddy/
 
 # ---- Android 构建中间产物与签名密钥 ----
+# build_out_old_* 是本地打包时留下的旧中间产物，同样不进仓库
 android/build_out/
+android/build_out_old_*/
 android/keystore.jks
 *.jks
 *.idsig

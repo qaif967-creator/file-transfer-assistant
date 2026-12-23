@@ -96,6 +96,8 @@ public class MainActivity extends Activity {
     private static final int DISCOVERY_PORT = 53317;
     private static final int FILE_REQUEST = 1001;
     private static final int PERM_REQUEST = 2001;
+    private static final int REQ_CAMERA_QR = 2002;
+    private static final int REQ_SCAN_QR = 1002;
     private static final String PREF = "filetransfer";
     private static final String KEY_SERVER = "server";
     private static final String KEY_DEVICE_NAME = "device_name";
@@ -662,6 +664,25 @@ public class MainActivity extends Activity {
         statusText.setGravity(Gravity.CENTER);
         statusText.setPadding(0, 0, 0, dp(16));
         connectScreen.addView(statusText);
+
+        Button scanBtn = new Button(this);
+        scanBtn.setText("扫一扫电脑上的二维码");
+        scanBtn.setTextSize(17);
+        scanBtn.setTextColor(0xFFFFFFFF);
+        scanBtn.setBackgroundColor(0xFF07C160);
+        scanBtn.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+        slp.topMargin = dp(4);
+        slp.bottomMargin = dp(14);
+        scanBtn.setLayoutParams(slp);
+        scanBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startQrScan();
+            }
+        });
+        connectScreen.addView(scanBtn);
 
         TextView manualHint = new TextView(this);
         manualHint.setText("或输入电脑右上角二维码下方的地址");
@@ -1651,6 +1672,17 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** 网页顶栏的扫码按钮：手机端点它就是「扫一扫」，直接调起摄像头 */
+        @JavascriptInterface
+        public void scanQRCode() {
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    startQrScan();
+                }
+            });
+        }
+
         /** 看图长按菜单里的「保存到相册」：兜底重新写一份进系统相册 */
         @JavascriptInterface
         public void saveToAlbum(final String savedName, final String fileName) {
@@ -2624,9 +2656,47 @@ public class MainActivity extends Activity {
         return mime != null ? mime : "*/*";
     }
 
+    // ================= 扫码连接 =================
+    /** 用户点了扫码但相机权限还没到手：先把意图存起来，授权通过后再自动进相机 */
+    private boolean pendingQrScan = false;
+
+    /** 扫码入口：连接页按钮和网页顶栏按钮都走这里 */
+    private void startQrScan() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            pendingQrScan = true;
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA_QR);
+            return;
+        }
+        launchQrScanner();
+    }
+
+    private void launchQrScanner() {
+        try {
+            Intent it = new Intent(this, QrScanActivity.class);
+            startActivityForResult(it, REQ_SCAN_QR);
+        } catch (Exception e) {
+            pendingQrScan = false;
+            Toast.makeText(this, "无法启动相机扫码", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 扫码结果没拿到时的提示：网页开着就交给网页弹，否则用系统 Toast */
+    private void notifyQrError(String msg) {
+        if (web != null && web.getVisibility() == View.VISIBLE) {
+            evalJs("window.onQrScanError && window.onQrScanError("
+                    + org.json.JSONObject.quote(msg) + ")");
+        } else {
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     // ================= 系统回调 =================
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_SCAN_QR) {
+            handleQrResult(resultCode, data);
+            return;
+        }
         if (requestCode != FILE_REQUEST) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
@@ -2661,9 +2731,102 @@ public class MainActivity extends Activity {
         fileCallback = null;
     }
 
+    /** 扫码页回来：合法地址就去连接，别的码提示一句并留在原地 */
+    private void handleQrResult(int resultCode, Intent data) {
+        pendingQrScan = false;
+        if (resultCode != RESULT_OK || data == null) {
+            return;   // 用户自己按返回取消的，不提示
+        }
+        String raw = data.getStringExtra("SCAN_RESULT");
+        if (raw == null || raw.trim().length() == 0) {
+            notifyQrError("扫码失败，请重试");
+            return;
+        }
+        String addr = raw.trim();
+        // 只认 http/https 开头、带端口、主机是局域网 IP 的地址，别的二维码不当连接码用
+        if (!addr.startsWith("http://") && !addr.startsWith("https://")) {
+            notifyQrError("这不是 LinkDrop 连接码，请扫电脑上的二维码");
+            return;
+        }
+        Uri u = Uri.parse(addr);
+        String host = u.getHost();
+        if (host == null || u.getPort() <= 0 || !isLanHost(host)) {
+            notifyQrError("这不是 LinkDrop 连接码，请扫电脑上的二维码");
+            return;
+        }
+        if (web != null && web.getVisibility() == View.VISIBLE) {
+            // 已经连着一台电脑：这次是「换一台」，先让网页知道要切走了
+            evalJs("window.onQrScanned && window.onQrScanned(" + org.json.JSONObject.quote(addr) + ")");
+        }
+        // onQrScanned 回调只是打个招呼，真正的连接紧接着就开始，两者在同一个主线程消息里排队，不会互相打断
+        loadServer(addr);
+    }
+
+    /** 判断扫码得到的主机名是不是局域网地址：IPv4 私有网段、IPv6 本地链路地址，或者以 .local 结尾的主机名 */
+    private boolean isLanHost(String host) {
+        if (host == null) {
+            return false;
+        }
+        String h = host.toLowerCase();
+        if (h.equals("localhost") || h.endsWith(".local")) {
+            return true;
+        }
+        if (h.indexOf(':') >= 0) {
+            // IPv6：只认本地链路 fe80::/10 和唯一本地地址 fc00::/7
+            return h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd");
+        }
+        String[] p = h.split("\\.");
+        if (p.length != 4) {
+            return false;
+        }
+        int[] n = new int[4];
+        for (int i = 0; i < 4; i++) {
+            try {
+                n[i] = Integer.parseInt(p[i]);
+            } catch (NumberFormatException e) {
+                return false;
+            }
+            if (n[i] < 0 || n[i] > 255) {
+                return false;
+            }
+        }
+        // 10.x.x.x、172.16-31.x.x、192.168.x.x 三段私有地址，外加 169.254.x.x 链路本地地址
+        return n[0] == 10
+                || (n[0] == 172 && n[1] >= 16 && n[1] <= 31)
+                || (n[0] == 192 && n[1] == 168)
+                || (n[0] == 169 && n[1] == 254);
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA_QR && pendingQrScan) {
+            pendingQrScan = false;
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                launchQrScanner();
+            } else {
+                // 第一次拒绝：系统还允许再问，提示一句就行；勾了「不再询问」或系统策略禁用：只能去设置里开
+                boolean rational = shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
+                notifyQrError(rational ? "需要相机权限才能扫码" : "相机权限已关闭，正在打开设置，请手动开启");
+                if (!rational) {
+                    openAppSettings();
+                }
+            }
+        }
+    }
+
+    /** 跳到本应用的系统设置页，用户自己去把相机权限打开 */
+    private void openAppSettings() {
+        try {
+            Intent it = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null));
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(it);
+        } catch (Exception ignored) {
+            // 极个别 ROM 没有设置页，上面已经弹过 Toast，这里不再重复提示
+        }
     }
 
     // ================= 本机原文件：msg_id -> original_uri 持久化映射 =================

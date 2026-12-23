@@ -1627,15 +1627,17 @@ HTML_CONTENT = r"""
     outline: none !important;
     box-shadow: none;
   }
-  .search-input-wrap:focus-within {
-    border-color: rgba(0, 0, 0, 0.10);
-    background: #EFF1F4;
-  }
   .search-page.open {
     opacity: 1;
     transform: none;
     pointer-events: auto;
     visibility: visible;
+  }
+  /* 点结果跳转时：先淡出，再让主页滚动定位 */
+  .search-page.leaving {
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
   }
   /* 与主页 .header 完全同款：同样位置、同样 48px 高、同样 26px 圆角与液态玻璃 */
   .search-head {
@@ -1644,7 +1646,7 @@ HTML_CONTENT = r"""
     left: 8px;
     right: 8px;
     height: 48px;
-    padding: 0 6px 0 14px;
+    padding: 0 14px;
     background: var(--glass-bg);
     -webkit-backdrop-filter: blur(22px) saturate(160%);
     backdrop-filter: blur(22px) saturate(160%);
@@ -1662,46 +1664,60 @@ HTML_CONTENT = r"""
   @media (min-width: 601px) {
     .search-head { left: 12px; right: 12px; }
   }
+  /* 放大镜直接坐在玻璃胶囊最左侧，不再另起一层框 */
+  .search-lead {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: #57616B;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* 单层框：内层不再有边框和底色，条件胶囊和输入框直接排在玻璃胶囊里 */
   .search-input-wrap {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 5px;
-    min-height: 38px;
-    padding: 4px 12px;
-    border: 1px solid rgba(0, 0, 0, 0.07);
-    border-radius: 19px;
-    background: #F2F3F5;
-    transition: background .18s ease, border-color .18s ease;
+    gap: 6px;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    transition: none;
   }
-  /* 收藏夹标题：一颗星 + 标题 + 条数，别让顶栏空成一片 */
+  /* 收藏夹标题：一颗星 + 条数圆点，不配文字 */
   .fav-head-title {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding-left: 4px;
+    gap: 8px;
+    padding-left: 2px;
   }
   .fav-head-title svg {
-    width: 19px;
-    height: 19px;
+    width: 22px;
+    height: 22px;
     flex-shrink: 0;
     fill: #F5A623;
     stroke: none;
   }
-  .fav-title-text {
-    color: #1C1C1E;
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: .2px;
-  }
   .fav-count {
-    color: #9AA1A9;
-    font-size: 12.5px;
-    margin-left: 1px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.07);
+    color: #6B7480;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
   }
+  .fav-count:empty { display: none; }
   /* 抓头上的文字一律收成符号：× 关闭 */
   .search-icon-btn {
     flex-shrink: 0;
@@ -1743,13 +1759,13 @@ HTML_CONTENT = r"""
   .search-input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 26px;
+    height: 30px;
     border: none;
     outline: none;
     background: transparent;
     color: #1C1C1E;
     font: inherit;
-    font-size: 14px;
+    font-size: 15px;
   }
   .search-cancel {
     flex-shrink: 0;
@@ -2047,7 +2063,18 @@ HTML_CONTENT = r"""
     opacity: 0.45;
     cursor: default;
   }
+  /* 分类格子区与结果列表互相切换：淡入 + 轻微上浮，看起来是同一页在换内容，而不是跳走 */
+  #searchIntro { transition: opacity .18s ease-out, transform .18s ease-out; }
   .search-result-list { display: none; flex-direction: column; gap: 8px; }
+  .search-result-list.show { display: flex; animation: searchFadeUp .18s ease-out; }
+  @keyframes searchFadeUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  /* 擦掉筛选后分类格子回来时也走同一个动画 */
+  #searchIntro.search-back { animation: searchFadeUp .18s ease-out; }
+  /* 日期面板展开时淡入，收起时直接消失（高度过渡在 WebView 里容易抖） */
+  .search-date-panel.opening { animation: searchFadeUp .18s ease-out; }
   .search-result-list.show { display: flex; }
   .search-result-row {
     display: flex;
@@ -2119,6 +2146,16 @@ HTML_CONTENT = r"""
     stroke-linecap: round;
   }
   .search-empty { text-align: center; color: #8A9098; font-size: 14px; padding: 48px 0; }
+  /* 收藏空态：只有一颗灰星，居中，不配文字 */
+  .fav-empty { padding: 72px 0; }
+  .fav-empty svg {
+    width: 54px;
+    height: 54px;
+    fill: none;
+    stroke: #C5CAD1;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
   .search-empty button {
     margin-top: 12px;
     border: none;
@@ -2315,13 +2352,11 @@ HTML_CONTENT = r"""
   <!-- 独立全屏搜索页：微信式（搜索框+取消、搜索指定内容、3列网格、日期面板、结果列表） -->
   <div class="search-page" id="searchPage" aria-hidden="true">
     <div class="search-head">
+      <svg class="search-lead" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5L20 20"/></svg>
       <div class="search-input-wrap">
         <div class="search-chips" id="searchChips"></div>
         <input class="search-input" id="searchInput" type="search" maxlength="200" placeholder="搜索" aria-label="搜索">
       </div>
-      <button class="search-icon-btn" type="button" onclick="closeSearchPage()" title="取消" aria-label="取消">
-        <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
-      </button>
     </div>
     <div class="search-body" id="searchBody">
       <div id="searchIntro">
@@ -2341,12 +2376,11 @@ HTML_CONTENT = r"""
     </div>
   </div>
 
-  <!-- 收藏夹：与搜索页同款悬浮白卡，行也是同一套长方形文件行 -->
+  <!-- 收藏夹：顶栏只留一颗星，条数用小圆点数字，不配任何文字说明 -->
   <div class="search-page" id="favPage" aria-hidden="true">
     <div class="search-head">
       <div class="fav-head-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>
-        <span class="fav-title-text">收藏</span>
+        <svg viewBox="0 0 24 24" aria-label="收藏" role="img"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>
         <span class="fav-count" id="favCount"></span>
       </div>
       <button class="search-icon-btn" type="button" onclick="closeFavPage()" title="关闭" aria-label="关闭">
@@ -4160,6 +4194,8 @@ HTML_CONTENT = r"""
   const searchState = {
     open: false, kw: '', cat: '', dateStart: '', dateEnd: '', dateLabel: '', batch: 50
   };
+  // 搜索页「离开动画」的批次编号，用来让过期的收尾定时器作废
+  let searchLeaveSeq = 0;
   const SEARCH_GRID = [
     ['all', '全部'], ['text', '文字'], ['media', '图片与视频'], ['document', '文档'],
     ['audio', '音乐与音频'], ['archive', '压缩包'], ['installer', '安装包'],
@@ -4317,6 +4353,8 @@ HTML_CONTENT = r"""
       add(searchCatLabel(searchState.cat), () => {
         searchState.cat = '';
         searchState.batch = SEARCH_PAGE_SIZE;
+        // 擦掉分类后如果没别的条件了，日期格子的高亮要恢复；页面本身留着
+        refreshSearchGridActive();
         renderSearchResults();
       });
     }
@@ -4324,11 +4362,25 @@ HTML_CONTENT = r"""
       add(searchState.dateLabel, () => {
         clearSearchDate();
         renderDateQuick();
-        // 擦掉日期就该回到日历，别把面板一起关死
-        if (searchDatePanelEl) searchDatePanelEl.style.display = 'block';
+        // 擦掉日期就该回到日历，别把面板一起关死；页面本身留着让人接着挑
+        setDatePanelOpen(true);
         refreshSearchGridActive();
         renderSearchResults();
       });
+    }
+  }
+
+  // 日期面板展开/收起统一走这里：带高度过渡，不再硬切 display
+  function setDatePanelOpen(open) {
+    if (!searchDatePanelEl) return;
+    if (open) {
+      searchDatePanelEl.style.display = 'block';
+      searchDatePanelEl.classList.remove('closing');
+      searchDatePanelEl.classList.add('opening');
+    } else {
+      if (searchDatePanelEl.style.display !== 'block') return;
+      searchDatePanelEl.style.display = 'none';
+      searchDatePanelEl.classList.remove('opening');
     }
   }
 
@@ -4369,7 +4421,14 @@ HTML_CONTENT = r"""
     if (!searchState.open || !searchResultListEl) return;
     renderSearchChips();
     const active = searchActive();
+    const wasHidden = searchIntroEl && searchIntroEl.style.display === 'none';
     if (searchIntroEl) searchIntroEl.style.display = active ? 'none' : '';
+    // 擦掉最后一个筛选时，分类格子要带着动画回来，让人看清「还停在搜索页」
+    if (!active && wasHidden && searchIntroEl) {
+      searchIntroEl.classList.remove('search-back');
+      void searchIntroEl.offsetWidth;
+      searchIntroEl.classList.add('search-back');
+    }
     searchResultListEl.classList.toggle('show', active);
     searchResultListEl.innerHTML = '';
     if (!active) return;
@@ -4402,8 +4461,7 @@ HTML_CONTENT = r"""
       }
       const row = buildResultRow(m, kw);
       row.addEventListener('click', () => {
-        closeSearchPage();
-        locateMessage(m.id);
+        leaveSearchPageTo(() => locateMessage(m.id));
       });
       searchResultListEl.appendChild(row);
     });
@@ -4720,14 +4778,16 @@ HTML_CONTENT = r"""
     searchState.cat = '';
     clearSearchDate();
     searchState.batch = SEARCH_PAGE_SIZE;
-    if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+    // 「清除筛选」只是把条件清空，搜索页本身留着，回到分类格子让人重新选
+    setDatePanelOpen(false);
     renderDateQuick();
+    refreshSearchGridActive();
     renderSearchResults();
   }
 
   function refreshSearchGridActive() {
     if (!searchGridEl) return;
-    const dateOpen = !!searchDatePanelEl && searchDatePanelEl.style.display === 'block';
+    const dateOpen = isDatePanelOpen();
     Array.prototype.forEach.call(searchGridEl.children, (b) => {
       const val = b.getAttribute('data-cat');
       let on = false;
@@ -4752,16 +4812,14 @@ HTML_CONTENT = r"""
       b.innerHTML = (SEARCH_ICONS[val] || '') + '<span>' + label + '</span>';
       b.addEventListener('click', () => {
         if (val === 'date') {
-          if (searchDatePanelEl) {
-            searchDatePanelEl.style.display = searchDatePanelEl.style.display === 'none' ? 'block' : 'none';
-            renderDateQuick();
-          }
+          setDatePanelOpen(!isDatePanelOpen());
+          renderDateQuick();
           refreshSearchGridActive();
           return;
         }
         searchState.cat = val === 'all' ? '' : val;
         searchState.batch = SEARCH_PAGE_SIZE;
-        if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+        setDatePanelOpen(false);
         refreshSearchGridActive();
         renderSearchResults();
       });
@@ -4770,15 +4828,22 @@ HTML_CONTENT = r"""
     refreshSearchGridActive();
   }
 
+  function isDatePanelOpen() {
+    return !!(searchDatePanelEl && searchDatePanelEl.style.display === 'block');
+  }
+
   function openSearchPage() {
     if (searchState.open) return;
+    // 重新打开搜索页：让上一次离开动画还没跑完的收尾定时器全部作废，免得它们把新页面又藏起来
+    searchLeaveSeq++;
+    if (searchPageEl) searchPageEl.classList.remove('leaving');
     searchState.open = true;
     searchState.kw = '';
     searchState.cat = '';
     clearSearchDate();
     searchState.batch = SEARCH_PAGE_SIZE;
     if (searchInputEl) searchInputEl.value = '';
-    if (searchDatePanelEl) searchDatePanelEl.style.display = 'none';
+    setDatePanelOpen(false);
     renderSearchGrid();
     renderDateQuick();
     syncSearchChrome();
@@ -4788,9 +4853,29 @@ HTML_CONTENT = r"""
 
   function closeSearchPage() {
     if (!searchState.open) return;
+    searchLeaveSeq++;
+    if (searchPageEl) searchPageEl.classList.remove('leaving');
     searchState.open = false;
     if (searchInputEl) searchInputEl.blur();
     syncSearchChrome();
+  }
+
+  // 点结果跳转：搜索页先淡出，再滚动定位到那条消息，衔接最顺
+  // searchLeaveSeq 是「这是第几次离开」的编号：定时器到点时发现编号变了，说明期间用户又开了搜索页，就什么都不做
+  function leaveSearchPageTo(after) {
+    if (!searchState.open) { after(); return; }
+    if (!searchPageEl) { closeSearchPage(); after(); return; }
+    const seq = ++searchLeaveSeq;
+    searchState.open = false;
+    if (searchInputEl) searchInputEl.blur();
+    searchPageEl.classList.add('leaving');
+    // .22s 的淡出过渡：过渡到一半时主页开始滚动，两边叠在一起最自然
+    setTimeout(() => { if (seq === searchLeaveSeq) after(); }, 110);
+    setTimeout(() => {
+      if (seq !== searchLeaveSeq) return;
+      searchPageEl.classList.remove('leaving');
+      syncSearchChrome();
+    }, 240);
   }
 
   (function setupSearchPage() {
@@ -4802,7 +4887,7 @@ HTML_CONTENT = r"""
         mount: calMountEl,
         value: '',
         onPick(picked) {
-          // 再点一次同一天就是擦掉，日历别跟着收，允许接着挑
+          // 再点一次同一天就是擦掉：只取消这一天，日历面板留着让人接着挑
           const same = searchState.dateStart === picked && searchState.dateEnd === picked;
           if (same) {
             searchState.dateStart = '';
@@ -4816,6 +4901,7 @@ HTML_CONTENT = r"""
           }
           searchState.batch = SEARCH_PAGE_SIZE;
           if (searchInputEl) { try { searchInputEl.blur(); } catch (err) {} }
+          setDatePanelOpen(true);
           refreshSearchGridActive();
           renderDateQuick();
           renderSearchResults();
@@ -4839,9 +4925,22 @@ HTML_CONTENT = r"""
       debounceTimer = setTimeout(renderSearchResults, 120);
     });
     searchInputEl.addEventListener('keydown', (e) => {
+      // 电脑端：Esc 关闭搜索页（叉按钮已经去掉，这是键盘上的关闭方式）
+      if (e.key === 'Escape') { closeSearchPage(); e.preventDefault(); return; }
       if (e.key === 'Backspace' && !searchInputEl.value) {
-        if (searchState.dateLabel) { clearSearchDate(); renderDateQuick(); renderSearchResults(); }
-        else if (searchState.cat) { searchState.cat = ''; renderSearchResults(); }
+        if (searchState.dateLabel) {
+          clearSearchDate();
+          searchState.batch = SEARCH_PAGE_SIZE;
+          renderDateQuick();
+          setDatePanelOpen(true);
+          refreshSearchGridActive();
+          renderSearchResults();
+        } else if (searchState.cat) {
+          searchState.cat = '';
+          searchState.batch = SEARCH_PAGE_SIZE;
+          refreshSearchGridActive();
+          renderSearchResults();
+        }
       }
     });
     searchBodyEl.addEventListener('scroll', () => {
@@ -4865,11 +4964,12 @@ HTML_CONTENT = r"""
     favListEl.innerHTML = '';
     const items = favItems();
     const favCountEl = document.getElementById('favCount');
-    if (favCountEl) favCountEl.textContent = items.length ? ('共 ' + items.length + ' 条') : '';
+    if (favCountEl) favCountEl.textContent = items.length ? String(items.length) : '';
     if (!items.length) {
+      // 空态只给一颗灰星，不配任何文字说明
       const empty = document.createElement('div');
-      empty.className = 'search-empty';
-      empty.textContent = '还没有收藏的内容，长按任意消息选「收藏」';
+      empty.className = 'search-empty fav-empty';
+      empty.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>';
       favListEl.appendChild(empty);
       return;
     }
@@ -6139,12 +6239,21 @@ HTML_CONTENT = r"""
   }
 
   async function showQR(trigger) {
+    // 手机壳里：这个按钮就是「扫一扫」，直接调起摄像头，不弹地址窗口
+    if (hasAndroidBridge()) {
+      if (typeof window.Android.scanQRCode === 'function') {
+        try { window.Android.scanQRCode(); } catch (err) { toast('这台手机不支持扫码'); }
+      } else {
+        toast('当前版本不支持扫码，请更新手机端后再试');
+      }
+      return;
+    }
     const qm = document.getElementById('qrModal');
-    const phoneView = hasAndroidBridge() || !isDesktop;
+    const phoneView = !isDesktop;
     const qt = qm.querySelector('.modal-title');
     const qs = qm.querySelector('.modal-sub');
-    // 扫码能力已移除：这里统一是「看地址」，不再分手机扫还是电脑展示
-    if (qt) qt.textContent = phoneView ? '电脑连接地址' : '手机连接地址';
+    // 电脑端：显示二维码 + 地址，等手机来扫
+    if (qt) qt.textContent = phoneView ? '电脑连接地址' : '手机扫码连接';
     if (qs) qs.textContent = phoneView ? '把这个地址填到连接页即可' : '手机与电脑需在同一个 Wi-Fi';
     openModal(qm, trigger);
     document.getElementById('lanUrl').textContent = '加载中...';
@@ -6158,6 +6267,12 @@ HTML_CONTENT = r"""
       document.getElementById('lanUrl').textContent = '未检测到局域网地址，请检查电脑网络';
     }
   }
+
+  // 安卓壳扫码成功后回调：壳已经拿着扫到的地址去连接并加载页面，这里只留个钩子
+  window.onQrScanned = function (text) {};
+
+  // 安卓壳扫码失败 / 取消 / 权限被拒时回调：弹轻提示，不打断使用
+  window.onQrScanError = function (msg) { if (msg) toast(msg); };
 
   async function clearAll(trigger) {
     if (await askConfirm('确定清空对话记录吗？（ReceivedFiles 文件夹里的文件不会被删除）', trigger)) {
