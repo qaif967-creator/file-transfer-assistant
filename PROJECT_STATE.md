@@ -581,3 +581,29 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
   - 双击放大：90ms 内第二击成功中止关闭并切到 `ivScale=2`、预览保持打开、黑底恢复 1。
   - 收藏夹无缩略图打开：46 帧比例恒 0.462 无方形帧；缩略图离屏退出：`scrollTop` 0→0 不变、预览正常关闭；`pageerror` 均为空、无 × 按钮。
 - 未做真机复测：安装 `LinkDrop_v1.6.3_Android.apk` 后彻底重开 LinkDrop，验证开图零延迟、单击退出零延迟、双击放大与微信式手感；电脑端使用已运行的 `LinkDrop_v1.6.3_Windows.exe`。
+
+## 第二十轮改动（v1.6.4，2026-12-24，Gemini 第二轮微调）
+
+### 需求与委派
+- 用户认可 v1.6.3 看图动画（「还可以，比之前好多了」），提出 4 点微调：① 动画再快一点点；② 搜索结果里图片显示真实缩略图而非纯文件名/图标；③ 进入应用不再一次性硬丢出来，模仿微信「从上到下界面出现」；④ 收藏里的图片逻辑与动画与主界面一致。
+- 继续同一 Gemini 对话（chatUrl `https://gemini.google.com/app/9faf31978950d1df`，耗时 247s），发送 `app.py` 16 段连续原文切片（33KB，覆盖 CSS/HTML/搜索/收藏/入场/看图常量）；与上一轮一样，网页输出剥掉了缩进、模板字符串反引号、CSS 注释 `/*` 与空态 SVG 字符串，本地用通用 `repair_patch.py`（comment/backtick 归一化对齐 + 9 处字符串补回）修复 10 段补丁，逐条 `count(old)==1`、无重叠、`py_compile` 与内嵌 JS `node --check` 全通过后落盘。
+
+### 改动内容
+1. **看图再提速 ~17%~18.5%**：`IV_OPEN_MS 300→250`、`IV_OPEN_BG_MS 180→150`、`IV_EXIT_MS/IV_EXIT_BG_MS 270→220`，悬浮栏隐退/恢复 100/105ms→80/85ms，并把 `.search-head` 也纳入 `body.viewer-chrome-hidden/restoring`（从搜索/收藏页打开看图时顶栏同样隐退）。临界阻尼弹簧曲线 `(4.8,1.6)` / `(4.5,2.0)` 保持不变，等比缩短时长后全程速率提升约 20%，首尾零误差、单击零延迟、双击 190ms 中止接管不变。
+2. **搜索/收藏显示真实等比缩略图**：`buildResultRow(m, kw)` 对图片消息在 38×38 `.search-result-ico` 中按 `k=min(1,38/nw,38/nh)` 计算 `dw×dh` 渲染 `<img class="search-result-thumb">`（8px 圆角、`loading="lazy"`、服务端 `nw/nh` 首屏占位、`onload` 修正、`onerror` 回退文件图标、写入 `data-msg-id`）；矩形宽高比恒等于原图比例，起飞共享元素零变形。搜索图片行点击直接携带行缩略图打开看图（`presetList` 为当前筛选出的图片），非图片行仍定位原文。
+3. **首次冷启动微信式自上而下入场**：新增一次性 `body.app-pre-intro`（隐藏顶栏/柔光/聊天区/输入栏）→ `body.app-entering`（`.header` 0ms 下移 12px 淡入 220ms、`.top-fade` 200ms、`.chat` 延迟 40ms 上浮 8px 淡入 240ms、`.input-area` 延迟 65ms 上浮 10px 淡入 235ms，总 300ms，320ms 后移除 class），无整页 scale、无背景淡入。`appIntroPlayed` 布尔锁 + `playAppIntro()` 保证整个会话只播一次；`onResume` / `loadHistory(true)` / `renderCurrentView` / 背景同步 / 增量补拉绝不重播。**本地时序小修**：将 Gemini 的 180ms 兜底改为「等 `allMessages.length > 0`（首屏消息真正渲染）再播，40ms 轮询 + 1500ms 硬兜底」，解决慢加载时入场在空列表上提前播完、消息出现时看不到动画的问题。
+4. **收藏图片逻辑与动画对齐主界面**：`openFavItem(m, thumbEl)` 传入收藏行真实缩略图给 `openImageViewer`，收藏图片点击与主界面同款弹簧共享元素飞行（不再是居中缩放）；扩展 `ivThumbOf(msg)` 与 `ivCollect(scope,msg)` 支持 `.search-result-row[data-msg-id] .search-result-ico img`，收藏夹内左右切图后关闭也能落回对应行缩略图；`#favPage` 移动端从右滑入改为与搜索页一致的纵向淡入过渡。收藏搜索、空态、长按横栏/右键菜单（定位原文位置/取消收藏/删除/多选）、返回键逻辑全部保留。
+
+### 版本与产物
+- 版本 `v1.6.4`；Android `versionCode=37`、`versionName=1.6.4`。
+- Windows：`dist/LinkDrop_v1.6.4_Windows.exe`，19,863,185 字节，SHA-256 `09C6DE3D517AD7291D642C84B0B213F8ED373976CEAD68D09F23C2E1B260D612`。
+- Android：`dist/LinkDrop_v1.6.4_Android.apk`，423,541 字节，SHA-256 `22583DDF9E0FA14BDDECD5D56462A880E5F907630D30B580446696F6F190A951`。
+
+### 验证
+- 10 段 OLD 全部逐字唯一匹配、无重叠、无 `"""`；`py_compile`、内嵌 JS `node --check`、APK v2/v3 签名（`aapt2` 确认 versionCode 37 / 1.6.4）、PyInstaller EXE 构建全部通过。
+- Playwright 逐帧回归（手机 430×932 + 桌面 460×740，真实 66 条 / 28 图历史）：
+  - 入场：首屏消息渲染的同一帧（t=210ms）`app-entering` 生效，顶栏 opacity 0 / translateY -12px、聊天 opacity 0 / +8px、输入栏 opacity 0 / +10px，12 帧（约 320ms）内依次淡入归位到 1 / 0px，无残留；`onResume` / `loadHistory(true)` / `renderCurrentView` / `syncBackgroundFromServer` 后不重播；底部间距全程 0。
+  - 搜索：`Screenshot` 关键词命中 26 行全部显示真实等比 `<img>`（18×38，比例 0.474 ≈ 原图 0.462），非图片行仍为 SVG 图标。
+  - 收藏：图片行真实缩略图，点击后首帧 `#ivImg` 与行缩略图中心/宽度差 < 8px（cx 45 / w 18 / 比例 0.462 恒定），页码动画期间隐藏；关闭末帧与行缩略图差 < 3px，缩略图恢复可见、页码隐藏；桌面端同样通过。
+  - 看图速度：开图 256ms、关闭 242ms、单击退出首帧响应 16ms；无 × 按钮、无 `pageerror`。
+- 未做真机复测：安装 `LinkDrop_v1.6.4_Android.apk` 后彻底重开 LinkDrop，验证进入自上而下入场、搜索/收藏真实缩略图与收藏看图动画、以及更快的开/退节奏；电脑端使用已运行的 `LinkDrop_v1.6.4_Windows.exe`。

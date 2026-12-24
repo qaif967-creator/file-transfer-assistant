@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -917,17 +917,52 @@ HTML_CONTENT = r"""
   }
   /* 电脑端宽屏：聊天主容器居中限宽，做成一张卡片 */
   .app {
-    width: 100%;
-    max-width: 820px;
-    height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg);
-    position: relative;
+  width: 100%;
+  max-width: 820px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  position: relative;
   }
-  /* 进入页面不再播整页缩放/淡入：避免每次打开或切回 App 时闪一下；聊天内容同样直接显示 */
+  /* 不做整页缩放/背景淡入，避免切回前台闪背景；首次冷启动由 body.app-entering 播一次自上而下入场 */
   .app { animation: none; }
   .chat.content-in { animation: none; }
+  @keyframes appEnterTop {
+  from { opacity: 0; transform: translate3d(0, -12px, 0); }
+  to   { opacity: 1; transform: none; }
+  }
+  @keyframes appEnterFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+  }
+  @keyframes appEnterChat {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to   { opacity: 1; transform: none; }
+  }
+  @keyframes appEnterBottom {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to   { opacity: 1; transform: none; }
+  }
+  body.app-pre-intro:not(.viewer-chrome-hidden) .header,
+  body.app-pre-intro:not(.viewer-chrome-hidden) .top-fade,
+  body.app-pre-intro .chat,
+  body.app-pre-intro:not(.viewer-chrome-hidden) .input-area {
+  opacity: 0;
+  transition: none;
+  }
+  body.app-entering:not(.viewer-chrome-hidden) .header {
+  animation: appEnterTop 220ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  body.app-entering:not(.viewer-chrome-hidden) .top-fade {
+  animation: appEnterFade 200ms ease-out 0ms both;
+  }
+  body.app-entering .chat {
+  animation: appEnterChat 240ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+  }
+  body.app-entering:not(.viewer-chrome-hidden) .input-area {
+  animation: appEnterBottom 235ms cubic-bezier(0.22, 1, 0.36, 1) 65ms both;
+  }
   @media (min-width: 860px) {
     .app {
       height: calc(100dvh - 40px);
@@ -1694,20 +1729,22 @@ HTML_CONTENT = r"""
   }
   .iv-spin.show { display: block; }
   @keyframes ivSpin { to { transform: rotate(360deg); } }
-  /* 看图期间平滑隐藏高对比度悬浮顶栏/输入栏/回底按钮，消除开图双层 UI 透出与退图末帧 Z-order 硬压盖 */
+  /* 看图期间平滑隐藏高对比度悬浮顶栏/输入栏/回底按钮/搜索收藏顶栏，消除开图双层 UI 透出与退图末帧 Z-order 硬压盖 */
   body.viewer-chrome-hidden .header,
   body.viewer-chrome-hidden .top-fade,
   body.viewer-chrome-hidden .input-area,
-  body.viewer-chrome-hidden .jump-bottom.show {
+  body.viewer-chrome-hidden .jump-bottom.show,
+  body.viewer-chrome-hidden .search-head {
   opacity: 0 !important;
   pointer-events: none !important;
-  transition: opacity 100ms ease-out !important;
+  transition: opacity 80ms ease-out !important;
   }
   body.viewer-chrome-restoring .header,
   body.viewer-chrome-restoring .top-fade,
   body.viewer-chrome-restoring .input-area,
-  body.viewer-chrome-restoring .jump-bottom.show {
-  transition: opacity 105ms ease-out !important;
+  body.viewer-chrome-restoring .jump-bottom.show,
+  body.viewer-chrome-restoring .search-head {
+  transition: opacity 85ms ease-out !important;
   }
 
   /* ===== 看图长按浮层：浅色液态玻璃（与全局菜单同款，布局仿微信：功能组 + 独立取消） ===== */
@@ -1957,17 +1994,12 @@ HTML_CONTENT = r"""
     transform: translateY(6px);
     pointer-events: none;
   }
-  /* ===== 手机端收藏夹：整页从右侧滑入，桌面端（>=860px）保持整页淡入 ===== */
+  /* ===== 收藏夹与搜索页统一：手机端与桌面端均采用同款纵向淡入过渡 ===== */
   #favPage {
-    transform: translateX(100%);
-    transition: opacity .22s ease, transform .26s cubic-bezier(.22, 1, .36, 1), visibility .26s;
+  transform: translateY(10px);
+  transition: opacity .22s ease, transform .22s ease, visibility .22s;
   }
-  /* 覆盖 .search-page.open 的 transform:none，让收藏整页从右侧滑入 */
-  #favPage.open { transform: translateX(0); }
-  @media (min-width: 860px) {
-    #favPage { transform: translateY(10px); transition: opacity .22s ease, transform .22s ease, visibility .22s; }
-    #favPage.open { transform: none; }
-  }
+  #favPage.open { transform: none; }
   /* 与主页 .header 完全同款：同样位置、同样 48px 高、同样 26px 圆角与液态玻璃 */
   .search-head {
     position: absolute;
@@ -2478,14 +2510,24 @@ HTML_CONTENT = r"""
   }
   .search-result-row:active { background: #EDEEF0; }
   .search-result-ico {
-    flex-shrink: 0;
-    width: 38px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   }
   .search-result-ico svg { width: 38px; height: 38px; }
+  .search-result-ico img.search-result-thumb {
+  display: block;
+  border-radius: 8px;
+  object-fit: cover;
+  background: rgba(0, 0, 0, 0.04);
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  }
   .search-result-text-tag {
     flex-shrink: 0;
     min-width: 38px;
@@ -2936,7 +2978,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.6.3';
+  const PAGE_VERSION = '1.6.4';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3155,38 +3197,61 @@ HTML_CONTENT = r"""
   }
 
   // 全量加载历史（启动时）
+  // 首次冷启动微信式自上而下入场：布尔锁确保整个会话严格只播放一次，切回前台/静默刷新绝不重播
+  let appIntroPlayed = false;
+  let appIntroTimer = null;
+  let appIntroFailsafe = null;
+  let appIntroPoll = null;
+  function playAppIntro() {
+  if (appIntroPlayed) return;
+  appIntroPlayed = true;
+  clearTimeout(appIntroFailsafe);
+  appIntroFailsafe = null;
+  clearTimeout(appIntroPoll);
+  appIntroPoll = null;
+  document.body.classList.remove('app-pre-intro');
+  document.body.classList.add('app-entering');
+  clearTimeout(appIntroTimer);
+  appIntroTimer = setTimeout(() => {
+  appIntroTimer = null;
+  document.body.classList.remove('app-entering');
+  }, 320);
+  }
+
   async function loadHistory(silent) {
-    let list = [];
-    try {
-      const res = await fetch('/api/history');
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      list = await res.json();
-      if (!Array.isArray(list)) throw new Error('invalid history');
-    } catch (err) {
-      // 拉取失败时保留现有内容，不要把界面清空。
-      if (!allMessages.length) showChatState('消息加载失败，请检查电脑连接', true);
-      return;
-    }
-    // 请求途中可能已收到 WS 新消息，合并去重，不能被旧快照覆盖。
-    const pending = allMessages.filter(m => m._pending);
-    const merged = new Map();
-    list.concat(allMessages.filter(m => !m._pending)).forEach(m => {
-      if (m && m.id) merged.set(m.id, m);
-    });
-    allMessages = Array.from(merged.values()).concat(pending);
-    allMessages.forEach(m => { applyMsgDims(m); if (m && m.id) knownMessageIds.add(m.id); });
-    renderCurrentView();
-    if (!chatBox.classList.contains('content-in')) chatBox.classList.add('content-in');
-    if (!searchState.open) {
-      if (!silent) {
-        // 首屏进入：强制贴底到布局稳定（懒加载图片/解码期间也不允许滚动位置漂到中间）
-        startBottomPin(1800);
-        scrollToBottom(false);
-      } else if (isNearBottom()) {
-        startBottomPin(900);
-        scrollToBottom(false);
-      }
-    }
+  let list = [];
+  try {
+  const res = await fetch('/api/history');
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  list = await res.json();
+  if (!Array.isArray(list)) throw new Error('invalid history');
+  } catch (err) {
+  // 拉取失败时保留现有内容，不要把界面清空。
+  if (!allMessages.length) showChatState('消息加载失败，请检查电脑连接', true);
+  if (!silent) playAppIntro();
+  return;
+  }
+  // 请求途中可能已收到 WS 新消息，合并去重，不能被旧快照覆盖。
+  const pending = allMessages.filter(m => m._pending);
+  const merged = new Map();
+  list.concat(allMessages.filter(m => !m._pending)).forEach(m => {
+  if (m && m.id) merged.set(m.id, m);
+  });
+  allMessages = Array.from(merged.values()).concat(pending);
+  allMessages.forEach(m => { applyMsgDims(m); if (m && m.id) knownMessageIds.add(m.id); });
+  renderCurrentView();
+  if (!chatBox.classList.contains('content-in')) chatBox.classList.add('content-in');
+  if (!searchState.open) {
+  if (!silent) {
+  // 首屏进入：强制贴底到布局稳定（懒加载图片/解码期间也不允许滚动位置漂到中间）
+  startBottomPin(1800);
+  scrollToBottom(false);
+  } else if (isNearBottom()) {
+  startBottomPin(900);
+  scrollToBottom(false);
+  }
+  }
+  if (!silent) playAppIntro();
   }
 
   // 增量补拉：熄屏 / 断线回来，只取最后一条消息之后的新内容，按 msg.id 去重
@@ -3598,10 +3663,10 @@ HTML_CONTENT = r"""
   // 所以不会出现"飞完再替换"那一瞬间的闪烁割裂。
   const IV_EASE = 'cubic-bezier(0.28, 0.84, 0.42, 1)';      // 切图 / 浮层辅动画
   const IV_EXIT_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';     // 切图 / 浮层：自然减速拖尾
-  const IV_OPEN_MS = 300;        // 打开预览：临界阻尼弹簧（跟手起势 + 饱满飞越 + 柔和吸附）
-  const IV_OPEN_BG_MS = 180;     // 打开预览：快入黑底（90ms 压暗 83.5%，杜绝双层 UI 透出）
-  const IV_EXIT_MS = 270;        // 关闭预览：临界阻尼弹簧（零延迟利落起飞 + 精准吸附气泡）
-  const IV_EXIT_BG_MS = 270;     // 关闭预览：Cosine S 曲线与回缩同步收净，绝不提前露底悬空
+  const IV_OPEN_MS = 250;        // 打开预览：临界阻尼弹簧（提速 ~17%，保持 c(0.5)=0.792 严格无超调）
+  const IV_OPEN_BG_MS = 150;     // 打开预览：快入黑底（75ms 压暗 83.5%，杜绝双层 UI 透出）
+  const IV_EXIT_MS = 220;        // 关闭预览：临界阻尼弹簧（提速 ~18.5%，零延迟利落起飞 + 精准吸附气泡）
+  const IV_EXIT_BG_MS = 220;     // 关闭预览：Cosine S 曲线与回缩同步收净，绝不提前露底悬空
   const IV_SWIPE_MS = 260;
   const IV_GAP = 16;              // 相邻图片之间的黑色间隔
   const IV_AXIS_LOCK = 8;         // 移动超过 8px 立刻锁定本次手势轴向
@@ -3858,28 +3923,45 @@ HTML_CONTENT = r"""
 
   // 当前消息在它所属列表里的气泡缩略图（可能已被删 / 还没渲染）
   function ivThumbOf(msg) {
-    if (!msg) return null;
-    const scope = ivScope || document;
-    const wrap = scope.querySelector(`.msg-wrap[data-id="${msg.id}"]`);
-    if (!wrap) return null;
-    const im = wrap.querySelector('.img-bubble img');
-    return (im && im.getBoundingClientRect().width > 0) ? im : null;
+  if (!msg) return null;
+  const scope = ivScope || document;
+  const id = String(msg.id);
+  const wrap = scope.querySelector(`.msg-wrap[data-id="${id}"]`);
+  if (wrap) {
+  const im = wrap.querySelector('.img-bubble img');
+  if (im && im.getBoundingClientRect().width > 0) return im;
+  }
+  // 收藏夹 / 搜索结果列表：查找同源行缩略图，使切图与退出均可精准落回对应行
+  const row = scope.querySelector(`.search-result-row[data-msg-id="${id}"]`);
+  if (row) {
+  const im = row.querySelector('.search-result-ico img');
+  if (im && im.getBoundingClientRect().width > 0) return im;
+  }
+  return null;
   }
 
-  // 收集当前所在列表（主聊天 / 收藏夹）里所有图片消息
+  // 收集当前所在列表（主聊天 / 收藏夹 / 搜索结果）里所有图片消息
   let ivScope = null;
   function ivCollect(scope, msg) {
-    ivScope = scope || chatBox;
-    const wraps = Array.from(ivScope.querySelectorAll('.msg-wrap'));
-    const list = [];
-    wraps.forEach(w => {
-      if (!w.querySelector('.img-bubble img')) return;
-      const m = msgMap.get(w.dataset.id);
-      if (m && m.type === 'image' && !m._pending) list.push(m);
-    });
-    ivList = list;
-    const i = list.findIndex(m => m.id === (msg && msg.id));
-    ivIndex = i >= 0 ? i : 0;
+  ivScope = scope || chatBox;
+  const wraps = Array.from(ivScope.querySelectorAll('.msg-wrap'));
+  const list = [];
+  if (wraps.length) {
+  wraps.forEach(w => {
+  if (!w.querySelector('.img-bubble img')) return;
+  const m = msgMap.get(w.dataset.id);
+  if (m && m.type === 'image' && !m._pending) list.push(m);
+  });
+  } else {
+  Array.from(ivScope.querySelectorAll('.search-result-row[data-msg-id]')).forEach(r => {
+  if (!r.querySelector('.search-result-ico img')) return;
+  const m = msgMap.get(r.dataset.msgId) || allMessages.find(x => x && String(x.id) === r.dataset.msgId);
+  if (m && m.type === 'image' && !m._pending) list.push(m);
+  });
+  }
+  ivList = list;
+  const i = list.findIndex(m => m.id === (msg && msg.id));
+  ivIndex = i >= 0 ? i : 0;
   }
 
   let ivSpinTimer = null;
@@ -5187,85 +5269,130 @@ HTML_CONTENT = r"""
     }
   }
 
-  // 一行结果 = 图标 + 标题 +（时间 · 设备 · 大小），搜索页与收藏夹完全共用
+  // 一行结果 = 图标/真实等比缩略图 + 标题 +（时间 · 设备 · 大小），搜索页与收藏夹完全共用
   function buildResultRow(m, kw) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'search-result-row';
-    const ico = document.createElement('div');
-    ico.className = 'search-result-ico';
-    if (m.type === 'text' || (!m.filename && !m.saved_name)) {
-      // 文字消息：三条横线的文本文档图标
-      ico.innerHTML = textDocIconSvg({ kind: 'text' });
-    } else {
-      // 文件消息：按扩展名上色的文件图标（PDF 红 / APK 绿 / 图片紫…）
-      ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
-    }
-    const main = document.createElement('div');
-    main.className = 'search-result-main';
-    const title = document.createElement('div');
-    title.className = 'search-result-title';
-    const raw = m.filename || m.content || '未知内容';
-    title.innerHTML = kw ? searchHighlight(raw, kw) : escapeHtml(raw);
-    const sub = document.createElement('div');
-    sub.className = 'search-result-sub';
-    const tm = m.ts ? new Date(Number(m.ts) * 1000) : null;
-    const hhmm = tm && !isNaN(tm.getTime())
-      ? `${String(tm.getHours()).padStart(2, '0')}:${String(tm.getMinutes()).padStart(2, '0')}` : '';
-    sub.textContent = [hhmm, m.device_name || '', m.size ? formatSize(m.size) : ''].filter(Boolean).join(' · ');
-    main.appendChild(title);
-    main.appendChild(sub);
-    row.appendChild(ico);
-    row.appendChild(main);
-    return row;
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'search-result-row';
+  if (m && m.id != null) row.dataset.msgId = m.id;
+  const ico = document.createElement('div');
+  ico.className = 'search-result-ico';
+  if (m.type === 'image' && (m.saved_name || m._localUrl)) {
+  // 图片消息：按原图比例渲染在 38×38 槽位中，确保点击起飞与回落共享元素零变形
+  const im = document.createElement('img');
+  im.className = 'search-result-thumb';
+  im.loading = 'lazy';
+  im.decoding = 'async';
+  im.alt = '';
+  const applyThumbBox = (w, h) => {
+  const k = Math.min(1, 38 / w, 38 / h);
+  const dw = Math.max(1, Math.round(w * k));
+  const dh = Math.max(1, Math.round(h * k));
+  im.width = dw;
+  im.height = dh;
+  im.style.width = dw + 'px';
+  im.style.height = dh + 'px';
+  };
+  const nw = Number(m._nw || m.width || m.nw || 0);
+  const nh = Number(m._nh || m.height || m.nh || 0);
+  if (nw > 0 && nh > 0) {
+  applyThumbBox(nw, nh);
+  } else {
+  im.width = 38;
+  im.height = 38;
+  im.style.width = '38px';
+  im.style.height = '38px';
+  }
+  im.onload = () => {
+  if (im.naturalWidth > 0 && im.naturalHeight > 0) {
+  m._nw = im.naturalWidth;
+  m._nh = im.naturalHeight;
+  applyThumbBox(im.naturalWidth, im.naturalHeight);
+  }
+  };
+  im.onerror = () => {
+  ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
+  };
+  im.src = m.saved_name ? `/files/${encodeURIComponent(m.saved_name)}?inline=1` : m._localUrl;
+  ico.appendChild(im);
+  } else if (m.type === 'text' || (!m.filename && !m.saved_name)) {
+  // 文字消息：三条横线的文本文档图标
+  ico.innerHTML = textDocIconSvg({ kind: 'text' });
+  } else {
+  // 非图片文件消息：按扩展名上色的文件图标
+  ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
+  }
+  const main = document.createElement('div');
+  main.className = 'search-result-main';
+  const title = document.createElement('div');
+  title.className = 'search-result-title';
+  const raw = m.filename || m.content || '未知内容';
+  title.innerHTML = kw ? searchHighlight(raw, kw) : escapeHtml(raw);
+  const sub = document.createElement('div');
+  sub.className = 'search-result-sub';
+  const tm = m.ts ? new Date(Number(m.ts) * 1000) : null;
+  const hhmm = tm && !isNaN(tm.getTime())
+  ? `${String(tm.getHours()).padStart(2, '0')}:${String(tm.getMinutes()).padStart(2, '0')}` : '';
+  sub.textContent = [hhmm, m.device_name || '', m.size ? formatSize(m.size) : ''].filter(Boolean).join(' · ');
+  main.appendChild(title);
+  main.appendChild(sub);
+  row.appendChild(ico);
+  row.appendChild(main);
+  return row;
   }
 
   function renderSearchResults() {
-    if (!searchState.open || !searchResultListEl) return;
-    renderSearchChips();
-    const active = searchActive();
-    // 分类筛选栏（和日期面板）常驻在结果上方，可随时切换；不再整块隐藏成「结果页」
-    refreshSearchGridActive();
-    searchResultListEl.classList.toggle('show', active);
-    searchResultListEl.innerHTML = '';
-    if (!active) return;
-    const kw = searchState.kw.trim();
-    const filtered = searchFiltered();
-    if (!filtered.length) {
-      const empty = document.createElement('div');
-      empty.className = 'search-empty';
-      empty.textContent = '未找到相关内容';
-      searchResultListEl.appendChild(empty);
-      return;
-    }
-    const items = filtered.slice(0, searchState.batch);
-    let lastDate = '';
-    items.forEach(m => {
-      const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
-      if (d !== lastDate) {
-        const sep = document.createElement('div');
-        sep.className = 'search-date-sep';
-        sep.textContent = formatCenterTime({ date: d }) || d;
-        searchResultListEl.appendChild(sep);
-        lastDate = d;
-      }
-      const row = buildResultRow(m, kw);
-      row.addEventListener('click', () => {
-        leaveSearchPageTo(() => locateMessage(m.id));
-      });
-      searchResultListEl.appendChild(row);
-    });
-    if (filtered.length > items.length) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'search-load-more';
-      more.textContent = '加载更早内容';
-      more.addEventListener('click', () => {
-        searchState.batch += SEARCH_PAGE_SIZE;
-        renderSearchResults();
-      });
-      searchResultListEl.appendChild(more);
-    }
+  if (!searchState.open || !searchResultListEl) return;
+  renderSearchChips();
+  const active = searchActive();
+  // 分类筛选栏（和日期面板）常驻在结果上方，可随时切换；不再整块隐藏成「结果页」
+  refreshSearchGridActive();
+  searchResultListEl.classList.toggle('show', active);
+  searchResultListEl.innerHTML = '';
+  if (!active) return;
+  const kw = searchState.kw.trim();
+  const filtered = searchFiltered();
+  if (!filtered.length) {
+  const empty = document.createElement('div');
+  empty.className = 'search-empty';
+  empty.textContent = '未找到相关内容';
+  searchResultListEl.appendChild(empty);
+  return;
+  }
+  const items = filtered.slice(0, searchState.batch);
+  let lastDate = '';
+  items.forEach(m => {
+  const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
+  if (d !== lastDate) {
+  const sep = document.createElement('div');
+  sep.className = 'search-date-sep';
+  sep.textContent = formatCenterTime({ date: d }) || d;
+  searchResultListEl.appendChild(sep);
+  lastDate = d;
+  }
+  const row = buildResultRow(m, kw);
+  row.addEventListener('click', () => {
+  if (m.type === 'image' && (m.saved_name || m._localUrl)) {
+  const thumb = row.querySelector('.search-result-ico img');
+  const imgs = filtered.filter(x => x && x.type === 'image' && !x._pending);
+  openImageViewer(m, thumb, searchResultListEl, imgs);
+  return;
+  }
+  leaveSearchPageTo(() => locateMessage(m.id));
+  });
+  searchResultListEl.appendChild(row);
+  });
+  if (filtered.length > items.length) {
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'search-load-more';
+  more.textContent = '加载更早内容';
+  more.addEventListener('click', () => {
+  searchState.batch += SEARCH_PAGE_SIZE;
+  renderSearchResults();
+  });
+  searchResultListEl.appendChild(more);
+  }
   }
 
   let searchRenderScheduled = false;
@@ -5751,7 +5878,7 @@ HTML_CONTENT = r"""
     }, { passive: true });
   })();
 
-  // ===== 收藏夹（手机端整页从右滑入，桌面端整页淡入；顶栏与搜索页同款搜索框）=====
+  // ===== 收藏夹（两端与搜索页同款纵向淡入过渡；顶栏与搜索页同款搜索框）=====
   const favState = { open: false };
   const favPageEl = document.getElementById('favPage');
   const favListEl = document.getElementById('favList');
@@ -5759,64 +5886,70 @@ HTML_CONTENT = r"""
   let favKeyword = '';
 
   function favItems() {
-    const kw = favKeyword.trim().toLocaleLowerCase();
-    return allMessages
-      .filter(m => m && m.starred)
-      .filter(m => {
-        if (!kw) return true;
-        return [m.filename, m.saved_name, m.content, m.device_name].some(v =>
-          String(v || '').toLocaleLowerCase().includes(kw));
-      })
-      .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  const kw = favKeyword.trim().toLocaleLowerCase();
+  return allMessages
+  .filter(m => m && m.starred)
+  .filter(m => {
+  if (!kw) return true;
+  return [m.filename, m.saved_name, m.content, m.device_name].some(v =>
+  String(v || '').toLocaleLowerCase().includes(kw));
+  })
+  .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   }
 
-  // 收藏条目点击直接打开：图片进看图、文字复制、文件调系统打开，不再跳回主聊天定位
-  function openFavItem(m) {
-    if (!m) return;
-    if (m.type === 'image') {
-      const imgs = favItems().filter(x => x && x.type === 'image' && !x._pending);
-      openImageViewer(m, null, favListEl, imgs);
-      return;
-    }
-    if (m.type === 'text') {
-      copyText(m.content || '');
-      return;
-    }
-    openWithSystem(m);
+  // 收藏条目点击直接打开：图片携带真实行缩略图走主界面同款弹簧共享元素看图，文字复制、文件调系统打开
+  function openFavItem(m, thumbEl) {
+  if (!m) return;
+  if (m.type === 'image') {
+  const imgs = favItems().filter(x => x && x.type === 'image' && !x._pending);
+  let thumb = thumbEl || null;
+  if (!thumb && favListEl) {
+  const row = favListEl.querySelector(`.search-result-row[data-msg-id="${String(m.id)}"]`);
+  if (row) thumb = row.querySelector('.search-result-ico img');
+  }
+  if (thumb && !(thumb.getBoundingClientRect().width > 0)) thumb = null;
+  openImageViewer(m, thumb, favListEl, imgs);
+  return;
+  }
+  if (m.type === 'text') {
+  copyText(m.content || '');
+  return;
+  }
+  openWithSystem(m);
   }
 
   function renderFavList() {
-    if (!favListEl) return;
-    favListEl.innerHTML = '';
-    const items = favItems();
-    if (!items.length) {
-      const empty = document.createElement('div');
-      if (favKeyword.trim()) {
-        empty.className = 'search-empty';
-        empty.textContent = '未找到相关内容';
-      } else {
-        // 空态只给一颗灰星，不配任何文字说明
-        empty.className = 'search-empty fav-empty';
-        empty.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>';
-      }
-      favListEl.appendChild(empty);
-      return;
-    }
-    let lastDate = '';
-    items.forEach(m => {
-      const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
-      if (d !== lastDate) {
-        const sep = document.createElement('div');
-        sep.className = 'search-date-sep';
-        sep.textContent = formatCenterTime({ date: d }) || d;
-        favListEl.appendChild(sep);
-        lastDate = d;
-      }
-      const row = buildResultRow(m, '');
-      row.dataset.msgId = m.id;
-      row.addEventListener('click', () => openFavItem(m));
-      favListEl.appendChild(row);
-    });
+  if (!favListEl) return;
+  favListEl.innerHTML = '';
+  const items = favItems();
+  if (!items.length) {
+  const empty = document.createElement('div');
+  if (favKeyword.trim()) {
+  empty.className = 'search-empty';
+  empty.textContent = '未找到相关内容';
+  } else {
+  // 空态只给一颗灰星，不配任何文字说明
+  empty.className = 'search-empty fav-empty';
+  empty.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>';
+  }
+  favListEl.appendChild(empty);
+  return;
+  }
+  let lastDate = '';
+  items.forEach(m => {
+  const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
+  if (d !== lastDate) {
+  const sep = document.createElement('div');
+  sep.className = 'search-date-sep';
+  sep.textContent = formatCenterTime({ date: d }) || d;
+  favListEl.appendChild(sep);
+  lastDate = d;
+  }
+  const row = buildResultRow(m, '');
+  row.dataset.msgId = m.id;
+  row.addEventListener('click', () => openFavItem(m, row.querySelector('.search-result-ico img')));
+  favListEl.appendChild(row);
+  });
   }
 
   function openFavPage() {
@@ -8083,6 +8216,14 @@ HTML_CONTENT = r"""
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted) onResume(); });
 
+  document.body.classList.add('app-pre-intro');
+  // 等首屏消息真正渲染出来后再播一次入场（慢加载时不会被 180ms 兜底提前播完），最多兜底 1500ms
+  (function tryPlayIntro() {
+    if (appIntroPlayed) return;
+    if (allMessages.length) { playAppIntro(); return; }
+    appIntroPoll = setTimeout(tryPlayIntro, 40);
+  })();
+  appIntroFailsafe = setTimeout(playAppIntro, 1500);
   renderSearchGrid();
   renderDateQuick();
   syncSearchChrome();
