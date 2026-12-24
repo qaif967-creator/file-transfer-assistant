@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.6.4"
+APP_VERSION = "1.6.5"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -925,43 +925,16 @@ HTML_CONTENT = r"""
   background: var(--bg);
   position: relative;
   }
-  /* 不做整页缩放/背景淡入，避免切回前台闪背景；首次冷启动由 body.app-entering 播一次自上而下入场 */
+  /* 外壳首帧即刻可见（绝不藏成白屏，也不对模糊顶栏做重光栅动画）；仅首次历史就绪后对消息流播一次轻入场 */
   .app { animation: none; }
   .chat.content-in { animation: none; }
-  @keyframes appEnterTop {
-  from { opacity: 0; transform: translate3d(0, -12px, 0); }
+  @keyframes chatIntroIn {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
   to   { opacity: 1; transform: none; }
-  }
-  @keyframes appEnterFade {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-  }
-  @keyframes appEnterChat {
-  from { opacity: 0; transform: translate3d(0, 8px, 0); }
-  to   { opacity: 1; transform: none; }
-  }
-  @keyframes appEnterBottom {
-  from { opacity: 0; transform: translate3d(0, 10px, 0); }
-  to   { opacity: 1; transform: none; }
-  }
-  body.app-pre-intro:not(.viewer-chrome-hidden) .header,
-  body.app-pre-intro:not(.viewer-chrome-hidden) .top-fade,
-  body.app-pre-intro .chat,
-  body.app-pre-intro:not(.viewer-chrome-hidden) .input-area {
-  opacity: 0;
-  transition: none;
-  }
-  body.app-entering:not(.viewer-chrome-hidden) .header {
-  animation: appEnterTop 220ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
-  }
-  body.app-entering:not(.viewer-chrome-hidden) .top-fade {
-  animation: appEnterFade 200ms ease-out 0ms both;
   }
   body.app-entering .chat {
-  animation: appEnterChat 240ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
-  }
-  body.app-entering:not(.viewer-chrome-hidden) .input-area {
-  animation: appEnterBottom 235ms cubic-bezier(0.22, 1, 0.36, 1) 65ms both;
+  will-change: opacity, transform;
+  animation: chatIntroIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   @media (min-width: 860px) {
     .app {
@@ -2000,30 +1973,49 @@ HTML_CONTENT = r"""
   transition: opacity .22s ease, transform .22s ease, visibility .22s;
   }
   #favPage.open { transform: none; }
-  /* 与主页 .header 完全同款：同样位置、同样 48px 高、同样 26px 圆角与液态玻璃 */
+  /* 搜索/收藏页顶部安全区柔光遮罩：防止下滑气泡穿到状态栏上方，同时保持下方筛选栏完全悬浮无灰块 */
+  .search-page::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(56px + var(--safe-top, env(safe-area-inset-top, 0px)));
+  background: linear-gradient(to bottom, #F5F6F8 0%, #F5F6F8 68%, rgba(245, 246, 248, 0) 100%);
+  z-index: 15;
+  pointer-events: none;
+  }
+  /* 搜索/收藏页保持浅底日期胶囊，不受主聊天自定义壁纸 .app.has-bg 反白样式影响 */
+  .search-page .date-sep span {
+  color: #666A70;
+  background: rgba(0, 0, 0, 0.05);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  text-shadow: none;
+  }
+  .search-page .msg-check { display: none !important; }
+  /* 搜索/收藏顶栏胶囊：高不透明度白底，避免底下滚动文字或气泡透出造成杂乱 */
   .search-head {
-    position: absolute;
-    top: calc(8px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    left: 8px;
-    right: 8px;
-    height: 48px;
-    padding: 0 14px;
-    background: var(--glass-bg);
-    -webkit-backdrop-filter: blur(22px) saturate(160%);
-    backdrop-filter: blur(22px) saturate(160%);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow), inset 0 1px 1px rgba(255, 255, 255, 0.82);
-    border-radius: 26px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-    z-index: 20;
-    transition: background .25s ease, border-color .25s ease, box-shadow .25s ease;
+  position: absolute;
+  top: calc(8px + var(--safe-top, env(safe-area-inset-top, 0px)));
+  left: 8px;
+  right: 8px;
+  height: 48px;
+  padding: 0 14px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+  border-radius: 26px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  z-index: 20;
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
   }
   /* 桌面宽屏跟主页一样留 12px */
   @media (min-width: 601px) {
-    .search-head { left: 12px; right: 12px; }
+  .search-head { left: 12px; right: 12px; }
   }
   /* 放大镜直接坐在玻璃胶囊最左侧，不再另起一层框 */
   .search-lead {
@@ -2130,81 +2122,97 @@ HTML_CONTENT = r"""
     padding: 6px 2px;
   }
   .search-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    background: #F5F6F8;
-    /* 顶部 64px = 悬浮胶囊 48 + 上间距 8 + 留白 8；再加状态栏安全区 */
-    padding: calc(64px + var(--safe-top, env(safe-area-inset-top, 0px))) 14px calc(24px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #F5F6F8;
+  /* 顶部 64px = 悬浮胶囊 48 + 上间距 8 + 留白 8；再加状态栏安全区 */
+  padding: calc(64px + var(--safe-top, env(safe-area-inset-top, 0px))) 14px calc(24px + var(--kb-offset, 0px) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+  /* 搜索页顶部留出悬浮下拉筛选栏高度（收藏页无筛选栏，沿用 64px） */
+  #searchBody {
+  padding-top: calc(108px + var(--safe-top, env(safe-area-inset-top, 0px)));
   }
   .search-hint {
-    margin: 6px 2px 14px;
-    color: #8A9098;
-    font-size: 13px;
+  margin: 6px 2px 14px;
+  color: #8A9098;
+  font-size: 13px;
   }
-  /* 分类：一行可横滑的胶囊；吸顶常驻，选中筛选后结果在下方滚动也能随时切换 */
+  /* 悬浮下拉筛选栏：透明无底块，下滑自动收进搜索胶囊后方，上滑或停滚即刻滑出 */
   .search-grid {
-    position: sticky;
-    /* 吸在悬浮搜索栏正下方（.search-body 的 padding-top 已含安全区，这里只需抵消自身 -8px 负边距） */
-    top: -8px;
-    z-index: 6;
-    display: flex;
-    gap: 8px;
-    padding: 12px 14px 6px;
-    margin: -8px -14px 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    background: #F5F6F8;
-    border-radius: 0;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+  position: absolute;
+  top: calc(62px + var(--safe-top, env(safe-area-inset-top, 0px)));
+  left: 0;
+  right: 0;
+  z-index: 12;
+  display: flex;
+  gap: 8px;
+  padding: 4px 14px 6px;
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out;
+  will-change: transform, opacity;
+  }
+  .search-grid.retracted {
+  transform: translate3d(0, -56px, 0);
+  opacity: 0;
+  pointer-events: none;
   }
   .search-grid::-webkit-scrollbar { display: none; }
   .search-grid-item {
-    flex: 0 0 auto;
-    height: 34px;
-    padding: 0 13px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    border: none;
-    border-radius: 17px;
-    background: #FFFFFF;
-    color: #4C5661;
-    font: inherit;
-    font-size: 13.5px;
-    white-space: nowrap;
-    cursor: pointer;
-    position: relative;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.045);
-    transition: background .16s ease, color .16s ease;
-    -webkit-tap-highlight-color: transparent;
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #4C5661;
+  font: inherit;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+  -webkit-tap-highlight-color: transparent;
   }
   .search-grid-item > span {
-    display: inline-flex;
-    align-items: center;
-    line-height: 1;
-    position: relative;
-    top: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  position: relative;
+  top: 0;
   }
   .search-grid-item svg {
-    display: block;
-    width: 15px;
-    height: 15px;
-    flex-shrink: 0;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  display: block;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   }
   .search-grid-item:active { background: #E9EBEF; }
   .search-grid-item.on {
-    background: #1F2329;
-    color: #FFFFFF;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  background: #1F2329;
+  border-color: #1F2329;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
   }
   .search-date-panel {
     background: #FFFFFF;
@@ -2487,11 +2495,11 @@ HTML_CONTENT = r"""
   }
   /* 分类格子区与结果列表互相切换：淡入 + 轻微上浮，看起来是同一页在换内容，而不是跳走 */
   #searchIntro { transition: opacity .18s ease-out, transform .18s ease-out; }
-  .search-result-list { display: none; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .search-result-list { display: none; flex-direction: column; gap: 14px; margin-top: 6px; }
   .search-result-list.show { display: flex; animation: searchFadeUp .18s ease-out; }
   @keyframes searchFadeUp {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
   }
   /* 日期面板展开时淡入，收起时直接消失（高度过渡在 WebView 里容易抖） */
   .search-date-panel.opening { animation: searchFadeUp .18s ease-out; }
@@ -2978,7 +2986,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.6.4';
+  const PAGE_VERSION = '1.6.5';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3198,24 +3206,18 @@ HTML_CONTENT = r"""
 
   // 全量加载历史（启动时）
   // 首次冷启动微信式自上而下入场：布尔锁确保整个会话严格只播放一次，切回前台/静默刷新绝不重播
+  // 首次冷启动消息流轻入场：只对 .chat 播放一次（280ms），外壳零隐藏零白屏，切回前台/静默刷新绝不重播
   let appIntroPlayed = false;
   let appIntroTimer = null;
-  let appIntroFailsafe = null;
-  let appIntroPoll = null;
   function playAppIntro() {
   if (appIntroPlayed) return;
   appIntroPlayed = true;
-  clearTimeout(appIntroFailsafe);
-  appIntroFailsafe = null;
-  clearTimeout(appIntroPoll);
-  appIntroPoll = null;
-  document.body.classList.remove('app-pre-intro');
   document.body.classList.add('app-entering');
   clearTimeout(appIntroTimer);
   appIntroTimer = setTimeout(() => {
   appIntroTimer = null;
   document.body.classList.remove('app-entering');
-  }, 320);
+  }, 300);
   }
 
   async function loadHistory(silent) {
@@ -3228,7 +3230,7 @@ HTML_CONTENT = r"""
   } catch (err) {
   // 拉取失败时保留现有内容，不要把界面清空。
   if (!allMessages.length) showChatState('消息加载失败，请检查电脑连接', true);
-  if (!silent) playAppIntro();
+  if (!silent) appIntroPlayed = true;
   return;
   }
   // 请求途中可能已收到 WS 新消息，合并去重，不能被旧快照覆盖。
@@ -3949,13 +3951,13 @@ HTML_CONTENT = r"""
   if (wraps.length) {
   wraps.forEach(w => {
   if (!w.querySelector('.img-bubble img')) return;
-  const m = msgMap.get(w.dataset.id);
+  const m = msgMap.get(w.dataset.id) || allMessages.find(x => x && String(x.id) === String(w.dataset.id));
   if (m && m.type === 'image' && !m._pending) list.push(m);
   });
   } else {
   Array.from(ivScope.querySelectorAll('.search-result-row[data-msg-id]')).forEach(r => {
   if (!r.querySelector('.search-result-ico img')) return;
-  const m = msgMap.get(r.dataset.msgId) || allMessages.find(x => x && String(x.id) === r.dataset.msgId);
+  const m = msgMap.get(r.dataset.msgId) || allMessages.find(x => x && String(x.id) === String(r.dataset.msgId));
   if (m && m.type === 'image' && !m._pending) list.push(m);
   });
   }
@@ -5029,26 +5031,26 @@ HTML_CONTENT = r"""
     }
   }
 
-  // 只改 DOM，不重渲染列表（重渲染会让主列表跳动）
+  // 只改 DOM，不重渲染列表（重渲染会让主列表跳动），同步覆盖主聊天/搜索/收藏气泡
   function applyStarMark(id, starred) {
-    const msg = msgMap.get(id);
-    if (msg) msg.starred = starred;
-    [chatBox].forEach(scope => {
-      if (!scope) return;
-      const wrap = scope.querySelector(`.msg-wrap[data-id="${id}"]`);
-      if (!wrap) return;
-      const meta = wrap.querySelector('.msg-meta');
-      if (!meta) return;
-      let star = meta.querySelector('.star-mark');
-      if (starred && !star) {
-        star = document.createElement('span');
-        star.className = 'star-mark';
-        star.textContent = '★';
-        meta.appendChild(star);
-      } else if (!starred && star) {
-        star.remove();
-      }
-    });
+  const msg = msgMap.get(id) || allMessages.find(m => m && String(m.id) === String(id));
+  if (msg) msg.starred = starred;
+  [chatBox, searchResultListEl, favListEl].forEach(scope => {
+  if (!scope) return;
+  const wrap = scope.querySelector(`.msg-wrap[data-id="${id}"]`);
+  if (!wrap) return;
+  const meta = wrap.querySelector('.msg-meta');
+  if (!meta) return;
+  let star = meta.querySelector('.star-mark');
+  if (starred && !star) {
+  star = document.createElement('span');
+  star.className = 'star-mark';
+  star.textContent = '★';
+  meta.appendChild(star);
+  } else if (!starred && star) {
+  star.remove();
+  }
+  });
   }
 
   function setStarred(id, starred) {
@@ -5270,75 +5272,23 @@ HTML_CONTENT = r"""
   }
 
   // 一行结果 = 图标/真实等比缩略图 + 标题 +（时间 · 设备 · 大小），搜索页与收藏夹完全共用
-  function buildResultRow(m, kw) {
-  const row = document.createElement('button');
-  row.type = 'button';
-  row.className = 'search-result-row';
-  if (m && m.id != null) row.dataset.msgId = m.id;
-  const ico = document.createElement('div');
-  ico.className = 'search-result-ico';
-  if (m.type === 'image' && (m.saved_name || m._localUrl)) {
-  // 图片消息：按原图比例渲染在 38×38 槽位中，确保点击起飞与回落共享元素零变形
-  const im = document.createElement('img');
-  im.className = 'search-result-thumb';
-  im.loading = 'lazy';
-  im.decoding = 'async';
-  im.alt = '';
-  const applyThumbBox = (w, h) => {
-  const k = Math.min(1, 38 / w, 38 / h);
-  const dw = Math.max(1, Math.round(w * k));
-  const dh = Math.max(1, Math.round(h * k));
-  im.width = dw;
-  im.height = dh;
-  im.style.width = dw + 'px';
-  im.style.height = dh + 'px';
-  };
-  const nw = Number(m._nw || m.width || m.nw || 0);
-  const nh = Number(m._nh || m.height || m.nh || 0);
-  if (nw > 0 && nh > 0) {
-  applyThumbBox(nw, nh);
-  } else {
-  im.width = 38;
-  im.height = 38;
-  im.style.width = '38px';
-  im.style.height = '38px';
+  // 搜索与收藏列表 1:1 复刻主界面气泡渲染（直接复用 createMessageNode，保留原函数名兼容）
+  function buildResultRow(m, kw, scope) {
+  const host = scope || searchResultListEl;
+  const node = createMessageNode(m, host);
+  if (m && m.type === 'image') {
+  // 若点击气泡外侧留白区域，直接触发大图气泡本体点击以复用共享元素看图
+  node.addEventListener('click', (e) => {
+  if (selectMode) return;
+  if (e.target.closest && e.target.closest('.bubble')) return;
+  const ib = node.querySelector('.img-bubble');
+  if (ib) {
+  e.stopImmediatePropagation();
+  ib.click();
   }
-  im.onload = () => {
-  if (im.naturalWidth > 0 && im.naturalHeight > 0) {
-  m._nw = im.naturalWidth;
-  m._nh = im.naturalHeight;
-  applyThumbBox(im.naturalWidth, im.naturalHeight);
+  });
   }
-  };
-  im.onerror = () => {
-  ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
-  };
-  im.src = m.saved_name ? `/files/${encodeURIComponent(m.saved_name)}?inline=1` : m._localUrl;
-  ico.appendChild(im);
-  } else if (m.type === 'text' || (!m.filename && !m.saved_name)) {
-  // 文字消息：三条横线的文本文档图标
-  ico.innerHTML = textDocIconSvg({ kind: 'text' });
-  } else {
-  // 非图片文件消息：按扩展名上色的文件图标
-  ico.innerHTML = fileIconSvg(m.filename || m.saved_name || '');
-  }
-  const main = document.createElement('div');
-  main.className = 'search-result-main';
-  const title = document.createElement('div');
-  title.className = 'search-result-title';
-  const raw = m.filename || m.content || '未知内容';
-  title.innerHTML = kw ? searchHighlight(raw, kw) : escapeHtml(raw);
-  const sub = document.createElement('div');
-  sub.className = 'search-result-sub';
-  const tm = m.ts ? new Date(Number(m.ts) * 1000) : null;
-  const hhmm = tm && !isNaN(tm.getTime())
-  ? `${String(tm.getHours()).padStart(2, '0')}:${String(tm.getMinutes()).padStart(2, '0')}` : '';
-  sub.textContent = [hhmm, m.device_name || '', m.size ? formatSize(m.size) : ''].filter(Boolean).join(' · ');
-  main.appendChild(title);
-  main.appendChild(sub);
-  row.appendChild(ico);
-  row.appendChild(main);
-  return row;
+  return node;
   }
 
   function renderSearchResults() {
@@ -5365,21 +5315,15 @@ HTML_CONTENT = r"""
   const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
   if (d !== lastDate) {
   const sep = document.createElement('div');
-  sep.className = 'search-date-sep';
-  sep.textContent = formatCenterTime({ date: d }) || d;
+  sep.className = 'date-sep';
+  const sp = document.createElement('span');
+  sp.textContent = formatCenterTime({ date: d }) || d;
+  sep.appendChild(sp);
   searchResultListEl.appendChild(sep);
   lastDate = d;
   }
-  const row = buildResultRow(m, kw);
-  row.addEventListener('click', () => {
-  if (m.type === 'image' && (m.saved_name || m._localUrl)) {
-  const thumb = row.querySelector('.search-result-ico img');
-  const imgs = filtered.filter(x => x && x.type === 'image' && !x._pending);
-  openImageViewer(m, thumb, searchResultListEl, imgs);
-  return;
-  }
-  leaveSearchPageTo(() => locateMessage(m.id));
-  });
+  // 节点与点击行为全部来自主界面 createMessageNode：点图看大图、点文字复制、点文件打开（1:1 复刻）
+  const row = buildResultRow(m, kw, searchResultListEl);
   searchResultListEl.appendChild(row);
   });
   if (filtered.length > items.length) {
@@ -5731,63 +5675,83 @@ HTML_CONTENT = r"""
     if (idle) idle.style.display = (dateOpen || searchActive()) ? 'none' : '';
   }
 
+  let searchGridStopTimer = null;
+  let searchLastScrollTop = 0;
+
+  function setSearchGridRetracted(retracted) {
+  if (!searchGridEl) return;
+  if (retracted && isDatePanelOpen()) retracted = false;
+  searchGridEl.classList.toggle('retracted', !!retracted);
+  }
+
+  function resetSearchGridBar() {
+  clearTimeout(searchGridStopTimer);
+  searchGridStopTimer = null;
+  searchLastScrollTop = searchBodyEl ? searchBodyEl.scrollTop : 0;
+  setSearchGridRetracted(false);
+  }
+
   function renderSearchGrid() {
-    if (!searchGridEl) return;
-    searchGridEl.innerHTML = '';
-    SEARCH_GRID.forEach(([val, label]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'search-grid-item';
-      b.setAttribute('data-cat', val);
-      b.innerHTML = (SEARCH_ICONS[val] || '') + '<span>' + label + '</span>';
-      b.addEventListener('click', () => {
-        if (val === 'date') {
-          setDatePanelOpen(!isDatePanelOpen());
-          renderDateQuick();
-          refreshSearchGridActive();
-          return;
-        }
-        searchState.cat = val === 'all' ? '' : val;
-        searchState.batch = SEARCH_PAGE_SIZE;
-        setDatePanelOpen(false);
-        refreshSearchGridActive();
-        renderSearchResults();
-      });
-      searchGridEl.appendChild(b);
-    });
-    refreshSearchGridActive();
+  if (!searchGridEl) return;
+  searchGridEl.innerHTML = '';
+  SEARCH_GRID.forEach(([val, label]) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'search-grid-item';
+  b.setAttribute('data-cat', val);
+  b.innerHTML = (SEARCH_ICONS[val] || '') + '<span>' + label + '</span>';
+  b.addEventListener('click', () => {
+  setSearchGridRetracted(false);
+  if (val === 'date') {
+  setDatePanelOpen(!isDatePanelOpen());
+  renderDateQuick();
+  refreshSearchGridActive();
+  return;
+  }
+  searchState.cat = val === 'all' ? '' : val;
+  searchState.batch = SEARCH_PAGE_SIZE;
+  setDatePanelOpen(false);
+  refreshSearchGridActive();
+  renderSearchResults();
+  });
+  searchGridEl.appendChild(b);
+  });
+  refreshSearchGridActive();
   }
 
   function isDatePanelOpen() {
-    return !!(searchDatePanelEl && searchDatePanelEl.style.display === 'block');
+  return !!(searchDatePanelEl && searchDatePanelEl.style.display === 'block');
   }
 
   function openSearchPage() {
-    if (searchState.open) return;
-    // 重新打开搜索页：让上一次离开动画还没跑完的收尾定时器全部作废，免得它们把新页面又藏起来
-    searchLeaveSeq++;
-    if (searchPageEl) searchPageEl.classList.remove('leaving');
-    searchState.open = true;
-    searchState.kw = '';
-    searchState.cat = '';
-    clearSearchDate();
-    searchState.batch = SEARCH_PAGE_SIZE;
-    if (searchInputEl) searchInputEl.value = '';
-    setDatePanelOpen(false);
-    renderSearchGrid();
-    renderDateQuick();
-    syncSearchChrome();
-    renderSearchResults();
-    setTimeout(() => { try { searchInputEl.focus(); } catch (err) {} }, 120);
+  if (searchState.open) return;
+  // 重新打开搜索页：让上一次离开动画还没跑完的收尾定时器全部作废，免得它们把新页面又藏起来
+  searchLeaveSeq++;
+  if (searchPageEl) searchPageEl.classList.remove('leaving');
+  searchState.open = true;
+  searchState.kw = '';
+  searchState.cat = '';
+  clearSearchDate();
+  searchState.batch = SEARCH_PAGE_SIZE;
+  if (searchInputEl) searchInputEl.value = '';
+  if (searchBodyEl) searchBodyEl.scrollTop = 0;
+  setDatePanelOpen(false);
+  resetSearchGridBar();
+  renderSearchGrid();
+  renderDateQuick();
+  syncSearchChrome();
+  renderSearchResults();
+  setTimeout(() => { try { searchInputEl.focus(); } catch (err) {} }, 120);
   }
 
   function closeSearchPage() {
-    if (!searchState.open) return;
-    searchLeaveSeq++;
-    if (searchPageEl) searchPageEl.classList.remove('leaving');
-    searchState.open = false;
-    if (searchInputEl) searchInputEl.blur();
-    syncSearchChrome();
+  if (!searchState.open) return;
+  searchLeaveSeq++;
+  resetSearchGridBar();
+  if (searchPageEl) searchPageEl.classList.remove('leaving');
+  searchState.open = false;
+  if (searchInputEl) searchInputEl.blur();
+  syncSearchChrome();
   }
 
   // 点结果跳转：搜索页先淡出，再滚动定位到那条消息，衔接最顺
@@ -5809,73 +5773,97 @@ HTML_CONTENT = r"""
   }
 
   (function setupSearchPage() {
-    if (!searchInputEl || !searchBodyEl) return;
-    // 月历面板：选到具体某一天，dayStart=dayEnd=那天
-    const calMountEl = document.getElementById('searchCalMount');
-    if (calMountEl && !searchCalendar) {
-      searchCalendar = createCalendarPanel({
-        mount: calMountEl,
-        value: '',
-        onPick(picked) {
-          // 再点一次同一天就是擦掉：只取消这一天，日历面板留着让人接着挑
-          const same = searchState.dateStart === picked && searchState.dateEnd === picked;
-          if (same) {
-            searchState.dateStart = '';
-            searchState.dateEnd = '';
-            searchState.dateLabel = '';
-            if (searchCalendar) searchCalendar.setValue('');
-          } else {
-            searchState.dateStart = picked;
-            searchState.dateEnd = picked;
-            searchState.dateLabel = cnDayLabel(picked);
-          }
-          searchState.batch = SEARCH_PAGE_SIZE;
-          if (searchInputEl) { try { searchInputEl.blur(); } catch (err) {} }
-          setDatePanelOpen(true);
-          refreshSearchGridActive();
-          renderDateQuick();
-          renderSearchResults();
-        },
-        onClear() {
-          searchState.dateStart = '';
-          searchState.dateEnd = '';
-          searchState.dateLabel = '';
-          searchState.batch = SEARCH_PAGE_SIZE;
-          refreshSearchGridActive();
-          renderDateQuick();
-          renderSearchResults();
-        }
-      });
-    }
-    let debounceTimer = null;
-    searchInputEl.addEventListener('input', () => {
-      searchState.kw = searchInputEl.value;
-      searchState.batch = SEARCH_PAGE_SIZE;
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(renderSearchResults, 120);
-    });
-    searchInputEl.addEventListener('keydown', (e) => {
-      // 电脑端：Esc 关闭搜索页（叉按钮已经去掉，这是键盘上的关闭方式）
-      if (e.key === 'Escape') { closeSearchPage(); e.preventDefault(); return; }
-      if (e.key === 'Backspace' && !searchInputEl.value) {
-        if (searchState.dateLabel) {
-          clearSearchDate();
-          searchState.batch = SEARCH_PAGE_SIZE;
-          renderDateQuick();
-          setDatePanelOpen(true);
-          refreshSearchGridActive();
-          renderSearchResults();
-        } else if (searchState.cat) {
-          searchState.cat = '';
-          searchState.batch = SEARCH_PAGE_SIZE;
-          refreshSearchGridActive();
-          renderSearchResults();
-        }
-      }
-    });
-    searchBodyEl.addEventListener('scroll', () => {
-      if (document.activeElement === searchInputEl) searchInputEl.blur();
-    }, { passive: true });
+  if (!searchInputEl || !searchBodyEl) return;
+  // 月历面板：选到具体某一天，dayStart=dayEnd=那天
+  const calMountEl = document.getElementById('searchCalMount');
+  if (calMountEl && !searchCalendar) {
+  searchCalendar = createCalendarPanel({
+  mount: calMountEl,
+  value: '',
+  onPick(picked) {
+  // 再点一次同一天就是擦掉：只取消这一天，日历面板留着让人接着挑
+  const same = searchState.dateStart === picked && searchState.dateEnd === picked;
+  if (same) {
+  searchState.dateStart = '';
+  searchState.dateEnd = '';
+  searchState.dateLabel = '';
+  if (searchCalendar) searchCalendar.setValue('');
+  } else {
+  searchState.dateStart = picked;
+  searchState.dateEnd = picked;
+  searchState.dateLabel = cnDayLabel(picked);
+  }
+  searchState.batch = SEARCH_PAGE_SIZE;
+  if (searchInputEl) { try { searchInputEl.blur(); } catch (err) {} }
+  setDatePanelOpen(true);
+  setSearchGridRetracted(false);
+  refreshSearchGridActive();
+  renderDateQuick();
+  renderSearchResults();
+  },
+  onClear() {
+  searchState.dateStart = '';
+  searchState.dateEnd = '';
+  searchState.dateLabel = '';
+  searchState.batch = SEARCH_PAGE_SIZE;
+  setSearchGridRetracted(false);
+  refreshSearchGridActive();
+  renderDateQuick();
+  renderSearchResults();
+  }
+  });
+  }
+  let debounceTimer = null;
+  searchInputEl.addEventListener('input', () => {
+  searchState.kw = searchInputEl.value;
+  searchState.batch = SEARCH_PAGE_SIZE;
+  setSearchGridRetracted(false);
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(renderSearchResults, 120);
+  });
+  searchInputEl.addEventListener('keydown', (e) => {
+  // 电脑端：Esc 关闭搜索页（叉按钮已经去掉，这是键盘上的关闭方式）
+  if (e.key === 'Escape') { closeSearchPage(); e.preventDefault(); return; }
+  if (e.key === 'Backspace' && !searchInputEl.value) {
+  if (searchState.dateLabel) {
+  clearSearchDate();
+  searchState.batch = SEARCH_PAGE_SIZE;
+  renderDateQuick();
+  setDatePanelOpen(true);
+  setSearchGridRetracted(false);
+  refreshSearchGridActive();
+  renderSearchResults();
+  } else if (searchState.cat) {
+  searchState.cat = '';
+  searchState.batch = SEARCH_PAGE_SIZE;
+  setSearchGridRetracted(false);
+  refreshSearchGridActive();
+  renderSearchResults();
+  }
+  }
+  });
+  searchBodyEl.addEventListener('scroll', () => {
+  if (document.activeElement === searchInputEl) searchInputEl.blur();
+  const st = searchBodyEl.scrollTop;
+  const dy = st - searchLastScrollTop;
+  searchLastScrollTop = st;
+  clearTimeout(searchGridStopTimer);
+  searchGridStopTimer = null;
+  if (isDatePanelOpen() || st <= 8) {
+  setSearchGridRetracted(false);
+  return;
+  }
+  if (dy > 4 && st > 12) {
+  setSearchGridRetracted(true);
+  } else if (dy < -4) {
+  setSearchGridRetracted(false);
+  }
+  // 停止滚动 180ms 后下拉栏平滑滑出供选择分类/日期
+  searchGridStopTimer = setTimeout(() => {
+  searchGridStopTimer = null;
+  setSearchGridRetracted(false);
+  }, 180);
+  }, { passive: true });
   })();
 
   // ===== 收藏夹（两端与搜索页同款纵向淡入过渡；顶栏与搜索页同款搜索框）=====
@@ -5897,15 +5885,19 @@ HTML_CONTENT = r"""
   .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   }
 
-  // 收藏条目点击直接打开：图片携带真实行缩略图走主界面同款弹簧共享元素看图，文字复制、文件调系统打开
+  // 收藏条目打开兼容函数：图片直接定位大图气泡并走主界面同款共享元素看图，文字复制、文件调系统打开
   function openFavItem(m, thumbEl) {
   if (!m) return;
   if (m.type === 'image') {
   const imgs = favItems().filter(x => x && x.type === 'image' && !x._pending);
   let thumb = thumbEl || null;
   if (!thumb && favListEl) {
-  const row = favListEl.querySelector(`.search-result-row[data-msg-id="${String(m.id)}"]`);
-  if (row) thumb = row.querySelector('.search-result-ico img');
+  const wrap = favListEl.querySelector(`.msg-wrap[data-id="${String(m.id)}"]`);
+  if (wrap) thumb = wrap.querySelector('.img-bubble img');
+  }
+  if (thumb && !thumb.getAttribute('src') && thumb.dataset.src) {
+  thumb.src = thumb.dataset.src;
+  delete thumb.dataset.src;
   }
   if (thumb && !(thumb.getBoundingClientRect().width > 0)) thumb = null;
   openImageViewer(m, thumb, favListEl, imgs);
@@ -5940,107 +5932,157 @@ HTML_CONTENT = r"""
   const d = m.date || (m.ts ? dateStr(new Date(Number(m.ts) * 1000)) : '未知日期');
   if (d !== lastDate) {
   const sep = document.createElement('div');
-  sep.className = 'search-date-sep';
-  sep.textContent = formatCenterTime({ date: d }) || d;
+  sep.className = 'date-sep';
+  const sp = document.createElement('span');
+  sp.textContent = formatCenterTime({ date: d }) || d;
+  sep.appendChild(sp);
   favListEl.appendChild(sep);
   lastDate = d;
   }
-  const row = buildResultRow(m, '');
-  row.dataset.msgId = m.id;
-  row.addEventListener('click', () => openFavItem(m, row.querySelector('.search-result-ico img')));
-  favListEl.appendChild(row);
+  const node = createMessageNode(m, favListEl);
+  favListEl.appendChild(node);
   });
   }
 
   function openFavPage() {
-    if (favState.open) return;
-    if (searchState.open) closeSearchPage();
-    favState.open = true;
-    favKeyword = '';
-    if (favSearchInputEl) favSearchInputEl.value = '';
-    renderFavList();
-    if (favPageEl) {
-      favPageEl.classList.add('open');
-      favPageEl.setAttribute('aria-hidden', 'false');
-    }
+  if (favState.open) return;
+  if (searchState.open) closeSearchPage();
+  favState.open = true;
+  favKeyword = '';
+  if (favSearchInputEl) favSearchInputEl.value = '';
+  renderFavList();
+  if (favPageEl) {
+  favPageEl.classList.add('open');
+  favPageEl.setAttribute('aria-hidden', 'false');
+  }
   }
 
   function closeFavPage() {
-    if (!favState.open) return;
-    favState.open = false;
-    favKeyword = '';
-    if (favSearchInputEl) {
-      favSearchInputEl.value = '';
-      try { favSearchInputEl.blur(); } catch (err) {}
-    }
-    if (favPageEl) {
-      favPageEl.classList.remove('open');
-      favPageEl.setAttribute('aria-hidden', 'true');
-    }
+  if (!favState.open) return;
+  favState.open = false;
+  favKeyword = '';
+  if (favSearchInputEl) {
+  favSearchInputEl.value = '';
+  try { favSearchInputEl.blur(); } catch (err) {}
+  }
+  if (favPageEl) {
+  favPageEl.classList.remove('open');
+  favPageEl.setAttribute('aria-hidden', 'true');
+  }
   }
 
   // 收藏页右上角 ×：有搜索词先清空搜索，没有就关闭收藏页
   function onFavHeaderClose() {
-    if (favKeyword.trim()) {
-      favKeyword = '';
-      if (favSearchInputEl) {
-        favSearchInputEl.value = '';
-        try { favSearchInputEl.blur(); } catch (err) {}
-      }
-      renderFavList();
-      return;
-    }
-    closeFavPage();
+  if (favKeyword.trim()) {
+  favKeyword = '';
+  if (favSearchInputEl) {
+  favSearchInputEl.value = '';
+  try { favSearchInputEl.blur(); } catch (err) {}
+  }
+  renderFavList();
+  return;
+  }
+  closeFavPage();
   }
 
   if (favSearchInputEl) {
-    favSearchInputEl.addEventListener('input', () => {
-      favKeyword = favSearchInputEl.value;
-      renderFavList();
-    });
-    favSearchInputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { onFavHeaderClose(); e.preventDefault(); }
-    });
+  favSearchInputEl.addEventListener('input', () => {
+  favKeyword = favSearchInputEl.value;
+  renderFavList();
+  });
+  favSearchInputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { onFavHeaderClose(); e.preventDefault(); }
+  });
   }
 
-  // 收藏列表长按 / 右键：与主界面一致的菜单逻辑 + 定位原文位置 + 取消收藏
+  // 搜索 / 收藏气泡长按横栏：1:1 复刻主界面 mobileBarItems 并附加「定位原文位置」
+  function listBarItems(msg, mode, onLocate, onSelect) {
+  const items = [];
+  const locateAct = onLocate || (mode === 'search'
+  ? () => leaveSearchPageTo(() => locateMessage(msg.id))
+  : () => { closeFavPage(); locateMessage(msg.id); });
+  const selectAct = onSelect || (() => {
+  if (mode === 'search') closeSearchPage(); else closeFavPage();
+  toggleSelectMode(true);
+  selected.add(msg.id);
+  refreshSelectUI();
+  });
+  if (msg.type === 'text') {
+  items.push({ label: '复制', icon: 'copy', act: () => copyText(msg.content || '') });
+  items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+  items.push({ label: '定位原文位置', icon: 'locate', act: locateAct });
+  items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: msg.starred ? 'starOff' : 'star', act: () => toggleStar(msg.id) });
+  items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+  return items;
+  }
+  if (msg.type !== 'image') {
+  items.push({ label: '打开文件地址', icon: 'folder', act: () => openFileLocation(msg) });
+  }
+  items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+  items.push({ label: '定位原文位置', icon: 'locate', act: locateAct });
+  items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: msg.starred ? 'starOff' : 'star', act: () => toggleStar(msg.id) });
+  items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+  items.push({ label: '多选', icon: 'select', act: selectAct });
+  return items;
+  }
+
   function favBarItems(msg) {
-    const items = [];
-    if (msg.type === 'text') items.push({ label: '复制', icon: 'copy', act: () => copyText(msg.content || '') });
-    items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
-    items.push({ label: '定位原文位置', icon: 'locate', act: () => { closeFavPage(); locateMessage(msg.id); } });
-    items.push({ label: '取消收藏', icon: 'starOff', act: () => toggleStar(msg.id) });
-    items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
-    if (msg.type !== 'text') items.push({ label: '多选', icon: 'select', act: () => { closeFavPage(); toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
-    return items;
+  return listBarItems(msg, 'fav');
   }
 
   function favMenuItems(msg) {
-    const items = [];
-    if (msg.type === 'text') items.push({ label: '复制文字', icon: 'copy', act: () => copyText(msg.content || '') });
-    items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
-    items.push({ label: '定位原文位置', icon: 'locate', act: () => { closeFavPage(); locateMessage(msg.id); } });
-    items.push({ label: '取消收藏', icon: 'starOff', act: () => toggleStar(msg.id) });
-    items.push({ sep: true });
-    items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
-    items.push({ sep: true });
-    items.push({ label: '多选', icon: 'select', act: () => { closeFavPage(); toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
-    return items;
+  const items = [];
+  if (msg.type === 'text') items.push({ label: '复制文字', icon: 'copy', act: () => copyText(msg.content || '') });
+  items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+  items.push({ label: '定位原文位置', icon: 'locate', act: () => { closeFavPage(); locateMessage(msg.id); } });
+  items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: msg.starred ? 'starOff' : 'star', act: () => toggleStar(msg.id) });
+  items.push({ sep: true });
+  items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+  items.push({ sep: true });
+  items.push({ label: '多选', icon: 'select', act: () => { closeFavPage(); toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
+  return items;
   }
 
-  if (favListEl) {
-    favListEl.addEventListener('contextmenu', (e) => {
-      const row = e.target.closest && e.target.closest('.search-result-row');
-      if (!row) return;
-      const msg = allMessages.find(m => m.id === row.dataset.msgId);
-      if (!msg) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const rect = row.getBoundingClientRect();
-      if (!isDesktop) { showCtxBar(favBarItems(msg), rect); return; }
-      fillMenu(ctxMenu, favMenuItems(msg), e.clientX, e.clientY, rect);
-    });
+  // 搜索结果与收藏列表统一气泡长按 / 右键委托（1:1 复刻主界面交互）
+  function bindListBubbleContextMenu(listEl, mode) {
+  if (!listEl) return;
+  listEl.addEventListener('contextmenu', (e) => {
+  if (e.target.closest && e.target.closest('textarea, input')) return;
+  if (e.target.closest && e.target.closest('.text-bubble.selectable')) {
+  if (!isDesktop) { e.preventDefault(); e.stopPropagation(); }
+  return;
   }
+  const wrap = e.target.closest && e.target.closest('.msg-wrap');
+  if (!wrap) return;
+  const id = wrap.dataset.id;
+  const msg = msgMap.get(id) || allMessages.find(m => m && String(m.id) === String(id));
+  if (!msg) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const bubble = wrap.querySelector('.bubble') || wrap;
+  const onLocate = mode === 'search'
+  ? () => leaveSearchPageTo(() => locateMessage(msg.id))
+  : () => { closeFavPage(); locateMessage(msg.id); };
+  const onSelect = () => {
+  if (mode === 'search') closeSearchPage(); else closeFavPage();
+  toggleSelectMode(true);
+  selected.add(msg.id);
+  refreshSelectUI();
+  };
+  if (!isDesktop) {
+  if (msg.type === 'text') { enterTextSelect(msg, bubble); return; }
+  showCtxBar(listBarItems(msg, mode, onLocate, onSelect), bubble.getBoundingClientRect());
+  return;
+  }
+  showCtx(e.clientX, e.clientY, msg, bubble.getBoundingClientRect(), {
+  bubble,
+  onLocate,
+  onSelect
+  });
+  });
+  }
+  bindListBubbleContextMenu(favListEl, 'fav');
+  bindListBubbleContextMenu(searchResultListEl, 'search');
 
   function locateMessage(id) {
     const msg = allMessages.find(m => m.id === id);
@@ -6958,63 +7000,72 @@ HTML_CONTENT = r"""
   })();
 
   // 进入某条文字气泡的局部选择态（手机端长按文字直接进入；桌面端从右键菜单「选择文字」进入）
-  function enterTextSelect(msg) {
-    const wrapEl = chatBox.querySelector(`.msg-wrap[data-id="${msg.id}"]`);
-    const bubbleEl = wrapEl ? wrapEl.querySelector('.text-bubble') : null;
-    if (!bubbleEl) { toast('这条消息已不在当前视图'); return; }
-    textSelector.enter(bubbleEl, toast, {
-      forward: () => forwardMsg(msg),
-      star: () => toggleStar(msg.id),
-      del: () => deleteMsg(msg, false),
-      starred: !!msg.starred
-    });
+  function enterTextSelect(msg, bubbleEl) {
+  let target = bubbleEl || null;
+  if (!target) {
+  const wrapEl = chatBox.querySelector(`.msg-wrap[data-id="${msg.id}"]`);
+  target = wrapEl ? wrapEl.querySelector('.text-bubble') : null;
+  }
+  if (!target) { toast('这条消息已不在当前视图'); return; }
+  textSelector.enter(target, toast, {
+  forward: () => forwardMsg(msg),
+  star: () => toggleStar(msg.id),
+  del: () => deleteMsg(msg, false),
+  starred: !!msg.starred
+  });
   }
 
-  function showCtx(x, y, msg, anchorRect) {
-    const items = [];
-    if (msg.type === 'text') {
-      // 文字：像微信一样突出「复制」，桌面端再补局部选择
-      items.push({ label: '复制文字', icon: 'copy', act: () => copyText(msg.content) });
-      items.push({ label: '选择文字', icon: 'select', act: () => enterTextSelect(msg) });
-      items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
-    } else if (msg.type === 'image') {
-      // 图片：像微信一样突出「转发」，桌面端再补复制图片 / 复制文件 / 打开文件地址 / 另存为
-      items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
-      if (isDesktop) {
-        items.push({ label: '复制图片', icon: 'copy', act: () => copyImage(msg) });
-        items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
-        items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
-        items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
-      }
-    } else {
-      // 非图片文件：所有文件操作都收进长按/右键菜单（卡片下方不再挂小按钮）
-      if (isDesktop) {
-        items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
-        items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
-        items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
-      } else if (hasAndroidBridge()) {
-        items.push({ label: '打开文件地址', icon: 'folder', act: () => openFileLocation(msg) });
-      }
-      items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
-    }
-    items.push({
-      label: msg.starred ? '取消收藏' : '收藏',
-      icon: 'star',
-      act: () => toggleStar(msg.id)
-    });
-    items.push({ sep: true });
-    items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
-    if (msg.saved_name && isDesktop) {
-      items.push({ label: '删除并移除本地文件', icon: 'trash', danger: true, act: () => deleteMsg(msg, true) });
-    }
-    items.push({ sep: true });
-    items.push({
-      label: '多选',
-      icon: 'select',
-      act: () => { toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); }
-    });
-    haptic();          // 极轻震动反馈
-    fillMenu(ctxMenu, items, x, y, anchorRect);
+  function showCtx(x, y, msg, anchorRect, opts) {
+  const items = [];
+  const opt = opts || {};
+  if (msg.type === 'text') {
+  // 文字：像微信一样突出「复制」，桌面端再补局部选择
+  items.push({ label: '复制文字', icon: 'copy', act: () => copyText(msg.content) });
+  items.push({ label: '选择文字', icon: 'select', act: () => enterTextSelect(msg, opt.bubble) });
+  items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+  } else if (msg.type === 'image') {
+  // 图片：像微信一样突出「转发」，桌面端再补复制图片 / 复制文件 / 打开文件地址 / 另存为
+  items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+  if (isDesktop) {
+  items.push({ label: '复制图片', icon: 'copy', act: () => copyImage(msg) });
+  items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
+  items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
+  items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
+  }
+  } else {
+  // 非图片文件：所有文件操作都收进长按/右键菜单（卡片下方不再挂小按钮）
+  if (isDesktop) {
+  items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
+  items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
+  items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
+  } else if (hasAndroidBridge()) {
+  items.push({ label: '打开文件地址', icon: 'folder', act: () => openFileLocation(msg) });
+  }
+  items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+  }
+  if (typeof opt.onLocate === 'function') {
+  items.push({ label: '定位原文位置', icon: 'locate', act: opt.onLocate });
+  }
+  items.push({
+  label: msg.starred ? '取消收藏' : '收藏',
+  icon: msg.starred ? 'starOff' : 'star',
+  act: () => toggleStar(msg.id)
+  });
+  items.push({ sep: true });
+  items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+  if (msg.saved_name && isDesktop) {
+  items.push({ label: '删除并移除本地文件', icon: 'trash', danger: true, act: () => deleteMsg(msg, true) });
+  }
+  items.push({ sep: true });
+  items.push({
+  label: '多选',
+  icon: 'select',
+  act: typeof opt.onSelect === 'function'
+  ? opt.onSelect
+  : () => { toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); }
+  });
+  haptic();          // 极轻震动反馈
+  fillMenu(ctxMenu, items, x, y, anchorRect);
   }
 
   chatBox.addEventListener('contextmenu', (e) => {
@@ -7212,171 +7263,240 @@ HTML_CONTENT = r"""
   }
 
   // ===== 渲染单条消息 =====
-  function createMessageNode(msg, scope) {
-    const host = scope || chatBox;
-    msgMap.set(msg.id, msg);
-    const isSelf = msg.sender_id === senderId;
+// 按滚动容器缓存 IntersectionObserver：仅当图片进入可视区 ±500px 才赋 src，消除首屏并发解码风暴
+const imgLazyObservers = new WeakMap();
+let imgLazyViewportObserver = null;
 
-    const wrap = document.createElement('div');
-    wrap.className = `msg-wrap ${isSelf ? 'self' : 'other'}`;
-    wrap.dataset.id = msg.id;
-    if (msg.date) wrap.dataset.date = msg.date;
-    if (msg.ts) wrap.dataset.ts = String(msg.ts);
-    if (msg.timestamp) wrap.dataset.time = msg.timestamp;
+function getImgLazyObserver(rootEl) {
+if (typeof IntersectionObserver !== 'function') return null;
+if (!rootEl) {
+if (!imgLazyViewportObserver) {
+imgLazyViewportObserver = new IntersectionObserver((entries, obs) => {
+entries.forEach(entry => {
+if (!entry.isIntersecting) return;
+const el = entry.target;
+if (el.dataset.src) {
+el.src = el.dataset.src;
+delete el.dataset.src;
+}
+obs.unobserve(el);
+});
+}, { root: null, rootMargin: '500px 0px' });
+}
+return imgLazyViewportObserver;
+}
+let obs = imgLazyObservers.get(rootEl);
+if (!obs) {
+obs = new IntersectionObserver((entries, o) => {
+entries.forEach(entry => {
+if (!entry.isIntersecting) return;
+const el = entry.target;
+if (el.dataset.src) {
+el.src = el.dataset.src;
+delete el.dataset.src;
+}
+o.unobserve(el);
+});
+}, { root: rootEl, rootMargin: '500px 0px' });
+imgLazyObservers.set(rootEl, obs);
+}
+return obs;
+}
 
-    const check = document.createElement('div');
-    check.className = 'msg-check';
-    check.setAttribute('role', 'checkbox');
-    check.setAttribute('aria-checked', selected.has(msg.id) ? 'true' : 'false');
-    check.setAttribute('aria-label', '选择消息：' + (msg.filename || msg.content || '文字消息').slice(0, 80));
-    check.tabIndex = 0;
-    check.addEventListener('click', e => { e.stopPropagation(); toggleSelect(msg.id); });
-    check.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!selectMode) toggleSelectMode(true);
-        toggleSelect(msg.id);
-      }
-    });
-    wrap.appendChild(check);
+function observeLazyImage(img, host) {
+if (!img || !img.dataset.src) return;
+const rootEl = host === chatBox
+? chatBox
+: (host && host.closest ? (host.closest('.search-body') || null) : null);
+const obs = getImgLazyObserver(rootEl);
+if (!obs) {
+img.src = img.dataset.src;
+delete img.dataset.src;
+return;
+}
+obs.observe(img);
+}
 
-    const row = document.createElement('div');
-    row.className = `msg-row ${isSelf ? 'self' : 'other'}`;
+function createMessageNode(msg, scope) {
+const host = scope || chatBox;
+msgMap.set(msg.id, msg);
+const isSelf = msg.sender_id === senderId;
 
-    const meta = document.createElement('div');
-    meta.className = 'msg-meta';
-    // 主聊天流时间已居中聚合展示，气泡上方仅保留极简设备来源（收藏夹无居中时间条，保留完整时间）
-    // 自己发的消息始终显示当前设备名（改名立即全局生效），对方消息显示其报名时的设备名
-    const metaName = (msg.sender_id === senderId) ? deviceName : (msg.device_name || '');
-    meta.textContent = host === chatBox
-      ? metaName.trim()
-      : `${metaName} ${formatCenterTime(msg) || msg.timestamp || ''}`.trim();
-    if (msg.starred) {
-      const star = document.createElement('span');
-      star.className = 'star-mark';
-      star.textContent = '★';
-      meta.appendChild(star);
-    }
-    row.appendChild(meta);
+const wrap = document.createElement('div');
+wrap.className = `msg-wrap ${isSelf ? 'self' : 'other'}`;
+wrap.dataset.id = msg.id;
+if (msg.date) wrap.dataset.date = msg.date;
+if (msg.ts) wrap.dataset.ts = String(msg.ts);
+if (msg.timestamp) wrap.dataset.time = msg.timestamp;
 
-    if (msg.type === 'text') {
-      // 文字气泡：点击直接复制
-      const bubble = document.createElement('div');
-      bubble.className = 'bubble text-bubble';
-      bubble.title = '点击复制';
-      bubble.innerHTML = linkify(msg.content || '');
-      bubble.addEventListener('click', (e) => {
-        if (selectMode || Date.now() < suppressClickUntil) return;
-        if (bubble.classList.contains('selectable')) return;   // 选择态：只挑字，不整条复制
-        e.stopPropagation();
-        copyText(msg.content || '');
-      });
-      row.appendChild(bubble);
-    } else if (msg.type === 'image') {
-      // 图片：无白边、10px 圆角，点击全屏大图（唯一保留的应用内预览）
-      const bubble = document.createElement('div');
-      bubble.className = 'bubble img-bubble' + (msg._pending ? ' pending' : '');
-      bubble.title = '点击查看大图，按住可拖到微信/桌面';
-      const img = document.createElement('img');
-      img.loading = (host === chatBox && !msg._pending && !msg._localUrl) ? 'lazy' : 'eager';
-      img.alt = '';
-      // 本机自己发的图片优先复用本地 Blob，发送完成后不闪烁、也不重新向电脑拉原图
-      img.src = msg._localUrl
-              || (msg._pending ? URL.createObjectURL(msg._file)
-                               : `/files/${encodeURIComponent(msg.saved_name)}?inline=1`);
-      // 宽高已知（本机发送，或服务端历史带回的 nw/nh）时首屏就按最终展示尺寸占位：
-      // 懒加载图片解码前后气泡高度完全一致，加载时不会高度跳变把滚动位置顶跑
-      const dimW = msg._nw || msg.nw || 0;
-      const dimH = msg._nh || msg.nh || 0;
-      if (dimW > 0 && dimH > 0) {
-        const k = Math.min(1, 210 / dimW, 250 / dimH);
-        const dw = Math.max(1, Math.round(dimW * k));
-        const dh = Math.max(1, Math.round(dimH * k));
-        img.width = dw;
-        img.height = dh;
-        img.style.width = dw + 'px';
-        img.style.height = dh + 'px';
-      }
-      // 图片加载完高度才确定（宽高未知的老图片），必须再贴底一次，否则会停在旧位置
-      img.addEventListener('load', () => {
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          msg._nw = img.naturalWidth;
-          msg._nh = img.naturalHeight;
-        }
-        if (host !== chatBox) return; // 主聊天流之外的渲染不改变阅读位置
-        if (msg._pending) return;
-        if (bottomPinUntil) { pinBottomNow(); return; }
-        if (isNearBottom()) scrollToBottom(true);
-      });
-      bubble.appendChild(img);
-      if (!msg._pending) bubble.dataset.drag = JSON.stringify([msg.saved_name]);
-      bubble.addEventListener('click', (e) => {
-        if (selectMode || Date.now() < suppressClickUntil) return;
-        e.stopPropagation();
-        if (msg._pending) return;
-        openImageViewer(msg, img, host);
-      });
-      row.appendChild(bubble);
-    } else {
-      // 文件卡片：微信式长条，点击即用系统程序打开
-      const card = document.createElement('div');
-      card.className = 'bubble file-card' + (msg._pending ? ' pending' : '');
-      card.title = '点击用系统程序打开，按住可拖到微信/桌面';
-      if (!msg._pending) card.dataset.drag = JSON.stringify([msg.saved_name]);
-
-      const info = document.createElement('div');
-      info.className = 'file-info';
-      const nameEl = document.createElement('div');
-      nameEl.className = 'file-name';
-      nameEl.title = msg.filename || '';
-      nameEl.textContent = msg.filename || '未命名文件';
-      const sizeEl = document.createElement('div');
-      sizeEl.className = 'file-size';
-      sizeEl.textContent = formatSize(msg.size);
-      info.appendChild(nameEl);
-      info.appendChild(sizeEl);
-
-      const ico = document.createElement('div');
-      ico.className = 'file-ico';
-      ico.innerHTML = fileIconSvg(msg.filename);
-
-      card.appendChild(info);
-      card.appendChild(ico);
-      card.addEventListener('click', (e) => {
-        if (selectMode || Date.now() < suppressClickUntil) return;
-        e.stopPropagation();
-        if (msg._pending) return;
-        openWithSystem(msg);
-      });
-      row.appendChild(card);
-    }
-
-    if (msg._pending) {
-      // 临时气泡：内嵌实时上传进度；图片进度条叠在图上不占高度，避免上传完成移除时跳动/闪烁
-      const bar = document.createElement('div');
-      bar.className = 'pending-bar';
-      const fill = document.createElement('div');
-      fill.className = 'pending-fill';
-      bar.appendChild(fill);
-      const txt = document.createElement('div');
-      txt.className = 'pending-text';
-      txt.textContent = '准备上传… 0%';
-      if (msg.type === 'image') {
-        const ib = row.querySelector('.img-bubble');
-        if (ib) ib.appendChild(bar); else row.appendChild(bar);
-      } else {
-        row.appendChild(bar);
-        row.appendChild(txt);
-      }
-      wrap._fill = fill;
-      wrap._txt = txt;
-    }
-
-    wrap.appendChild(row);
-    wrap.addEventListener('click', () => { if (selectMode) toggleSelect(msg.id); });
-    return wrap;
+const check = document.createElement('div');
+check.className = 'msg-check';
+check.setAttribute('role', 'checkbox');
+check.setAttribute('aria-checked', selected.has(msg.id) ? 'true' : 'false');
+check.setAttribute('aria-label', '选择消息：' + (msg.filename || msg.content || '文字消息').slice(0, 80));
+check.tabIndex = 0;
+check.addEventListener('click', e => { e.stopPropagation(); toggleSelect(msg.id); });
+check.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selectMode) toggleSelectMode(true);
+    toggleSelect(msg.id);
   }
+});
+wrap.appendChild(check);
+
+const row = document.createElement('div');
+row.className = `msg-row ${isSelf ? 'self' : 'other'}`;
+
+const meta = document.createElement('div');
+meta.className = 'msg-meta';
+// 主聊天流时间已居中聚合展示，气泡上方仅保留极简设备来源（搜索/收藏保留设备名与时间）
+// 自己发的消息始终显示当前设备名（改名立即全局生效），对方消息显示其报名时的设备名
+const metaName = (msg.sender_id === senderId) ? deviceName : (msg.device_name || '');
+meta.textContent = host === chatBox
+  ? metaName.trim()
+  : `${metaName} ${formatCenterTime(msg) || msg.timestamp || ''}`.trim();
+if (msg.starred) {
+  const star = document.createElement('span');
+  star.className = 'star-mark';
+  star.textContent = '★';
+  meta.appendChild(star);
+}
+row.appendChild(meta);
+
+if (msg.type === 'text') {
+  // 文字气泡：点击直接复制
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble text-bubble';
+  bubble.title = '点击复制';
+  bubble.innerHTML = linkify(msg.content || '');
+  bubble.addEventListener('click', (e) => {
+    if (selectMode || Date.now() < suppressClickUntil) return;
+    if (bubble.classList.contains('selectable')) return;   // 选择态：只挑字，不整条复制
+    e.stopPropagation();
+    copyText(msg.content || '');
+  });
+  row.appendChild(bubble);
+} else if (msg.type === 'image') {
+  // 图片：无白边、10px 圆角，点击全屏大图（唯一保留的应用内预览）
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble img-bubble' + (msg._pending ? ' pending' : '');
+  bubble.title = '点击查看大图，按住可拖到微信/桌面';
+  const img = document.createElement('img');
+  img.alt = '';
+  img.decoding = 'async';
+  // 宽高已知（本机发送，或服务端历史带回的 nw/nh）时首屏就按最终展示尺寸占位：
+  // 懒加载图片解码前后气泡高度完全一致，加载时不会高度跳变把滚动位置顶跑
+  const dimW = msg._nw || msg.nw || 0;
+  const dimH = msg._nh || msg.nh || 0;
+  if (dimW > 0 && dimH > 0) {
+    const k = Math.min(1, 210 / dimW, 250 / dimH);
+    const dw = Math.max(1, Math.round(dimW * k));
+    const dh = Math.max(1, Math.round(dimH * k));
+    img.width = dw;
+    img.height = dh;
+    img.style.width = dw + 'px';
+    img.style.height = dh + 'px';
+  }
+  // 本机本地 Blob 立即加载；服务端图片统一 lazy + IntersectionObserver 按可视区按需拉取
+  if (msg._localUrl || msg._pending) {
+    img.loading = 'eager';
+    img.src = msg._localUrl || URL.createObjectURL(msg._file);
+  } else {
+    const url = `/files/${encodeURIComponent(msg.saved_name)}?inline=1`;
+    img.loading = 'lazy';
+    if (dimW > 0 && dimH > 0) {
+      img.dataset.src = url;
+      observeLazyImage(img, host);
+    } else {
+      img.src = url;
+    }
+  }
+  // 图片加载完高度才确定（宽高未知的老图片），必须再贴底一次，否则会停在旧位置
+  img.addEventListener('load', () => {
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      msg._nw = img.naturalWidth;
+      msg._nh = img.naturalHeight;
+    }
+    if (host !== chatBox) return; // 主聊天流之外的渲染不改变阅读位置
+    if (msg._pending) return;
+    if (bottomPinUntil) { pinBottomNow(); return; }
+    if (isNearBottom()) scrollToBottom(true);
+  });
+  bubble.appendChild(img);
+  if (!msg._pending) bubble.dataset.drag = JSON.stringify([msg.saved_name]);
+  bubble.addEventListener('click', (e) => {
+    if (selectMode || Date.now() < suppressClickUntil) return;
+    e.stopPropagation();
+    if (msg._pending) return;
+    if (!img.getAttribute('src') && img.dataset.src) {
+      img.src = img.dataset.src;
+      delete img.dataset.src;
+    }
+    openImageViewer(msg, img, host);
+  });
+  row.appendChild(bubble);
+} else {
+  // 文件卡片：微信式长条，点击即用系统程序打开
+  const card = document.createElement('div');
+  card.className = 'bubble file-card' + (msg._pending ? ' pending' : '');
+  card.title = '点击用系统程序打开，按住可拖到微信/桌面';
+  if (!msg._pending) card.dataset.drag = JSON.stringify([msg.saved_name]);
+
+  const info = document.createElement('div');
+  info.className = 'file-info';
+  const nameEl = document.createElement('div');
+  nameEl.className = 'file-name';
+  nameEl.title = msg.filename || '';
+  nameEl.textContent = msg.filename || '未命名文件';
+  const sizeEl = document.createElement('div');
+  sizeEl.className = 'file-size';
+  sizeEl.textContent = formatSize(msg.size);
+  info.appendChild(nameEl);
+  info.appendChild(sizeEl);
+
+  const ico = document.createElement('div');
+  ico.className = 'file-ico';
+  ico.innerHTML = fileIconSvg(msg.filename);
+
+  card.appendChild(info);
+  card.appendChild(ico);
+  card.addEventListener('click', (e) => {
+    if (selectMode || Date.now() < suppressClickUntil) return;
+    e.stopPropagation();
+    if (msg._pending) return;
+    openWithSystem(msg);
+  });
+  row.appendChild(card);
+}
+
+if (msg._pending) {
+  // 临时气泡：内嵌实时上传进度；图片进度条叠在图上不占高度，避免上传完成移除时跳动/闪烁
+  const bar = document.createElement('div');
+  bar.className = 'pending-bar';
+  const fill = document.createElement('div');
+  fill.className = 'pending-fill';
+  bar.appendChild(fill);
+  const txt = document.createElement('div');
+  txt.className = 'pending-text';
+  txt.textContent = '准备上传… 0%';
+  if (msg.type === 'image') {
+    const ib = row.querySelector('.img-bubble');
+    if (ib) ib.appendChild(bar); else row.appendChild(bar);
+  } else {
+    row.appendChild(bar);
+    row.appendChild(txt);
+  }
+  wrap._fill = fill;
+  wrap._txt = txt;
+}
+
+wrap.appendChild(row);
+wrap.addEventListener('click', () => { if (selectMode) toggleSelect(msg.id); });
+return wrap;
+
+}
 
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   const TIME_GROUP_SEC = 5 * 60;      // 5 分钟聚合阈值
@@ -8216,14 +8336,6 @@ HTML_CONTENT = r"""
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted) onResume(); });
 
-  document.body.classList.add('app-pre-intro');
-  // 等首屏消息真正渲染出来后再播一次入场（慢加载时不会被 180ms 兜底提前播完），最多兜底 1500ms
-  (function tryPlayIntro() {
-    if (appIntroPlayed) return;
-    if (allMessages.length) { playAppIntro(); return; }
-    appIntroPoll = setTimeout(tryPlayIntro, 40);
-  })();
-  appIntroFailsafe = setTimeout(playAppIntro, 1500);
   renderSearchGrid();
   renderDateQuick();
   syncSearchChrome();

@@ -607,3 +607,43 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
   - 收藏：图片行真实缩略图，点击后首帧 `#ivImg` 与行缩略图中心/宽度差 < 8px（cx 45 / w 18 / 比例 0.462 恒定），页码动画期间隐藏；关闭末帧与行缩略图差 < 3px，缩略图恢复可见、页码隐藏；桌面端同样通过。
   - 看图速度：开图 256ms、关闭 242ms、单击退出首帧响应 16ms；无 × 按钮、无 `pageerror`。
 - 未做真机复测：安装 `LinkDrop_v1.6.4_Android.apk` 后彻底重开 LinkDrop，验证进入自上而下入场、搜索/收藏真实缩略图与收藏看图动画、以及更快的开/退节奏；电脑端使用已运行的 `LinkDrop_v1.6.4_Windows.exe`。
+
+## 第二十一轮改动（v1.6.5，2026-12-25，Gemini 第三轮整改）
+
+### 用户反馈与录屏逐帧诊断
+- 用户原话：「我希望的图片不是缩略图而是直接的大图，直接按照主界面来，主界面支持搜索收藏界面也应该支持，一比一复刻即可。还有搜索界面下滑上方的根本就不是完全悬浮带了好大一片阴影，看怎么修比较好，我给建议是做成下拉栏，滑动的时候收上去，停下来的时候出现可以选择。进主界面的动画还是有点小问题，所有问题都在视频里记录」
+- 视频 `SVID_20261225_000113_1.mp4`（48fps，1080×2336，24.7s）读取真实帧时间戳（`CAP_PROP_POS_MSEC`）：入场在 `1.816s → 2.031s → 2.331s → 2.580s` 之间跳了 3 帧、近 **1 秒纯白屏**（截图实证），随后 UI 直接全部就位。
+  - 根因①：`body.app-pre-intro` 把 `.header`/`.top-fade`/`.chat`/`.input-area` 全部藏成 `opacity:0`，等 `loadHistory` 拉完 + 渲染完 + 图片解码后才显示 → 启动期间整页白屏。
+  - 根因②：v1.6.2 起图片按 `nw/nh` 写入固定宽高占位后，Chromium 在局域网快网下懒加载阈值覆盖几乎全部图片，首屏一次性请求解码 **28 张 1264×2736 截图**（每张约 13.8MB 位图），主线程忙约 1 秒；加上对带 `backdrop-filter: blur(22px)` 的顶栏/输入栏播透明度动画，光栅化重导致入场动画帧全掉。
+  - 根因③（搜索筛选栏）：`.search-head` 半透明玻璃胶囊（`rgba(255,255,255,0.78)` + blur）透出底下滚动文件名；`.search-grid` sticky 栏 `background:#F5F6F8` 实心灰底 + `margin:-8px -14px 0` 形成一大片灰块/阴影（截图实证）。
+- 继续同一 Gemini 对话（chatUrl `https://gemini.google.com/app/9faf31978950d1df`，耗时 655s），发送 `app.py` 22 段连续原文切片（59KB）+ 4 张视频关键截图，收到 15 段替换补丁；本地 `repair_patch.py`（comment/backtick 归一化对齐、HTML `<span>` 通配规则、自动恢复缩进）+ 13 处 NEW 字符串补回后，逐条 `count(old)==1`、无重叠、`py_compile` 与 `node --check` 通过落盘。
+- 本地审查额外修掉一处 Gemini 遗留 bug：`renderSearchResults` 仍保留旧版行点击监听（文字气泡点击复制后还会触发 `leaveSearchPageTo(locateMessage)` 跳页），已删除该冗余监听并传入 `buildResultRow(m, kw, searchResultListEl)`。
+
+### 改动内容
+1. **搜索与收藏 1:1 复刻主界面大图气泡与交互**：
+   - `buildResultRow(m, kw, scope)` 改为直接调用主界面渲染器 `createMessageNode(m, host)`；`#searchResultList` 与 `#favList` 渲染主界面同款 `.msg-wrap` 大图气泡（`max 210×250`，截图 115×250）、微信文件卡、文字气泡与 `.date-sep` 日期胶囊；新增 `.search-page .date-sep span` 样式防止自定义壁纸导致日期胶囊反白，隐藏 `.msg-check` 复选框。
+   - 点图气泡调用 `openImageViewer(msg, img, listEl)`：从该大图气泡共享元素飞出、遍历本列表图片、关闭精确飞回；`buildResultRow` 兼容点击气泡外侧留白也触发大图点击。
+   - 新增统一 `bindListBubbleContextMenu(listEl, mode)` 委托 `.msg-wrap`（消息用 `msgMap.get || allMessages.find` 双兜底，不受 `renderCurrentView` 清空 `msgMap` 影响）：手机端长按图片/文件弹 `showCtxBar`（保留主界面 转发/收藏切换/删除/多选，文件含打开文件地址，并附「定位原文位置」），长按文字用扩展了可选参数的 `enterTextSelect(msg, bubbleEl)` 直接在当前气泡唤醒蓝色水滴浮标；桌面端右键复用扩展后的 `showCtx(x, y, msg, rect, opts)`（含复制图片/复制文件/打开文件地址/另存为、选择文字等）+「定位原文位置」，多选回主聊天执行。
+   - `applyStarMark` 同步覆盖 `chatBox/searchResultListEl/favListEl` 的 `.msg-meta` 星标；`ivCollect` 补 `allMessages` 兜底。
+2. **搜索悬浮下拉筛选栏**：
+   - `.search-head` 改为高不透明白底 `rgba(255,255,255,0.98)` + 轻边框小柔影，加 `.search-page::before` 顶部安全区渐隐遮罩防文字穿到状态栏。
+   - `.search-grid` 去掉实心 `#F5F6F8` 背景与阴影，改 `position:absolute; top:calc(62px+safe)` 透明悬浮胶囊条（胶囊自身 0.96 白底圆角），`#searchBody` `padding-top` 调至 108px 避让；新增 `.search-grid.retracted`（`translate3d(0,-56px,0); opacity:0; pointer-events:none`，180ms 缓动）。
+   - 滚动逻辑：下滑 `dy>4 && st>12` 收起，上滑 `dy<-4` 展开；每次滚动清旧定时器并重排 **180ms 停滚后自动拉出**；日期面板展开（`isDatePanelOpen()`）时锁定常显不抖动；`openSearchPage`/`closeSearchPage` 通过 `resetSearchGridBar()` 重置为展开态并清理定时器。
+3. **入场零白屏 + 消除解码风暴**：
+   - 彻底移除 `app-pre-intro` 整页隐藏与 1500ms 轮询兜底，顶栏/输入栏/背景首帧即 `opacity:1` 可见；只在首次非 silent `loadHistory` 渲染完成后由 `playAppIntro()`（`appIntroPlayed` 锁死一次性）对 `.chat` 播一次 `chatIntroIn`（280ms `opacity 0→1` + `translateY(12px)→0`），300ms 清 class，不重播。
+   - `createMessageNode` 图片统一 `loading="lazy"` + `decoding="async"`（修正原来 `host !== chatBox` 用 `eager` 的问题），服务端图片先写 `dataset.src` 交由按滚动容器缓存的 `IntersectionObserver`（`root` 为 `chatBox` 或最近 `.search-body`，`rootMargin: 500px`）进入可视区附近才赋 `src`，宽高由 `nw/nh` 锁死占位不跳动；本地 Blob/pending 立即加载；点击尚未赋 `src` 的气泡会先补 `src` 再开看图。
+
+### 版本与产物
+- 版本 `v1.6.5`；Android `versionCode=38`、`versionName=1.6.5`。
+- Windows：`dist/LinkDrop_v1.6.5_Windows.exe`，19,865,620 字节，SHA-256 `3B2F66FFA4A46D8B3FCBD374804E68D22F555B75B0A63AA14CD16CEDF64F791E`。
+- Android：`dist/LinkDrop_v1.6.5_Android.apk`，423,541 字节，SHA-256 `0E8BB08205CE6ED9B6D8ED81EAF5EA6A0CDC19A2F934A24880DA13B35C0D3E92`。
+
+### 验证
+- 15 段 OLD 全部逐字唯一匹配、无重叠、无 `"""`；`py_compile`、内嵌 JS `node --check`、APK v2/v3 签名（`aapt2` 确认 versionCode 38 / 1.6.5）、PyInstaller EXE 构建全部通过。
+- Playwright 回归（手机带 Android UA `isDesktop=false` + 桌面 460×740，真实历史）：
+  - 入场：顶栏与输入栏 opacity 从 t=0 起恒为 1（`minChromeOpacity=1`，零白屏），消息渲染帧 `.chat` 从 `opacity 0 / translateY 12px` 淡入到 1，期间底部间距全程 0，结束后无 class/位移残留；`onResume`/`loadHistory(true)`/`renderCurrentView` 后不重播。
+  - 搜索图片：30 条结果为 `.msg-wrap`，28 条 `.img-bubble`（115×250 截图大图与 210×131 横图），点击打开预览首帧与气泡重合（比例 0.462）、关闭正常且缩略图恢复；手机长按横栏含「定位原文位置」；桌面右键含「复制图片/定位原文位置/收藏」；文字气泡点击仅复制留在搜索页，长按文字进入蓝色浮标选区（`selectable=true`）。
+  - 搜索下拉栏：初始展开 `opacity:1`、背景透明无底块；连续下滑时进入 `retracted`（opacity 0、上移 -56px、pointer-events none）；停手后自动拉回展开且可点击；日期面板打开时筛选栏保持 `opacity:1` 不抖动；`.search-head` 背景 `rgba(255,255,255,0.98)` 不透字。
+  - 收藏：显示主界面同款大图气泡（115×250），长按含「定位原文位置 / 取消收藏」，取消收藏后列表立即移除该条。
+  - 全程无 `pageerror`、无 `ivCloseBtn`。
+- 未做真机复测：安装 `LinkDrop_v1.6.5_Android.apk` 后彻底重开 LinkDrop，验证进入无白屏卡顿、搜索/收藏大图复刻、搜索筛选下拉栏滑收停出；电脑端使用已运行的 `LinkDrop_v1.6.5_Windows.exe`。
