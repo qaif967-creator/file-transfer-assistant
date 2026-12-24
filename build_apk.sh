@@ -3,7 +3,7 @@
 set -e
 
 # 可用环境变量覆盖默认值，方便本地/云端（GitHub Actions）复用
-ROOT="${ROOT:-/c/Users/25802/WorkBuddy/2026-12-13-14-06-43}"
+ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 SDK="${ANDROID_SDK:-/c/Users/25802/.workbuddy/binaries/android/sdk}"
 JDK="${JDK_HOME:-/c/Users/25802/.workbuddy/binaries/android/jdk-17.0.21.1+2}"
 BT="$SDK/build-tools/34.0.0"
@@ -11,15 +11,23 @@ ANDROID_JAR=$SDK/platforms/android-34/android.jar
 OUT=$ROOT/android/build_out
 JAVA="$JDK/bin/java.exe"
 JAVAC="$JDK/bin/javac.exe"
-APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.5.5_Android.apk}"
+APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.5.6_Android.apk}"
 ZXING_AAR="$ROOT/android/libs/zxing-android-embedded.aar"
 ZXING_JAR="$ROOT/android/libs/zxing-core.jar"
 ZXING_DIR="$OUT/zxing-aar"
 
+# Python 是原生 Windows 程序，给它的根目录必须是 Windows 盘符路径（cygpath -w 转换）
+if command -v cygpath >/dev/null 2>&1; then
+  ROOT_WIN="$(cygpath -w "$ROOT")"
+else
+  ROOT_WIN="$ROOT"
+fi
+export ROOT_WIN
+
 # 清理旧构建产物：build_out 是可再生的编译中间目录，用 Python 删规避 shell 的批量删除守卫
 python - <<'PY'
 import shutil, os
-root = os.environ.get('ROOT') or r'C:\Users\25802\WorkBuddy\2026-12-13-14-06-43'
+root = os.environ.get('ROOT_WIN') or os.getcwd()
 out = os.path.join(root, 'android', 'build_out')
 shutil.rmtree(out, ignore_errors=True)
 print('[clean] removed', out)
@@ -29,7 +37,7 @@ mkdir -p "$OUT/classes" "$OUT/dex"
 echo "[1/6] 编译资源"
 python - <<'PY'
 import os, zipfile
-root = os.environ.get('ROOT') or r'C:\Users\25802\WorkBuddy\2026-12-13-14-06-43'
+root = os.environ.get('ROOT_WIN') or os.getcwd()
 out = os.path.join(root, 'android', 'build_out')
 with zipfile.ZipFile(os.path.join(root, 'android', 'libs', 'zxing-android-embedded.aar')) as z:
     z.extractall(os.path.join(out, 'zxing-aar'))
@@ -71,7 +79,7 @@ echo "[4/6] 生成 dex"
 echo "[5/6] 合并 dex 进 APK"
 python - <<'PY'
 import zipfile, os
-root = os.environ.get("ROOT") or r"C:\Users\25802\WorkBuddy\2026-12-13-14-06-43"
+root = os.environ.get("ROOT_WIN") or os.getcwd()
 out = os.path.join(root, "android", "build_out")
 src = os.path.join(out, "app-unsigned.apk")
 dst = os.path.join(out, "app-with-dex.apk")

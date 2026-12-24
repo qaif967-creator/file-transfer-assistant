@@ -295,3 +295,49 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - `aapt2 dump badging` 确认包名 `com.filetransfer.app`、versionCode 13、versionName 1.4.0；`apksigner` 确认 v2 / v3 签名通过。
 - PyInstaller 6.22.3 + Python 3.13.14 构建 EXE 成功；未在运行时替换旧 v1.3.5 进程。
 - 未做 Android / iPhone 真机安装、软键盘与点击手感验收。
+
+## 第十一轮改动（v1.5.1–v1.5.5，2026-12-23）
+
+> 说明：v1.5.1–v1.5.5 在 WorkBuddy 中连续修改，2026-12-24 整理为基线提交 `e10d205`。
+
+- 修复 v1.5.0 Windows 包漏打 `python-multipart` 导致双击打不开：spec 显式 `collect_all('python_multipart')`，CI 安装依赖并增加打包后包内模块自检。
+- 手机扫码页 `QrScanActivity` 重做：微信式白色返回箭头、提示文字定位到取景框下方、状态栏/挖孔/导航栏沉浸适配、预测式返回跟手退出动画；`MainActivity` 扫码按钮文案改「扫一扫」并加转场动画（`android/res/anim/`）。
+- 桌面端文字气泡放开左键拖选复制（`.is-desktop .text-bubble`）；长按菜单重排：文字加「转发」、图片加「转发」（桌面端另有复制文件/另存为）、文件加「转发」。
+- 搜索页：头部加关闭 ×、有结果时常驻「清除筛选」、`exitSearchToCategory()` 一键回分类格子。
+- 收藏：曾改为「右缘浮标 + 右滑抽屉 + 遮罩」（该方案在 v1.5.6 中已按真机反馈撤掉）。
+
+## 第十二轮改动（v1.5.6，2026-12-24）
+
+### 手机端界面崩坏 / 看图放大裁切 / 右滑收藏失效（同一根因）
+- 根因：`#favPage` 关闭态 `transform: translateX(100%)` 向右溢出视口，而 `html` 没有 `overflow: hidden`，手机 WebView 把布局视口撑成 820×1774（真实 460×995）：页面可整体滚走（主界面只剩上截 + 灰底滚动条）、`window.innerWidth/innerHeight` 变大导致看图 `ivContentRect` 把图放大 1.78 倍裁切、右滑判断 `clientX >= innerWidth - 26` 永不成立。
+- 修复：`html { overflow: hidden; overscroll-behavior: none; }`；看图尺寸改用 `ivViewport()`（`#ivStage` 实测矩形）；收藏按方案 A 恢复手机端**全屏页**（从右滑入），删除右缘浮标 `.fav-grip`、遮罩 `.fav-scrim` 与 `favSwipe` 边滑手势（与安卓系统侧滑返回冲突且顶栏已有星标入口）。
+
+### 搜索日期与占位字
+- `handleBack()`：日期筛选结果页按返回 → 回到日期面板并保留已选日期高亮（日历不消失，直接可改选另一天）；再按返回才清日期收起日历；最后才退出搜索。
+- 有筛选胶囊时隐藏输入框的「搜索」placeholder，擦掉胶囊后恢复。
+
+### 手机端文字局部选择复制
+- 长按文字气泡 →「选择文字」：手机端把气泡内容换成同款样式 `readonly` textarea（`.text-select-area`，不弹键盘），交给 WebView 原生选区手柄拖动，支持只选其中一段；悬浮胶囊「复制选中」读取 `selectionStart/selectionEnd` 复制选区，退出后原气泡内容与宽度还原。桌面端保持原生选区。
+
+### 电脑端粘贴图片
+- 后端新增 Win32 剪贴板读图：优先 `PNG` 注册格式，其次 `CF_DIBV5` / `CF_DIB`，纯 Python 转 PNG（不引入 Pillow）；`DesktopApi.read_clipboard_image()` 写临时 PNG 并返回一次性 URL `/api/clipboard_image/{token}`。
+- 前端：输入框 Ctrl+V 走确定性路径（先图片后文本）；`paste` 事件拿不到 `clipboardData.files` 时回退后端读图；右键「粘贴」无文本时也回退读图；无内容提示「剪贴板里没有可粘贴的内容」。
+
+### 上传与构建修复
+- `reserve_upload_path()`：先判断最终文件是否存在再分配 ` (1)` 后缀，修复同名再次上传覆盖旧文件 / 目标被占用时 `os.replace` 失败（v1.5.5 日志 16:19 的上传失败）；上传异常日志补异常类型与详情。
+- `build_apk.sh`：`ROOT` 默认改为脚本所在目录，Python 清理块改用 `cygpath -w` 转换的 `ROOT_WIN`（修复旧路径写死导致清理失效/失败）。
+
+### 版本与产物
+- 候选版本 `v1.5.6`；Android `versionCode=29`、`versionName=1.5.6`。
+- Windows：`dist/LinkDrop_v1.5.6_Windows.exe`，19,844,664 字节，SHA-256 `56F3507C8E3D16AF52AED6F2E19EAD7CFE39C8448FEA6E13A9E7AE9C08A056D6`。
+- Android：`dist/LinkDrop_v1.5.6_Android.apk`，419,445 字节，SHA-256 `99129C29B94CE18303502B742C3838E6DC91F565A8E02C095B2234A72BF25EC4`。
+- 桌面已替换为 `LinkDrop_v1.5.6_Windows.exe` 并启动（8000 端口）；`LinkDrop_v1.5.6_Android.apk` 已复制到桌面。
+
+### 验证
+- Python `py_compile`、内嵌 JS `node --check`（Node 22.23.4）通过。
+- Playwright + 本机 Chrome 460×995 手机视口回归：`innerWidth/innerHeight/scrollWidth/scrollHeight` 均为 460×995、无横向溢出、无浮标/遮罩；看图第 6 张完整 contain（459.7×995）；收藏整页 460×995 从右滑入；搜索选 12月23日 → 胶囊出现且 placeholder 为空 → 返回日历保留 23 日高亮（`.is-selected`，状态「2026年12月23日」）→ 直接改选 22 日生效 → 再返回清日期收日历；文字选择态 readonly textarea 选区「partial」→ 复制选中 → 退出后气泡内容恢复。
+- 剪贴板读图单测（Python 3.13.14）：`SetImage` 320×200 → 读回 PNG 颜色正确；1920×1080 DIB → PNG 0.85s；`PNG` 注册格式直读成功。
+- 前端粘贴流程（pywebview API 桩）：输入框 Ctrl+V → 调 `read_clipboard_image` → fetch → 上传成图片消息（测试用临时数据目录，未污染桌面数据）。
+- `aapt2 dump badging`：包名 `com.filetransfer.app`、versionCode 29、versionName 1.5.6；`apksigner` v2/v3 签名通过。
+- PyInstaller 6.22.3 + Python 3.13.14 构建 EXE 成功；桌面 v1.5.6 实例启动后 `/api/info` 正常，页面含新特性标记（`text-select-area`、`ivViewport`、无 `fav-grip`）。
+- 未做真机复测：需把桌面 `LinkDrop_v1.5.6_Android.apk` 装到荣耀 400 上验证手机端界面、右滑/收藏全屏、看图、搜索日期、文字局部选择复制、电脑端 Ctrl+V 贴图。

@@ -8,6 +8,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -263,14 +264,17 @@ def reserve_upload_path(filename: str):
     for index in range(10000):
         suffix = "" if index == 0 else f" ({index})"
         final_name = f"{stem}{suffix}{dot}{ext}" if index else filename
+        final_path = RECEIVED_DIR / final_name
+        # 最终文件已存在（同名重复上传）就继续找下一个序号，绝不覆盖旧文件
+        if final_path.exists():
+            continue
         part = RECEIVED_DIR / (final_name + ".part")
         try:
             fd = os.open(str(part), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-            return os.fdopen(fd, "wb"), part, RECEIVED_DIR / final_name
+            return os.fdopen(fd, "wb"), part, final_path
         except FileExistsError:
-            # 正式文件已存在，或另一个上传正在使用这个临时文件。
-            if index == 0 or (RECEIVED_DIR / final_name).exists():
-                continue
+            # 另一个上传正在使用这个临时文件
+            continue
     raise RuntimeError("无法分配文件名，请稍后重试")
 
 
@@ -410,6 +414,25 @@ async def apple_touch_icon():
     )
 
 
+@app.get("/api/clipboard_image/{token}")
+async def clipboard_image(token: str):
+    """一次性取走电脑端剪贴板图片（DesktopApi.read_clipboard_image 生成的临时 PNG）"""
+    with _CLIPBOARD_TMP_LOCK:
+        path = _CLIPBOARD_TMP.pop(token, None)
+    if not path:
+        return Response(status_code=404)
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return Response(status_code=404)
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return Response(content=data, media_type="image/png")
+
+
 @app.get("/api/history")
 async def get_history(after_seq: int = 0):
     """after_seq>0 时只返回离线期间新增的消息，供断线重连 / 熄屏回来补拉"""
@@ -464,12 +487,12 @@ async def upload_file(
                 stream.write(chunk)
                 total_size += len(chunk)
         os.replace(part_path, save_path)
-    except Exception:
+    except Exception as exc:
         try:
             part_path.unlink(missing_ok=True)
         except OSError:
             pass
-        log(f"上传失败，已清理临时文件: {original_name}")
+        log(f"上传失败，已清理临时文件: {original_name}（{type(exc).__name__}: {exc}）")
         raise
     finally:
         await file.close()
@@ -683,6 +706,9 @@ HTML_CONTENT = r"""
   }
   button:disabled { cursor: default; opacity: .38; transform: none !important; }
   html, body { height: 100%; }
+  /* 锁死文档滚动：离屏的滑入页（搜索 / 收藏）绝不能把布局视口撑大，
+     否则手机 WebView 的 innerWidth / innerHeight 会被撑成整页宽高，看图、手势、滚动全部错位 */
+  html { overflow: hidden; overscroll-behavior: none; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     background: #E4E6EA;
@@ -1646,67 +1672,17 @@ HTML_CONTENT = r"""
     transform: translateY(6px);
     pointer-events: none;
   }
-  /* ===== 手机端收藏 = 右侧滑出抽屉：右缘右滑先露浮标，滑到位进收藏界面 =====
-     桌面端（>=860px）保持整页淡入，不走抽屉。 */
+  /* ===== 手机端收藏夹：整页从右侧滑入，桌面端（>=860px）保持整页淡入 ===== */
   #favPage {
-    left: auto;
-    width: 88%;
-    max-width: 360px;
-    border-radius: 22px 0 0 22px;
-    box-shadow: 0 0 44px rgba(30, 50, 90, 0.24);
     transform: translateX(100%);
+    transition: opacity .22s ease, transform .26s cubic-bezier(.22, 1, .36, 1), visibility .26s;
   }
-  /* 覆盖 .search-page.open 的 transform:none，让抽屉真正滑入 */
+  /* 覆盖 .search-page.open 的 transform:none，让收藏整页从右侧滑入 */
   #favPage.open { transform: translateX(0); }
   @media (min-width: 860px) {
-    #favPage {
-      left: 0;
-      width: auto;
-      max-width: none;
-      border-radius: 14px;
-      box-shadow: none;
-      transform: none;
-    }
+    #favPage { transform: translateY(10px); transition: opacity .22s ease, transform .22s ease, visibility .22s; }
     #favPage.open { transform: none; }
   }
-  /* 抽屉底下的暗色遮罩（点在抽屉外即关闭） */
-  .fav-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 259;
-    background: rgba(12, 22, 44, 0.34);
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity .22s ease, visibility .22s;
-  }
-  .fav-scrim.show { opacity: 1; visibility: visible; }
-  @media (min-width: 860px) { .fav-scrim { display: none; } }
-  /* 右缘浮标：平时只露一角，右滑时被拉出来，展开成星形胶囊 */
-  .fav-grip {
-    position: fixed;
-    z-index: 258;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%) translateX(62%);
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 11px 14px 11px 12px;
-    border-radius: 20px 0 0 20px;
-    background: var(--glass-bg, rgba(255, 255, 255, 0.92));
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.6));
-    box-shadow: -4px 0 18px rgba(40, 60, 110, 0.16);
-    color: #576B95;
-    font-size: 13px;
-    font-weight: 600;
-    transition: transform .14s ease;
-  }
-  .fav-grip.peeking { transition: none; }
-  .fav-grip.hidden { transform: translateY(-50%) translateX(125%); }
-  .fav-grip svg { width: 19px; height: 19px; fill: currentColor; flex-shrink: 0; }
-  @media (min-width: 860px) { .fav-grip { display: none; } }
   /* 与主页 .header 完全同款：同样位置、同样 48px 高、同样 26px 圆角与液态玻璃 */
   .search-head {
     position: absolute;
@@ -2091,6 +2067,32 @@ HTML_CONTENT = r"""
     cursor: text;
     box-shadow: none;
   }
+  /* 手机端局部选择：气泡内容换成同款 readonly textarea，走系统原生选区手柄拖选 */
+  .text-select-area {
+    display: block;
+    width: 100%;
+    min-width: 120px;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+    text-align: inherit;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: hidden;
+    resize: none;
+    box-shadow: none;
+    caret-color: transparent;
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
 
   /* 气泡下方浮动操作胶囊 */
   .select-pill {
@@ -2474,15 +2476,6 @@ HTML_CONTENT = r"""
     <div class="search-body" id="favBody">
       <div class="search-result-list show" id="favList"></div>
     </div>
-  </div>
-
-  <!-- 手机端收藏抽屉遮罩：抽屉打开时淡入，点击关闭 -->
-  <div class="fav-scrim" id="favScrim" onclick="closeFavPage()"></div>
-
-  <!-- 右缘收藏浮标：贴屏幕右缘只露一角，右滑时被拉出，滑到位打开收藏抽屉 -->
-  <div class="fav-grip" id="favGrip" aria-hidden="true">
-    <svg viewBox="0 0 24 24"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>
-    <span>收藏</span>
   </div>
 
   <button class="jump-bottom" id="jumpBottom" type="button" aria-label="回到底部" title="回到底部">
@@ -3281,8 +3274,19 @@ HTML_CONTENT = r"""
 
   // 按 naturalWidth / naturalHeight 算出 object-fit: contain 下图片真实渲染的内容矩形。
   // 注意不是整个容器矩形——否则落回气泡时最后一帧会有肉眼可见的"咔哒"跳变。
+  // 取看图舞台的真实尺寸：比 window.innerWidth/innerHeight 可靠，避免视口被撑大时把图算大
+  function ivViewport() {
+    const stage = document.getElementById('ivStage');
+    const r = stage && stage.getBoundingClientRect();
+    return {
+      w: (r && r.width) || window.innerWidth,
+      h: (r && r.height) || window.innerHeight
+    };
+  }
+
   function ivContentRect(nw, nh) {
-    const vw = window.innerWidth, vh = window.innerHeight;
+    const vp = ivViewport();
+    const vw = vp.w, vh = vp.h;
     const k = Math.min(vw / nw, vh / nh);
     const w = nw * k, h = nh * k;
     return { left: (vw - w) / 2, top: (vh - h) / 2, width: w, height: h };
@@ -3475,7 +3479,7 @@ HTML_CONTENT = r"""
 
   // 侧边两张图跟着轨道走；主图还要叠加自己的缩放 / 平移
   function ivApplyTrack() {
-    const vw = window.innerWidth;
+    const vw = ivViewport().w;
     const step = vw + IV_GAP;
     const prev = ivPrevEl(), next = ivNextEl(), img = ivImgEl();
     if (prev) {
@@ -3700,7 +3704,7 @@ HTML_CONTENT = r"""
     ivCancelRaf();
     ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
 
-    const step = window.innerWidth + IV_GAP;
+    const step = ivViewport().w + IV_GAP;
     const from = ivTrack;
     const to = -dir * step;
     if (old && document.body.contains(old)) old.style.visibility = '';
@@ -4033,7 +4037,7 @@ HTML_CONTENT = r"""
       if (axis === 'x') {
         if (ivScale > 1.02) {
           // 放大态：优先平移看细节，滑到图片边缘继续拖才切下一张
-          const maxTx = Math.max(0, (ivBase.width * ivScale - window.innerWidth) / 2);
+          const maxTx = Math.max(0, (ivBase.width * ivScale - ivViewport().w) / 2);
           let nx = startTx + dx;
           let over = 0;
           if (nx > maxTx) { over = nx - maxTx; nx = maxTx; }
@@ -4056,7 +4060,7 @@ HTML_CONTENT = r"""
       if (ivAnimating || ivSwiping || ivSheetOpen()) { pulling = false; startDist = 0; axis = null; return; }
       ivCancelRaf();
       const img = ivImgEl(), bg = ivBgEl();
-      const vw = window.innerWidth;
+      const vw = ivViewport().w;
 
       // —— 水平手势：切图或回弹 ——
       if (axis === 'x') {
@@ -4462,6 +4466,10 @@ HTML_CONTENT = r"""
         refreshSearchGridActive();
         renderSearchResults();
       });
+    }
+    // 有筛选胶囊时隐藏输入框的「搜索」占位字，避免和胶囊并排重复；擦掉胶囊后恢复
+    if (searchInputEl) {
+      searchInputEl.placeholder = searchChipsEl.children.length ? '' : '搜索';
     }
   }
 
@@ -5063,12 +5071,10 @@ HTML_CONTENT = r"""
     }, { passive: true });
   })();
 
-  // ===== 收藏夹（手机上是右侧滑出抽屉，桌面是整页；行样式跟搜索页一套皮）=====
+  // ===== 收藏夹（手机端整页从右滑入，桌面端整页淡入；行样式跟搜索页一套皮）=====
   const favState = { open: false };
   const favPageEl = document.getElementById('favPage');
   const favListEl = document.getElementById('favList');
-  const favScrimEl = document.getElementById('favScrim');
-  const favGripEl = document.getElementById('favGrip');
 
   function favItems() {
     return allMessages
@@ -5118,8 +5124,6 @@ HTML_CONTENT = r"""
       favPageEl.classList.add('open');
       favPageEl.setAttribute('aria-hidden', 'false');
     }
-    if (favScrimEl && !isDesktop) favScrimEl.classList.add('show');
-    if (favGripEl) favGripEl.classList.add('hidden');   // 抽屉打开后浮标让位
   }
 
   function closeFavPage() {
@@ -5129,8 +5133,6 @@ HTML_CONTENT = r"""
       favPageEl.classList.remove('open');
       favPageEl.setAttribute('aria-hidden', 'true');
     }
-    if (favScrimEl) favScrimEl.classList.remove('show');
-    if (favGripEl) favGripEl.classList.remove('hidden');
   }
 
   function locateMessage(id) {
@@ -5384,6 +5386,9 @@ HTML_CONTENT = r"""
     let copyBtnEl = null;
     let cachedText = '';
     let onToastCb = function() {};
+    let taEl = null;          // 手机端选择态：气泡里的 readonly textarea
+    let savedNodes = null;    // 进入选择态前气泡原有内容
+    let savedWidth = '';
 
     // 兼容局域网非 HTTPS 环境的剪贴板写入
     async function copyText(text) {
@@ -5417,9 +5422,15 @@ HTML_CONTENT = r"""
       return ok;
     }
 
-    // 安全读取当前气泡内实际选中的文字
+    // 安全读取当前气泡内实际选中的文字（手机端选择态读 readonly textarea 的选区）
     function getSelectedText(bubbleEl) {
       if (!bubbleEl) return '';
+      if (taEl && bubbleEl.contains(taEl)) {
+        const s = taEl.selectionStart, e = taEl.selectionEnd;
+        if (s == null || e == null || s === e) return '';
+        const txt = taEl.value.slice(Math.min(s, e), Math.max(s, e));
+        return txt && txt.trim() ? txt : '';
+      }
       const sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return '';
       const inBubble = (sel.anchorNode && bubbleEl.contains(sel.anchorNode)) ||
@@ -5442,6 +5453,45 @@ HTML_CONTENT = r"""
       } catch (err) {
         cachedText = '';
       }
+    }
+
+    // 手机端：把气泡内容换成同款 readonly textarea，交给 WebView 原生选区手柄，支持局部拖选
+    function enterMobileTextarea(bubbleEl) {
+      const text = bubbleEl.textContent || '';
+      const rect = bubbleEl.getBoundingClientRect();
+      savedNodes = document.createDocumentFragment();
+      while (bubbleEl.firstChild) savedNodes.appendChild(bubbleEl.firstChild);
+      savedWidth = bubbleEl.style.width;
+      if (rect.width > 0) bubbleEl.style.width = Math.round(rect.width) + 'px';
+      taEl = document.createElement('textarea');
+      taEl.className = 'text-select-area';
+      taEl.readOnly = true;
+      taEl.setAttribute('inputmode', 'none');
+      taEl.setAttribute('aria-label', '选择文字');
+      taEl.spellcheck = false;
+      taEl.value = text;
+      taEl.rows = 1;
+      bubbleEl.appendChild(taEl);
+      requestAnimationFrame(function() {
+        if (!taEl) return;
+        taEl.style.height = 'auto';
+        taEl.style.height = (taEl.scrollHeight + 1) + 'px';
+        positionPill();
+      });
+    }
+
+    function exitMobileTextarea() {
+      if (!taEl) return;
+      const bubbleEl = activeBubble;
+      if (bubbleEl) {
+        try { taEl.blur(); } catch (err) {}
+        if (taEl.parentNode === bubbleEl) bubbleEl.removeChild(taEl);
+        if (savedNodes) bubbleEl.appendChild(savedNodes);
+        bubbleEl.style.width = savedWidth || '';
+      }
+      taEl = null;
+      savedNodes = null;
+      savedWidth = '';
     }
 
     // 计算并更新浮动胶囊位置（默认贴在气泡下方，底部不够则翻到上方）
@@ -5514,6 +5564,8 @@ HTML_CONTENT = r"""
       const txt = getSelectedText(activeBubble);
       if (txt) {
         cachedText = txt;
+      } else if (taEl) {
+        cachedText = '';
       } else {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed) {
@@ -5578,13 +5630,26 @@ HTML_CONTENT = r"""
       pillEl.style.display = 'flex';
       positionPill();
 
-      // 下一帧落初始选区，避免刚关掉自定义菜单时焦点冲突
-      requestAnimationFrame(function() {
-        if (!activeBubble) return;
-        selectAllInside(activeBubble);
-        syncCopyBtn();
-        positionPill();
-      });
+      if (!isDesktop) {
+        // 手机端：换成 readonly textarea，原生选区手柄可拖动，支持只选其中一段复制
+        enterMobileTextarea(bubbleEl);
+        requestAnimationFrame(function() {
+          if (!activeBubble || !taEl) return;
+          try { taEl.focus({ preventScroll: true }); } catch (err) {}
+          try { taEl.setSelectionRange(0, taEl.value.length); } catch (err) {}
+          cachedText = getSelectedText(activeBubble) || taEl.value || '';
+          syncCopyBtn();
+          positionPill();
+        });
+      } else {
+        // 下一帧落初始选区，避免刚关掉自定义菜单时焦点冲突
+        requestAnimationFrame(function() {
+          if (!activeBubble) return;
+          selectAllInside(activeBubble);
+          syncCopyBtn();
+          positionPill();
+        });
+      }
 
       document.addEventListener('selectionchange', handleSelectionChange);
       document.addEventListener('pointerdown', handleDocPointerDown, true);
@@ -5596,6 +5661,7 @@ HTML_CONTENT = r"""
       if (!activeBubble) return;
       activeBubble.removeEventListener('click', handleBubbleClick);
       activeBubble.classList.remove('selectable');
+      if (taEl) exitMobileTextarea();
       activeBubble = null;
       cachedText = '';
 
@@ -5731,6 +5797,26 @@ HTML_CONTENT = r"""
     autoGrow();
   }
 
+  // 电脑端 EXE：通过后端直接读系统剪贴板图片（WebView2 拿不到 clipboardData.files 时兜底）
+  async function pasteClipboardImageFromDesktop() {
+    try {
+      const api = window.pywebview && window.pywebview.api;
+      if (!api || typeof api.read_clipboard_image !== 'function') return false;
+      const res = await api.read_clipboard_image();
+      if (!res || !res.ok || !res.url) return false;
+      const resp = await fetch(res.url, { cache: 'no-store' });
+      if (!resp.ok) return false;
+      const blob = await resp.blob();
+      if (!blob.size) return false;
+      const name = res.name || ('剪贴板图片_' + Date.now() + '.png');
+      const file = new File([blob], name, { type: 'image/png' });
+      uploadFiles([file]);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   async function pasteFromClipboard() {
     msgInput.focus();
     // ① EXE 窗口（pywebview）：直接走后端读系统剪贴板，零权限申请，点了就粘
@@ -5738,7 +5824,9 @@ HTML_CONTENT = r"""
       if (window.pywebview && window.pywebview.api && window.pywebview.api.read_clipboard_text) {
         const res = await window.pywebview.api.read_clipboard_text();
         if (res && res.ok && res.text) { insertAtCursor(res.text); return true; }
-        toast('剪贴板里没有可粘贴的文本');
+        // 没有文本：再试剪贴板里的图片（截图 / 复制的图片直接发出去）
+        if (await pasteClipboardImageFromDesktop()) return true;
+        toast('剪贴板里没有可粘贴的内容');
         return false;
       }
     } catch (err) {}
@@ -5749,7 +5837,7 @@ HTML_CONTENT = r"""
         if (text) { insertAtCursor(text); return true; }
       }
     } catch (err) {}
-    toast('剪贴板里没有可粘贴的文本');
+    toast('剪贴板里没有可粘贴的内容');
     return false;
   }
 
@@ -6334,11 +6422,45 @@ HTML_CONTENT = r"""
 
   // 支持 Ctrl+V 直接粘贴截图或文件
   window.addEventListener('paste', (e) => {
-    const files = e.clipboardData?.files;
-    if (files && files.length > 0) {
+    const cd = e.clipboardData;
+    let files = cd && cd.files ? Array.from(cd.files) : [];
+    if (!files.length && cd && cd.items) {
+      files = Array.from(cd.items)
+        .filter(it => it.kind === 'file')
+        .map(it => { try { return it.getAsFile(); } catch (err) { return null; } })
+        .filter(Boolean);
+    }
+    if (files.length > 0) {
       e.preventDefault();
       uploadFiles(files);
+      return;
     }
+    // 桌面 EXE：WebView2 拿不到图片文件时，回退到后端直接读系统剪贴板图片
+    const hasText = cd && Array.from(cd.types || []).includes('text/plain');
+    if (!hasText && hasDesktopApi()) {
+      e.preventDefault();
+      pasteClipboardImageFromDesktop().then(ok => {
+        if (!ok) toast('剪贴板里没有可粘贴的内容');
+      });
+    }
+  });
+
+  // 电脑端 EXE：输入框里按 Ctrl+V 走确定性路径（先看剪贴板图片，再读文本），
+  // 不依赖 WebView2 对剪贴板图片的 paste 事件支持
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (String(e.key || '').toLowerCase() !== 'v') return;
+    if (!hasDesktopApi() || !window.pywebview.api.read_clipboard_image) return;
+    if (document.activeElement !== msgInput) return;
+    e.preventDefault();
+    (async () => {
+      if (await pasteClipboardImageFromDesktop()) return;
+      try {
+        const res = await window.pywebview.api.read_clipboard_text();
+        if (res && res.ok && res.text) { insertAtCursor(res.text); return; }
+      } catch (err) {}
+      toast('剪贴板里没有可粘贴的内容');
+    })();
   });
 
   // 支持把系统里的文件拖进来发送（不显示任何提示浮层，避免拖出文件后残留）
@@ -6564,53 +6686,6 @@ HTML_CONTENT = r"""
   // 启动时把上次选的背景读回来；无论主背景是否存在，都正确初始化收藏夹跟随态。
   bgGet().then(blob => applyChatBg(blob || null)).catch(() => applyChatBg(null));
 
-  // ===== 右缘右滑收藏（仅手机）：先拉出浮标，滑过阈值松手进入收藏抽屉 =====
-  const FAV_EDGE_PX = 26;                 // 只有从屏幕最右缘起手才认这个手势
-  let favSwipe = null;                    // { x0, y0, active, dx }
-  function favThreshold() {
-    return Math.max(84, Math.min(170, Math.round(window.innerWidth * 0.3)));
-  }
-  document.addEventListener('touchstart', (e) => {
-    if (isDesktop) return;
-    if (favSwipe) return;
-    if (favState.open || searchState.open || selectMode) return;
-    const t = e.touches[0];
-    if (!t || t.clientX < window.innerWidth - FAV_EDGE_PX) return;
-    favSwipe = { x0: t.clientX, y0: t.clientY, active: false, dx: 0 };
-  }, { passive: true });
-
-  document.addEventListener('touchmove', (e) => {
-    if (!favSwipe) return;
-    const t = e.touches[0];
-    const dx = favSwipe.x0 - t.clientX;      // 向左滑为正
-    const dy = t.clientY - favSwipe.y0;
-    if (!favSwipe.active) {
-      if (dx > 8 && dx > Math.abs(dy)) favSwipe.active = true;   // 明显横滑才接管
-      else if (Math.abs(dy) > 14) { favSwipe = null; return; }   // 纵向滑动不抢
-    }
-    if (!favSwipe) return;
-    e.preventDefault();                       // 接管的横滑不再交给页面滚动
-    favSwipe.dx = Math.max(0, dx);
-    const p = Math.min(1, favSwipe.dx / favThreshold());
-    if (favGripEl) {                          // 浮标被「拉」出来，未到位松手会弹回
-      favGripEl.classList.add('peeking');
-      favGripEl.style.transform = 'translateY(-50%) translateX(' + (62 * (1 - p)) + '%)';
-    }
-  }, { passive: false });
-
-  function endFavSwipe() {
-    if (!favSwipe) return;
-    const done = favSwipe.active && favSwipe.dx >= favThreshold();
-    if (favGripEl) {
-      favGripEl.classList.remove('peeking');
-      favGripEl.style.transform = '';
-    }
-    favSwipe = null;
-    if (done) { haptic(); openFavPage(); }
-  }
-  document.addEventListener('touchend', endFavSwipe, { passive: true });
-  document.addEventListener('touchcancel', endFavSwipe, { passive: true });
-
   // ===== 系统返回键：先关浮层，主界面要连滑两次才退出 =====
   function handleBack() {
     if ((ctxMenu.style.display === 'block') || (editMenu.style.display === 'block')
@@ -6625,7 +6700,38 @@ HTML_CONTENT = r"""
     if (selectMode) { toggleSelectMode(false); return true; }
     if (favState.open) { closeFavPage(); return true; }
     if (searchState.open) {
-      // 有筛选/关键词时，返回先回到分类格子（避免误点分类后直接被打回主界面）
+      const introHidden = !!(searchIntroEl && searchIntroEl.style.display === 'none');
+      // 正在看筛选结果：返回先退回筛选面板，而不是直接把条件清空
+      if (searchActive() && introHidden) {
+        // 日期筛选：回到日历面板并保留已选日期高亮，直接就能改选另一天
+        if (searchState.dateStart || searchState.dateEnd) {
+          if (searchInputEl) { try { searchInputEl.blur(); } catch (err) {} }
+          setDatePanelOpen(true);
+          renderDateQuick();
+          if (searchResultListEl) { searchResultListEl.classList.remove('show'); searchResultListEl.innerHTML = ''; }
+          if (searchIntroEl) {
+            searchIntroEl.style.display = '';
+            searchIntroEl.classList.remove('search-back');
+            void searchIntroEl.offsetWidth;
+            searchIntroEl.classList.add('search-back');
+          }
+          refreshSearchGridActive();
+          return true;
+        }
+        exitSearchToCategory();
+        return true;
+      }
+      // 日期面板开着：先收起日历（有已选日期则一并清掉），回到分类格子
+      if (isDatePanelOpen()) {
+        if (searchState.dateStart || searchState.dateEnd || searchState.dateLabel) {
+          clearSearchDate();
+          searchState.batch = SEARCH_PAGE_SIZE;
+          renderDateQuick();
+        }
+        setDatePanelOpen(false);
+        refreshSearchGridActive();
+        return true;
+      }
       if (searchActive()) { exitSearchToCategory(); return true; }
       closeSearchPage();
       return true;
@@ -6885,6 +6991,168 @@ def set_clipboard_text(text: str) -> bool:
     return bool(ok)
 
 
+# ================= 剪贴板图片（电脑端 Ctrl+V / 右键粘贴图片） =================
+_CLIPBOARD_TMP = {}
+_CLIPBOARD_TMP_LOCK = threading.Lock()
+
+
+def _png_chunk(tag: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+
+def _encode_png_rgba(width: int, height: int, rgba: bytes) -> bytes:
+    """把逐行 RGBA 像素编码成 PNG，纯 Python 实现，不依赖 Pillow"""
+    stride = width * 4
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)  # 每行 filter type 0
+        raw.extend(rgba[y * stride:(y + 1) * stride])
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n"
+            + _png_chunk(b"IHDR", ihdr)
+            + _png_chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+            + _png_chunk(b"IEND", b""))
+
+
+def _dib_to_png(dib: bytes) -> bytes:
+    """把 Windows 剪贴板 CF_DIB / CF_DIBV5 字节转成 PNG（支持 24/32 位 BI_RGB、BI_BITFIELDS）"""
+    if len(dib) < 40:
+        return b""
+    hdr_size = struct.unpack_from("<I", dib, 0)[0]
+    width, height = struct.unpack_from("<ii", dib, 4)
+    bpp = struct.unpack_from("<H", dib, 14)[0]
+    compression = struct.unpack_from("<I", dib, 16)[0]
+    if width <= 0 or height == 0 or hdr_size < 40 or hdr_size > len(dib):
+        return b""
+    if bpp not in (24, 32) or compression not in (0, 3):
+        return b""
+    top_down = height < 0
+    w = width
+    h = abs(height)
+
+    # 颜色掩码：BI_BITFIELDS 的掩码紧跟在 40 字节头之后（V4/V5 头在偏移 40 处）
+    if compression == 3:
+        if len(dib) < 52:
+            return b""
+        masks = struct.unpack_from("<III", dib, 40)
+        palette_off = hdr_size + (12 if hdr_size == 40 else 0)
+    else:
+        masks = (0x00FF0000, 0x0000FF00, 0x000000FF)
+        palette_off = hdr_size
+
+    row_bytes = ((w * bpp + 31) // 32) * 4
+    if palette_off + row_bytes * h > len(dib):
+        return b""
+
+    def mask_val(mask, px):
+        if not mask:
+            return 0
+        shift = (mask & -mask).bit_length() - 1
+        bits = bin(mask >> shift).count("1")
+        v = (px & mask) >> shift
+        if bits < 8:
+            return v * 255 // ((1 << bits) - 1) if bits else 0
+        if bits > 8:
+            return (v >> (bits - 8)) & 0xFF
+        return v & 0xFF
+
+    rm, gm, bm = masks
+    fast_rgb = (rm == 0x00FF0000 and gm == 0x0000FF00 and bm == 0x000000FF)
+    out = bytearray(w * h * 4)
+    for y in range(h):
+        src_y = y if top_down else (h - 1 - y)
+        row = dib[palette_off + src_y * row_bytes: palette_off + (src_y + 1) * row_bytes]
+        dst = y * w * 4
+        if bpp == 24:
+            for x in range(w):
+                b, g, r = row[x * 3], row[x * 3 + 1], row[x * 3 + 2]
+                i = dst + x * 4
+                out[i] = r
+                out[i + 1] = g
+                out[i + 2] = b
+                out[i + 3] = 255
+        elif fast_rgb:
+            for x in range(w):
+                px = row[x * 4] | (row[x * 4 + 1] << 8) | (row[x * 4 + 2] << 16)
+                i = dst + x * 4
+                out[i] = (px >> 16) & 0xFF
+                out[i + 1] = (px >> 8) & 0xFF
+                out[i + 2] = px & 0xFF
+                out[i + 3] = 255
+        else:
+            for x in range(w):
+                px = struct.unpack_from("<I", row, x * 4)[0]
+                i = dst + x * 4
+                out[i] = mask_val(rm, px)
+                out[i + 1] = mask_val(gm, px)
+                out[i + 2] = mask_val(bm, px)
+                out[i + 3] = 255  # 剪贴板 32 位 DIB 的 alpha 常为 0，统一按不透明处理
+    return _encode_png_rgba(w, h, bytes(out))
+
+
+def read_clipboard_image_png():
+    """读取 Windows 剪贴板里的图片，返回 (png_bytes, 建议文件名)；没有图片返回 (None, '')"""
+    CF_DIB = 8
+    CF_DIBV5 = 17
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalSize.restype = ctypes.c_size_t
+    kernel32.GlobalSize.argtypes = [ctypes.c_void_p]
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.GetClipboardData.restype = ctypes.c_void_p
+    user32.GetClipboardData.argtypes = [ctypes.c_uint]
+    user32.IsClipboardFormatAvailable.argtypes = [ctypes.c_uint]
+    user32.RegisterClipboardFormatW.restype = ctypes.c_uint
+    user32.RegisterClipboardFormatW.argtypes = [ctypes.c_wchar_p]
+    cf_png = user32.RegisterClipboardFormatW("PNG")
+
+    opened = False
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            opened = True
+            break
+        time.sleep(0.1)
+    if not opened:
+        return None, ""
+
+    def read_format(cf):
+        h = user32.GetClipboardData(cf)
+        if not h:
+            return b""
+        size = kernel32.GlobalSize(h)
+        ptr = kernel32.GlobalLock(h)
+        if not ptr or not size:
+            if ptr:
+                kernel32.GlobalUnlock(h)
+            return b""
+        try:
+            return ctypes.string_at(ptr, size)
+        finally:
+            kernel32.GlobalUnlock(h)
+
+    try:
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        # ① 浏览器 / 截图工具常放的 PNG 注册格式，直接可用
+        if cf_png and user32.IsClipboardFormatAvailable(cf_png):
+            raw = read_format(cf_png)
+            if raw[:8] == b"\x89PNG\r\n\x1a\n":
+                return raw, f"剪贴板图片_{stamp}.png"
+        # ② CF_DIBV5 / CF_DIB：转成 PNG
+        for cf in (CF_DIBV5, CF_DIB):
+            if user32.IsClipboardFormatAvailable(cf):
+                raw = read_format(cf)
+                if raw:
+                    png = _dib_to_png(raw)
+                    if png:
+                        return png, f"剪贴板图片_{stamp}.png"
+        return None, ""
+    finally:
+        user32.CloseClipboard()
+
+
 def _get_window_form():
     """取 pywebview 主窗口的 WinForms 表单（它跑在 GUI 线程上，且拥有鼠标捕获）"""
     try:
@@ -7003,6 +7271,32 @@ class DesktopApi:
         except Exception as e:
             log(f"读取剪贴板失败: {e}")
             return {"ok": False, "text": "", "error": str(e)}
+
+    def read_clipboard_image(self):
+        """读取系统剪贴板里的图片（截图/复制的图片），写成临时 PNG 供页面一次性取走发送"""
+        try:
+            png, name = read_clipboard_image_png()
+            if not png:
+                return {"ok": False}
+            token = uuid.uuid4().hex
+            path = os.path.join(tempfile.gettempdir(), f"linkdrop_clip_{token}.png")
+            with open(path, "wb") as f:
+                f.write(png)
+            with _CLIPBOARD_TMP_LOCK:
+                # 顺手清理更早遗留的临时文件，最多保留最近 6 个
+                for old_token in list(_CLIPBOARD_TMP.keys())[:-5]:
+                    old_path = _CLIPBOARD_TMP.pop(old_token, None)
+                    if old_path:
+                        try:
+                            os.remove(old_path)
+                        except OSError:
+                            pass
+                _CLIPBOARD_TMP[token] = path
+            log(f"读取剪贴板图片: {name}，{len(png)} 字节")
+            return {"ok": True, "url": f"/api/clipboard_image/{token}", "name": name, "size": len(png)}
+        except Exception as e:
+            log(f"读取剪贴板图片失败: {e}")
+            return {"ok": False, "error": str(e)}
 
     def copy_text(self, text):
         """把文本写入系统剪贴板（免浏览器权限申请）"""
