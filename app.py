@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -300,6 +300,138 @@ def rel_path_of(path: Path) -> str:
         return path.name
 
 
+# ================= 图片宽高（纯标准库读文件头，供前端首屏直接按最终尺寸占位，避免图片加载时列表高度跳变） =================
+_DIM_CACHE: dict = {}
+
+
+def _jpeg_dims(f):
+    """读 JPEG 的 SOF 宽高与 EXIF 方向；失败返回 (0, 0, 1)"""
+    w = h = 0
+    orientation = 1
+    f.seek(2)
+    while True:
+        b = f.read(1)
+        if not b:
+            break
+        if b != b"\xff":
+            continue
+        m = f.read(1)
+        while m == b"\xff":
+            m = f.read(1)
+        if not m:
+            break
+        code = m[0]
+        if code in (0xd8, 0x01) or 0xd0 <= code <= 0xd7:
+            continue
+        if code in (0xd9, 0xda):
+            break
+        seg = f.read(2)
+        if len(seg) < 2:
+            break
+        ln = struct.unpack(">H", seg)[0]
+        if ln < 2:
+            break
+        if code in (0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf):
+            data = f.read(5)
+            if len(data) == 5:
+                h, w = struct.unpack(">HH", data[1:5])
+            break
+        if code == 0xe1 and ln - 2 <= 65533:
+            data = f.read(ln - 2)
+            idx = data.find(b"Exif\x00\x00")
+            if idx >= 0:
+                tiff = data[idx + 6:]
+                try:
+                    endian = "<" if tiff[:2] == b"II" else ">"
+                    off = struct.unpack(endian + "I", tiff[4:8])[0]
+                    cnt = struct.unpack(endian + "H", tiff[off:off + 2])[0]
+                    for k in range(min(cnt, 64)):
+                        e = off + 2 + k * 12
+                        tag = struct.unpack(endian + "H", tiff[e:e + 2])[0]
+                        if tag == 0x0112:
+                            orientation = struct.unpack(endian + "H", tiff[e + 8:e + 10])[0]
+                            break
+                except Exception:
+                    pass
+        else:
+            f.seek(ln - 2, 1)
+    return w, h, orientation
+
+
+def image_dimensions(path):
+    """读取图片文件头拿显示宽高（已考虑 EXIF 旋转）；不支持或损坏返回 (0, 0)"""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(32)
+            if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n":
+                w, h = struct.unpack(">II", head[16:24])
+                return int(w), int(h)
+            if head[:6] in (b"GIF87a", b"GIF89a"):
+                w, h = struct.unpack("<HH", head[6:10])
+                return int(w), int(h)
+            if head[:2] == b"BM" and len(head) >= 26:
+                w, h = struct.unpack("<ii", head[18:26])
+                return abs(int(w)), abs(int(h))
+            if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+                f.seek(12)
+                chunk = f.read(18)
+                if len(chunk) >= 18:
+                    fourcc = chunk[:4]
+                    if fourcc == b"VP8 ":
+                        if chunk[11:14] == b"\x9d\x01\x2a":
+                            w, h = struct.unpack("<HH", chunk[14:18])
+                            return int(w & 0x3FFF), int(h & 0x3FFF)
+                    elif fourcc == b"VP8L" and chunk[8] == 0x2F:
+                        b0, b1, b2, b3 = chunk[9:13]
+                        w = 1 + (((b1 & 0x3F) << 8) | b0)
+                        h = 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6))
+                        return int(w), int(h)
+                    elif fourcc == b"VP8X":
+                        w = 1 + int.from_bytes(chunk[12:15], "little")
+                        h = 1 + int.from_bytes(chunk[15:18], "little")
+                        return w, h
+                return 0, 0
+            if head[:2] == b"\xff\xd8":
+                w, h, ori = _jpeg_dims(f)
+                if w > 0 and h > 0 and ori in (5, 6, 7, 8):
+                    w, h = h, w
+                return int(w), int(h)
+    except Exception:
+        pass
+    return 0, 0
+
+
+def enrich_image_dims(messages):
+    """给缺少 nw/nh 的图片消息补上宽高（按文件缓存，历史接口和上传返回共用）"""
+    if not isinstance(messages, list):
+        return messages
+    for m in messages:
+        if not isinstance(m, dict) or m.get("type") != "image":
+            continue
+        if int(m.get("nw") or 0) > 0 and int(m.get("nh") or 0) > 0:
+            continue
+        sn = m.get("saved_name")
+        if not sn:
+            continue
+        path = resolve_saved(sn)
+        if path is None:
+            continue
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        key = (str(path), st.st_size, st.st_mtime_ns)
+        wh = _DIM_CACHE.get(key)
+        if wh is None:
+            wh = image_dimensions(path)
+            if len(_DIM_CACHE) > 4000:
+                _DIM_CACHE.clear()
+            _DIM_CACHE[key] = wh
+        if wh[0] > 0 and wh[1] > 0:
+            m["nw"], m["nh"] = wh[0], wh[1]
+    return messages
+
+
 # ================= WebSocket 连接管理（多设备在线） =================
 class ConnectionManager:
     def __init__(self):
@@ -439,6 +571,7 @@ async def clipboard_image(token: str):
 async def get_history(after_seq: int = 0):
     """after_seq>0 时只返回离线期间新增的消息，供断线重连 / 熄屏回来补拉"""
     messages = load_history()
+    enrich_image_dims(messages)   # 图片消息带上 nw/nh，手机首屏按最终尺寸占位，滚动不会跑偏
     if after_seq > 0:
         return [m for m in messages if int(m.get("seq") or 0) > after_seq]
     return messages
@@ -572,6 +705,10 @@ async def upload_file(
         "ts": int(time.time()),
         "timestamp": time.strftime("%H:%M"),
     }
+    if is_image:
+        dw, dh = image_dimensions(save_path)
+        if dw > 0 and dh > 0:
+            msg["nw"], msg["nh"] = dw, dh
     append_message(msg)
     await manager.broadcast(msg)
     return {"status": "ok", "message": msg}
@@ -2756,6 +2893,8 @@ HTML_CONTENT = r"""
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
+  // 刷新/重载时不要让浏览器恢复旧滚动位置：聊天首屏统一由 loadHistory 贴到底部
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (err) {}
   // ===== 设备身份：ID / 名称 / 类型（多设备在线同步用）=====
   const urlParams = new URLSearchParams(location.search);
   // Safari 隐私限制或 WebView 禁用存储时退回内存，不能让整个脚本中止初始化。
@@ -2782,7 +2921,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.6.1';
+  const PAGE_VERSION = '1.6.2';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -2935,6 +3074,7 @@ HTML_CONTENT = r"""
       if (generation !== wsGeneration || socket !== ws) return;
       let msg;
       try { msg = JSON.parse(e.data); } catch (err) { return; }
+      applyMsgDims(msg);
       if (msg.type === 'online_devices') { renderDevices(msg.devices || []); return; }
       if (msg.type === 'background') {
         if (msg.sender_id && msg.sender_id === senderId) return;   // 自己刚改过，本地已应用
@@ -2992,6 +3132,13 @@ HTML_CONTENT = r"""
     chatBox.appendChild(state);
   }
 
+  // 服务端算好的图片宽高（历史 / 新消息都带）：同步到本地字段，供气泡首屏占位和看图使用
+  function applyMsgDims(m) {
+    if (!m || m.type !== 'image') return;
+    if (!(m._nw > 0) && m.nw > 0) m._nw = m.nw;
+    if (!(m._nh > 0) && m.nh > 0) m._nh = m.nh;
+  }
+
   // 全量加载历史（启动时）
   async function loadHistory(silent) {
     let list = [];
@@ -3012,10 +3159,19 @@ HTML_CONTENT = r"""
       if (m && m.id) merged.set(m.id, m);
     });
     allMessages = Array.from(merged.values()).concat(pending);
-    allMessages.forEach(m => { if (m.id) knownMessageIds.add(m.id); });
+    allMessages.forEach(m => { applyMsgDims(m); if (m && m.id) knownMessageIds.add(m.id); });
     renderCurrentView();
     if (!chatBox.classList.contains('content-in')) chatBox.classList.add('content-in');
-    if (!searchState.open && (!silent || isNearBottom())) scrollToBottom(false);
+    if (!searchState.open) {
+      if (!silent) {
+        // 首屏进入：强制贴底到布局稳定（懒加载图片/解码期间也不允许滚动位置漂到中间）
+        startBottomPin(1800);
+        scrollToBottom(false);
+      } else if (isNearBottom()) {
+        startBottomPin(900);
+        scrollToBottom(false);
+      }
+    }
   }
 
   // 增量补拉：熄屏 / 断线回来，只取最后一条消息之后的新内容，按 msg.id 去重
@@ -3031,6 +3187,7 @@ HTML_CONTENT = r"""
       const follow = !searchState.open && isNearBottom();
       list.forEach(m => {
         if (!m || !m.id) return;
+        applyMsgDims(m);
         knownMessageIds.add(m.id);
         if (allMessages.some(item => item.id === m.id)) return;
         allMessages.push(m);
@@ -3426,10 +3583,10 @@ HTML_CONTENT = r"""
   // 所以不会出现"飞完再替换"那一瞬间的闪烁割裂。
   const IV_EASE = 'cubic-bezier(0.28, 0.84, 0.42, 1)';      // 切图 / 浮层辅动画
   const IV_EXIT_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';     // 切图 / 浮层：自然减速拖尾
-  const IV_OPEN_MS = 250;        // 打开预览：缩略图 → 完整图（微信式 ease-out，见 ivCurve）
-  const IV_OPEN_BG_MS = 180;     // 打开预览：黑底淡入（比图片更快到位）
-  const IV_EXIT_MS = 240;        // 关闭预览：图片飞回缩略图
-  const IV_EXIT_BG_MS = 200;     // 关闭预览：黑底淡出
+  const IV_OPEN_MS = 280;        // 打开预览：缩略图 → 完整图（微信式柔和减速，见 ivOpenCurve）
+  const IV_OPEN_BG_MS = 200;     // 打开预览：黑底淡入（比图片更快到位）
+  const IV_EXIT_MS = 260;        // 关闭预览：图片飞回缩略图（轻起 → 加速 → 柔和落地，见 ivCloseCurve）
+  const IV_EXIT_BG_MS = 240;     // 关闭预览：黑底淡出（跟随回缩进度，不会提前露底）
   const IV_SWIPE_MS = 260;
   const IV_GAP = 16;              // 相邻图片之间的黑色间隔
   const IV_AXIS_LOCK = 8;         // 移动超过 8px 立刻锁定本次手势轴向
@@ -3537,22 +3694,29 @@ HTML_CONTENT = r"""
       return sy(t);
     };
   }
-  const ivCurve = ivMakeEase(0.2, 0, 0, 1);
+  // 打开：柔和减速（类 easeOutQuad）—— 起步不猛冲、中段持续移动、落地不拖尾；
+  // 关闭：轻起 → 加速回缩 → 柔和落地（类 easeInOut），两个方向都不再出现"一闪到顶再慢慢挪"的怪节奏
+  const ivOpenCurve = ivMakeEase(0.25, 0.46, 0.45, 0.94);
+  const ivCloseCurve = ivMakeEase(0.4, 0.05, 0.3, 1);
 
   // 共享元素过渡引擎（微信式）：
   // 用 requestAnimationFrame 手动插值「中心 x / 中心 y / 宽度」，图片元素按 contain 基准框摆好，
   // 只写 translate3d + 单一 scale —— 元素比例恒等于原图比例，任何时刻都不会变形；
   // 目标矩形每帧实时读取（聊天布局中途变化也能准确落点）；到达终点后多停一帧再交给调用方同帧切换，肉眼无跳变。
+  // 关键：动画时钟从「起始帧真正画出来之后」的第一帧 rAF 才开始计时，
+  // 避免首帧解码/纹理上传/隐藏顶栏卡顿几十毫秒时，第一帧画面就跳到半路（真机上看起来像"闪一下就进去"）。
   function ivFly(el, base, from, targetFn, opts) {
     return new Promise(resolve => {
-      const duration = opts.duration || 260;
+      const duration = opts.duration || 280;
       const bgDuration = opts.bgDuration || duration;
+      const curve = opts.curve || ivOpenCurve;
+      const bgCurve = opts.bgCurve || curve;
       const bgFrom = opts.bgFrom != null ? opts.bgFrom : 1;
       const bgTo = opts.bgTo != null ? opts.bgTo : 1;
       const bg = ivBgEl();
       const baseCx = base.left + base.width / 2;
       const baseCy = base.top + base.height / 2;
-      const t0 = performance.now();
+      let t0 = 0;
       let done = false;
       let raf = 0;
       let timeoutId = 0;
@@ -3575,10 +3739,10 @@ HTML_CONTENT = r"""
       };
       const step = (now) => {
         if (done) return;
-        const elapsed = now - t0;
+        const elapsed = Math.max(0, now - t0);
         const p = Math.min(1, elapsed / duration);
         const pb = Math.min(1, elapsed / bgDuration);
-        write(ivCurve(p), ivCurve(pb));
+        write(curve(p), bgCurve(pb));
         if (p >= 1 && pb >= 1) {
           // 终点帧先画出来，下一帧再交接（同位置换成缩略图/结束预览），避免最后一帧错位
           raf = requestAnimationFrame(finish);
@@ -3586,9 +3750,16 @@ HTML_CONTENT = r"""
         }
         raf = requestAnimationFrame(step);
       };
+      // 先同步写起始状态；下一帧 rAF（begin，绘制前）记下起点时间，浏览器这一帧画出的就是精确的起始画面；
+      // 再下一帧才真正开始推进——首帧即便卡顿也不会吞掉动画进度。
       write(0, 0);
-      raf = requestAnimationFrame(step);
-      timeoutId = setTimeout(() => { write(1, 1); finish(); }, duration + bgDuration + 500);
+      raf = requestAnimationFrame((now) => {
+        if (done) return;
+        t0 = now;
+        write(0, 0);
+        raf = requestAnimationFrame(step);
+      });
+      timeoutId = setTimeout(() => { write(1, 1); finish(); }, duration + bgDuration + 700);
     });
   }
 
@@ -4041,7 +4212,7 @@ HTML_CONTENT = r"""
           : { cx: baseCx, cy: baseCy, w: toRect.width * 0.94 };
         const target = { cx: baseCx, cy: baseCy, w: toRect.width };
         await ivFly(img, toRect, from, () => target, {
-          duration: IV_OPEN_MS, bgFrom: 0, bgTo: 1, bgDuration: IV_OPEN_BG_MS
+          duration: IV_OPEN_MS, bgFrom: 0, bgTo: 1, bgDuration: IV_OPEN_BG_MS, curve: ivOpenCurve
         });
       } else {
         // 图片始终加载失败：黑底淡入兜底，不无限等待
@@ -4163,13 +4334,13 @@ HTML_CONTENT = r"""
           return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width };
         };
         await ivFly(img, base, from, targetFn, {
-          duration: IV_EXIT_MS, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS
+          duration: IV_EXIT_MS, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS, curve: ivCloseCurve
         });
       } else {
         // 没有缩略图 / 缩略图在屏幕外：原地等比缩小并淡出，聊天列表保持原地不动
         const targetFn = () => ({ cx: baseCx, cy: baseCy, w: from.w * 0.82 });
         await ivFly(img, base, from, targetFn, {
-          duration: 200, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS
+          duration: 200, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS, curve: ivCloseCurve
         });
         img.style.opacity = '0';
       }
@@ -6568,6 +6739,8 @@ HTML_CONTENT = r"""
   });
   let stickBottom = true;          // 用户是否停在底部：软键盘/尺寸变化时据此保持贴底
   let forceFollowNext = false;     // 自己刚发出消息：回显时强制滚到底
+  let bottomPinUntil = 0;          // >0：启动/加载历史期间强制贴底（等图片、字体布局稳定），用户一碰就停
+  let bottomPinRaf = 0;
   chatBox.addEventListener('scroll', () => { closeCtx(); stickBottom = isNearBottom(); updateJumpBottom(); });
 
   // ===== 输入框长按：完全交给系统原生菜单（复制/粘贴/全选），只补一下震动 =====
@@ -6582,7 +6755,7 @@ HTML_CONTENT = r"""
     if (!jumpBottom) return;
     const away = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight > 80;
     const uploadShowing = document.getElementById('uploadBar').style.display === 'block';
-    const show = away && !selectMode && !document.body.classList.contains('viewer-lock') && !uploadShowing;
+    const show = away && !bottomPinUntil && !selectMode && !document.body.classList.contains('viewer-lock') && !uploadShowing;
     jumpBottom.classList.toggle('show', show);
   }
   if (jumpBottom) {
@@ -6798,24 +6971,29 @@ HTML_CONTENT = r"""
       img.src = msg._localUrl
               || (msg._pending ? URL.createObjectURL(msg._file)
                                : `/files/${encodeURIComponent(msg.saved_name)}?inline=1`);
-      // 本机发出的图片已知宽高时先按最终展示尺寸占位，避免图片解码前后气泡高度跳变造成闪烁
-      if (msg._localUrl && msg._nw > 0 && msg._nh > 0) {
-        const k = Math.min(1, 210 / msg._nw, 250 / msg._nh);
-        const dw = Math.round(msg._nw * k);
-        const dh = Math.round(msg._nh * k);
+      // 宽高已知（本机发送，或服务端历史带回的 nw/nh）时首屏就按最终展示尺寸占位：
+      // 懒加载图片解码前后气泡高度完全一致，加载时不会高度跳变把滚动位置顶跑
+      const dimW = msg._nw || msg.nw || 0;
+      const dimH = msg._nh || msg.nh || 0;
+      if (dimW > 0 && dimH > 0) {
+        const k = Math.min(1, 210 / dimW, 250 / dimH);
+        const dw = Math.max(1, Math.round(dimW * k));
+        const dh = Math.max(1, Math.round(dimH * k));
         img.width = dw;
         img.height = dh;
         img.style.width = dw + 'px';
         img.style.height = dh + 'px';
       }
-      // 图片加载完高度才确定，必须再滚一次，否则发大图会停在旧位置
+      // 图片加载完高度才确定（宽高未知的老图片），必须再贴底一次，否则会停在旧位置
       img.addEventListener('load', () => {
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
           msg._nw = img.naturalWidth;
           msg._nh = img.naturalHeight;
         }
         if (host !== chatBox) return; // 主聊天流之外的渲染不改变阅读位置
-        if (!msg._pending && isNearBottom()) scrollToBottom(true);
+        if (msg._pending) return;
+        if (bottomPinUntil) { pinBottomNow(); return; }
+        if (isNearBottom()) scrollToBottom(true);
       });
       bubble.appendChild(img);
       if (!msg._pending) bubble.dataset.drag = JSON.stringify([msg.saved_name]);
@@ -6996,6 +7174,7 @@ HTML_CONTENT = r"""
 
   function renderMessage(msg, animate, follow, receive, force) {
     // 默认是历史 / 筛选渲染：绝不自动接收，也不强制滚动。
+    applyMsgDims(msg);
     follow = follow === true;
     receive = receive === true;
     force = force === true;
@@ -7010,9 +7189,45 @@ HTML_CONTENT = r"""
     return node;
   }
 
+  function pinBottomNow() {
+    // 注意 .chat 配了 scroll-behavior:smooth，直接赋 scrollTop 会变成慢速动画；
+    // 临时把行内 scroll-behavior 压成 auto，保证每一帧都是无动画的精确贴底
+    const prevBehavior = chatBox.style.scrollBehavior;
+    chatBox.style.scrollBehavior = 'auto';
+    chatBox.scrollTop = chatBox.scrollHeight;
+    chatBox.style.scrollBehavior = prevBehavior;
+    updateJumpBottom();
+  }
+
+  function stopBottomPin() {
+    bottomPinUntil = 0;
+    if (bottomPinRaf) { cancelAnimationFrame(bottomPinRaf); bottomPinRaf = 0; }
+    updateJumpBottom();
+  }
+
+  // 启动 / 重新载入历史时贴底：每帧钉在底部直到布局稳定（或超时）；用户一触摸/滚轮就立刻交还控制权
+  function startBottomPin(ms) {
+    bottomPinUntil = performance.now() + (ms || 1500);
+    pinBottomNow();
+    if (bottomPinRaf) return;
+    const tick = () => {
+      bottomPinRaf = 0;
+      if (!bottomPinUntil) return;
+      pinBottomNow();
+      if (performance.now() < bottomPinUntil) bottomPinRaf = requestAnimationFrame(tick);
+      else bottomPinUntil = 0;
+    };
+    bottomPinRaf = requestAnimationFrame(tick);
+  }
+  ['touchstart', 'mousedown', 'wheel'].forEach(ev => {
+    chatBox.addEventListener(ev, () => { if (bottomPinUntil) stopBottomPin(); }, { passive: true });
+  });
+
   function scrollToBottom(smooth) {
     // 看图开/关过渡期间锁死聊天滚动：目标缩略图一旦被滚走，飞行落点就会错位割裂
     if (ivAnimating || ivClosing) return;
+    // 首屏贴底期间一律用无动画的精确贴底（scroll-behavior:smooth 下平滑滚动会被后续布局变化甩开）
+    if (bottomPinUntil) { pinBottomNow(); return; }
     // 等 DOM 真正布局完再滚，否则新气泡/图片高度还没算进去
     requestAnimationFrame(() => {
       try {
