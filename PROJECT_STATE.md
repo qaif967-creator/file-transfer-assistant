@@ -341,3 +341,48 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - `aapt2 dump badging`：包名 `com.filetransfer.app`、versionCode 29、versionName 1.5.6；`apksigner` v2/v3 签名通过。
 - PyInstaller 6.22.3 + Python 3.13.14 构建 EXE 成功；桌面 v1.5.6 实例启动后 `/api/info` 正常，页面含新特性标记（`text-select-area`、`ivViewport`、无 `fav-grip`）。
 - 未做真机复测：需把桌面 `LinkDrop_v1.5.6_Android.apk` 装到荣耀 400 上验证手机端界面、右滑/收藏全屏、看图、搜索日期、文字局部选择复制、电脑端 Ctrl+V 贴图。
+
+## 第十三轮改动（v1.5.7，2026-12-24）
+
+### 发消息后自动滚到底 / 回底箭头放宽
+- `sendText()` 发完立即滚底并置 `forceFollowNext`，WS 回显自己消息或刚点过发送时强制跟随（`renderMessage` 新增 `force` 参数），不再因软键盘压矮聊天区导致 `isNearBottom()` 变 false 而看不到新消息。
+- 窗口/可视视口 resize 与 `ResizeObserver(chatBox)`：输入框聚焦或原本在底部时保持贴底；输入框 focus 后延迟补滚一次。
+- 回底箭头触发阈值从「离底超过一整屏」改为「离底 > 80px」，新消息渲染与滚底后都刷新。
+
+### 收藏界面
+- 点击收藏条目直接打开：图片 → 全屏看图（以收藏图片列表左右切图，无缩略图时原地淡入/淡出，`openImageViewer` 支持 `presetList` 与空 `thumb`）；文件 → `openWithSystem` 直接打开；文字 → 直接复制。
+- 删除收藏页顶栏数字胶囊（`favCount` / `.fav-count`）。
+
+### 搜索界面
+- 筛选胶囊改为只读标签（去掉小 ×，不可点）。
+- 分类筛选栏移出 `#searchIntro` 成为 `.search-body` 直接子元素并 `position: sticky; top: -8px` 吸顶（悬浮搜索栏正下方），选中分类/日期后筛选栏与日历面板常驻、结果接在下方，可直接切换筛选；`renderSearchResults()` 不再隐藏筛选区。
+- 删除「清除筛选」条（`.search-clear-bar`）和空态里的「清除筛选」按钮。
+- 右侧 × 与返回键统一：有筛选/日历展开时先清空关键词+分类+日期并留在搜索页，已无任何条件时再关闭搜索页。
+
+### 手机端文字自绘浮标选择
+- 真机上 readonly textarea 原生手柄不可用，改为自绘选区：不替换气泡内容，按文本节点累计字符偏移；`window.getSelection()` Range 高亮（绿色 `::selection`）；首尾各一个 44px 可拖动浮标（`.tsel-layer` / `.tsel-handle` / `.tsel-knob`）。
+- 浮标使用 Pointer Events + `caretRangeFromPoint` 把手指位置换算为字符偏移，实时更新选区/浮标/复制按钮；胶囊为「复制选中 / 全选 / 完成」；选择态下拦截系统右键菜单；点外部退出，滚动/缩放重算浮标位置。
+
+### 文件卡片与顶栏图标
+- 手机端文件卡片的「打开文件地址」按钮、桌面端文件卡片的「复制文件 / 打开所在文件夹」按钮全部移除，统一收进长按/右键菜单（桌面端：复制文件/打开所在文件夹/另存为；手机端：打开文件地址）；卡片点击仍是打开文件。
+- 顶栏连接按钮区分图标：电脑端二维码图标（title 手机扫码连接），手机端扫一扫图标（title 扫一扫），由 `body.is-desktop` + CSS 切换。
+
+### 聊天背景全设备同步
+- 服务端新增 `GET/POST/DELETE /api/background`（文件 `BASE_DIR/chat_bg.jpg`，原子写盘），上传/清除后 WS 广播 `{type:"background", action, sender_id}`；`/api/info` 新增 `version`。
+- 前端：IndexedDB 缓存先秒显，再 `syncBackgroundFromServer()` 以服务器为准；首次升级时若服务器无背景而本地有旧缓存 → 自动上传播种（`localStorage.ft_bg_synced` 标记），之后 404 视为被其他设备清空；WS 收到 background 事件（跳过自己）立即同步；WS 重连 / 回前台都重新对齐；手机选图压缩后 POST 上传、恢复默认则 DELETE。
+
+### 扫码页仿微信
+- `QrScanActivity` 重做：移除黑色顶栏（标题/返回箭头），相机预览全屏铺满并延伸到状态栏背后（沉浸状态栏白色图标）；隐藏 ZXing 自带取景框与红线；左上角半透明圆形 × 关闭，右上角半透明圆形手电筒开关（`setTorchOn/Off`，关闭白色闪电、开启黄色闪电，pause 时自动关灯）；底部保留提示胶囊并避让导航栏；保留预测式返回跟手退出动画。
+
+### 页面版本自检
+- 页面常量 `PAGE_VERSION='1.5.7'`，WS 连上 / 回到前台 / `visibilitychange` 时请求 `/api/info?page=...`，与服务器 `APP_VERSION` 不一致则 `location.reload()`（解决电脑端更新 EXE 后手机 WebView 仍跑旧页面的问题；版本不一致会写入启动日志）。
+
+### 版本与产物
+- 版本 `v1.5.7`；Android `versionCode=30`、`versionName=1.5.7`。
+- Windows：`dist/LinkDrop_v1.5.7_Windows.exe`，19,849,188 字节，SHA-256 `79AB17F782C2AC77C3BA26F27B59D6F6AAE8DCE86F3710D09A0D2BAB41D2B47F`。
+- Android：`dist/LinkDrop_v1.5.7_Android.apk`，423,541 字节，SHA-256 `08C4ABF90BA17045A087A653B7DBCB8333A76C73BBF5643E2D826DA116D1443D`。
+
+### 验证
+- `py_compile`、内嵌 JS `node --check` 通过；APK javac/d8 编译、v2/v3 签名通过，`aapt2` 确认 versionCode 30 / 1.5.7；PyInstaller 构建 EXE 成功。
+- Playwright 460×995 手机视口回归：顶栏图标手机端只显示扫一扫、桌面端只显示二维码；输入框聚焦后视口压矮模拟软键盘，发送文本后 `distFromBottom=0` 且最后气泡在可视区；离底 150px 回底箭头显示、回底后隐藏；收藏页无数字标，点图片收藏直接开看图（收藏页保持打开，关闭看图回收藏页），点文字收藏直接复制（toast 已复制）；搜索选「文字」后筛选栏吸顶（top=56）、结果在下方、无清除筛选、胶囊无 × 且 placeholder 为空；再选日期 23 日后面板保持可见、结果接在下方、滚动结果时筛选栏吸在 top=56；右侧 × 第一次清空并留在搜索页、第二次关闭；手机文字选择态无 textarea、有首尾浮标，拖动尾浮标后选区变为局部 `Hello world partial `，「全选」恢复全文，退出后浮标层移除；Android 桥桩下长按文件菜单含「打开文件地址」且卡片下方无按钮；桌面端长按文件菜单含复制文件/打开所在文件夹/另存为；双客户端背景同步：POST 后手机端和桌面端均出现 `has-bg`，DELETE 后两端同时恢复默认。
+- 未做真机复测：需安装桌面 `LinkDrop_v1.5.7_Android.apk` 后检查扫码页沉浸样式与手电筒、发消息滚底、收藏直开、搜索筛选栏、文字浮标拖选、手机换背景电脑同步、退出顶栏页面是否仍有遮罩残留。

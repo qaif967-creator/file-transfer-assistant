@@ -7,31 +7,30 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Canvas; //FIX: 绘制微信风格纯白返回箭头
+import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter; //FIX: 自定义返回箭头 Drawable 依赖
-import android.graphics.Paint; //FIX: 绘制返回箭头描边
-import android.graphics.Path; //FIX: 绘制返回箭头路径
-import android.graphics.PixelFormat; //FIX: 自定义 Drawable 透明度
-import android.graphics.Rect; //FIX: 计算返回箭头居中边界
-import android.graphics.Typeface;
-import android.graphics.drawable.Drawable; //FIX: 无底色返回箭头 Drawable
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
-import android.view.DisplayCutout; //FIX: API 28-29 挖孔区安全高度适配
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
-import android.view.WindowInsetsController; //FIX: API 30+ 强制白色状态栏/导航栏图标
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
@@ -49,21 +48,26 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * 扫一扫：仿微信全屏相机预览（预览延伸到状态栏下面，不再用黑色顶栏盖住状态栏）。
+ * 左上角半透明圆形 × 关闭，右上角圆形手电筒开关，底部提示胶囊。
+ */
 public class QrScanActivity extends Activity {
 
     public static final String SCAN_RESULT = "SCAN_RESULT";
-    private static final int TOP_BAR_CONTENT_DP = 48;
-    private static final int TOP_BAR_PAD_V_DP = 6;
-    private static final int HINT_MIN_BOTTOM_DP = 90; //FIX: 底部提示文字相对导航栏最小留白提升至 90dp
-    private static final int HINT_BELOW_FRAME_DP = 24; //FIX: 提示文字置于取景框下沿下方 24dp（30dp 以内）
+    private static final int CONTROL_SIZE_DP = 40;
+    private static final int CONTROL_MARGIN_DP = 16;
+    private static final int CONTROL_TOP_GAP_DP = 10;
+    private static final int HINT_BOTTOM_DP = 64;
     private static final float COMMIT_PROGRESS_THRESHOLD = 0.35f;
     private static final float COMMIT_DRAG_RATIO_THRESHOLD = 0.32f;
 
     private FrameLayout rootLayout;
-    private LinearLayout topBar;
     private DecoratedBarcodeView barcodeView;
+    private ImageView closeBtn;
+    private ImageView flashBtn;
     private TextView hintView;
-    private int lastBottomInset = 0; //FIX: 记录底部系统栏高度用于动态定位 hintView
+    private boolean torchOn = false;
 
     private final AtomicBoolean handled = new AtomicBoolean(false);
     private final AtomicBoolean finishing = new AtomicBoolean(false);
@@ -89,7 +93,7 @@ public class QrScanActivity extends Activity {
 
         configureSystemBars();
         buildUi();
-        enforceLightSystemBarIcons(); //FIX: setContentView 后再次确保状态栏/导航栏图标为白色
+        enforceLightSystemBarIcons(); // setContentView 后再次确保状态栏/导航栏图标为白色
         applyInsetsListener();
         setupBackHandler();
         initScanner();
@@ -113,7 +117,7 @@ public class QrScanActivity extends Activity {
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.BLACK);
 
-        //FIX: 允许内容延伸至挖孔/状态栏区域，消除系统默认在状态栏顶部截断黑带导致的错位分界
+        // 允许相机预览延伸到挖孔/状态栏区域，像微信扫一扫一样沉浸
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams lp = window.getAttributes();
             lp.layoutInDisplayCutoutMode =
@@ -121,7 +125,7 @@ public class QrScanActivity extends Activity {
             window.setAttributes(lp);
         }
 
-        //FIX: 禁止 Android 10+ 自动在透明状态栏上叠加半透明遮罩造成色差
+        // 禁止 Android 10+ 自动在透明状态栏上叠加半透明遮罩造成色差
         if (Build.VERSION.SDK_INT >= 29) {
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
@@ -136,10 +140,10 @@ public class QrScanActivity extends Activity {
             window.getDecorView().setSystemUiVisibility(flags);
         }
 
-        enforceLightSystemBarIcons(); //FIX: 统一通过新旧 API 保持状态栏图标为白色
+        enforceLightSystemBarIcons();
     }
 
-    //FIX: Android 11+ 使用 WindowInsetsController 清除浅色状态栏标记，避免真机上图标变黑隐身
+    // Android 11+ 使用 WindowInsetsController 清除浅色状态栏标记，保持白色状态栏图标
     private void enforceLightSystemBarIcons() {
         Window window = getWindow();
         if (window == null) {
@@ -165,6 +169,13 @@ public class QrScanActivity extends Activity {
         }
     }
 
+    private GradientDrawable makeCircleBg() {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(Color.parseColor("#59000000"));
+        return bg;
+    }
+
     private void buildUi() {
         rootLayout = new FrameLayout(this);
         rootLayout.setBackgroundColor(Color.BLACK);
@@ -173,6 +184,7 @@ public class QrScanActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
+        // 全屏相机预览：铺满整个屏幕（包括状态栏背后）
         barcodeView = new DecoratedBarcodeView(this);
         barcodeView.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -180,67 +192,65 @@ public class QrScanActivity extends Activity {
         ));
         try {
             barcodeView.setStatusText("");
-            //FIX: 彻底隐藏 ZXing 自带底部「请将条码置于取景框内扫描。」提示，避免贴边重影
             if (barcodeView.getStatusView() != null) {
                 barcodeView.getStatusView().setVisibility(View.GONE);
+            }
+            // 隐藏 ZXing 自带的取景框和红线，走微信式干净全屏预览
+            if (barcodeView.getViewFinder() != null) {
+                barcodeView.getViewFinder().setVisibility(View.GONE);
             }
         } catch (Throwable ignored) {
         }
         rootLayout.addView(barcodeView);
 
-        topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(Color.BLACK); //FIX: 改用实色深黑，与状态栏区域无缝统一，彻底消除半透明色差分界
-        topBar.setLayoutParams(new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                dp(TOP_BAR_CONTENT_DP + TOP_BAR_PAD_V_DP * 2)
-        ));
+        int controlSize = dp(CONTROL_SIZE_DP);
+        int iconPad = dp(9);
 
-        int slotSize = dp(48);
-
-        //FIX: 去掉灰圆底与细小「‹」字符，改为无背景、垂直居中的微信风格细长纯白左箭头，保留 48dp 点击区
-        View backBtn = new View(this);
-        backBtn.setBackground(createBackChevronDrawable());
-        backBtn.setClickable(true);
-        backBtn.setFocusable(true);
-        backBtn.setContentDescription("返回");
-        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(slotSize, slotSize);
-        backLp.gravity = Gravity.CENTER_VERTICAL;
-        backBtn.setLayoutParams(backLp);
-        backBtn.setOnClickListener(new View.OnClickListener() {
+        // 左上角：半透明圆形 × 关闭
+        closeBtn = new ImageView(this);
+        closeBtn.setBackground(makeCircleBg());
+        closeBtn.setImageDrawable(createCloseXDrawable());
+        closeBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        closeBtn.setPadding(iconPad, iconPad, iconPad, iconPad);
+        closeBtn.setClickable(true);
+        closeBtn.setFocusable(true);
+        closeBtn.setContentDescription("关闭");
+        FrameLayout.LayoutParams closeLp = new FrameLayout.LayoutParams(
+                controlSize, controlSize, Gravity.TOP | Gravity.START);
+        closeLp.leftMargin = dp(CONTROL_MARGIN_DP);
+        closeLp.topMargin = dp(CONTROL_TOP_GAP_DP);
+        closeBtn.setLayoutParams(closeLp);
+        closeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 triggerBackByButton();
             }
         });
+        rootLayout.addView(closeBtn);
 
-        TextView titleView = new TextView(this);
-        titleView.setText("扫一扫");
-        titleView.setTextColor(Color.WHITE);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        titleView.setGravity(Gravity.CENTER);
-        titleView.setIncludeFontPadding(false);
-        titleView.setSingleLine(true);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                0,
-                slotSize,
-                1.0f
-        );
-        titleLp.gravity = Gravity.CENTER_VERTICAL;
-        titleView.setLayoutParams(titleLp);
+        // 右上角：半透明圆形手电筒开关
+        flashBtn = new ImageView(this);
+        flashBtn.setBackground(makeCircleBg());
+        flashBtn.setImageDrawable(createFlashDrawable(false));
+        flashBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        flashBtn.setPadding(iconPad, iconPad, iconPad, iconPad);
+        flashBtn.setClickable(true);
+        flashBtn.setFocusable(true);
+        flashBtn.setContentDescription("手电筒");
+        FrameLayout.LayoutParams flashLp = new FrameLayout.LayoutParams(
+                controlSize, controlSize, Gravity.TOP | Gravity.END);
+        flashLp.rightMargin = dp(CONTROL_MARGIN_DP);
+        flashLp.topMargin = dp(CONTROL_TOP_GAP_DP);
+        flashBtn.setLayoutParams(flashLp);
+        flashBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleTorch();
+            }
+        });
+        rootLayout.addView(flashBtn);
 
-        View rightSpacer = new View(this);
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(slotSize, slotSize);
-        rightLp.gravity = Gravity.CENTER_VERTICAL;
-        rightSpacer.setLayoutParams(rightLp);
-
-        topBar.addView(backBtn);
-        topBar.addView(titleView);
-        topBar.addView(rightSpacer);
-        rootLayout.addView(topBar);
-
+        // 底部提示胶囊
         hintView = new TextView(this);
         hintView.setText("对准电脑上的二维码即可连接");
         hintView.setTextColor(Color.parseColor("#E6FFFFFF"));
@@ -258,47 +268,92 @@ public class QrScanActivity extends Activity {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
         );
-        hintLp.bottomMargin = dp(HINT_MIN_BOTTOM_DP); //FIX: 初始底部间距由 64dp 上移至 90dp，后续随布局对齐取景框下方
+        hintLp.bottomMargin = dp(HINT_BOTTOM_DP);
         hintView.setLayoutParams(hintLp);
         rootLayout.addView(hintView);
-
-        //FIX: 监听根容器尺寸就绪，按真实取景框高度将 hintView 精确定位到取景框下沿下方 24dp 处
-        rootLayout.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            @Override
-            public void onLayoutChange(
-                    View v, int left, int top, int right, int bottom,
-                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
-                    updateHintPosition();
-                }
-            }
-        });
 
         setContentView(rootLayout);
     }
 
-    //FIX: 绘制微信风格的干净白色左箭头（chevron），无背景、圆角描边、绝对垂直居中
-    private Drawable createBackChevronDrawable() {
+    private void toggleTorch() {
+        torchOn = !torchOn;
+        try {
+            if (torchOn) {
+                barcodeView.setTorchOn();
+            } else {
+                barcodeView.setTorchOff();
+            }
+        } catch (Throwable ignored) {
+        }
+        updateFlashIcon();
+    }
+
+    private void updateFlashIcon() {
+        if (flashBtn != null) {
+            flashBtn.setImageDrawable(createFlashDrawable(torchOn));
+            flashBtn.setContentDescription(torchOn ? "关闭手电筒" : "打开手电筒");
+        }
+    }
+
+    // 干净的白色 × 关闭图标
+    private Drawable createCloseXDrawable() {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(Color.WHITE);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dpFloat(2.2f));
+        paint.setStrokeWidth(dpFloat(2.0f));
         paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setStrokeJoin(Paint.Join.ROUND);
-        final Path path = new Path();
-        final float halfW = dpFloat(4.8f);
-        final float halfH = dpFloat(9.5f);
-
+        final float half = dpFloat(5.2f);
         return new Drawable() {
             @Override
             public void draw(Canvas canvas) {
                 Rect b = getBounds();
                 float cx = b.exactCenterX();
                 float cy = b.exactCenterY();
+                canvas.drawLine(cx - half, cy - half, cx + half, cy + half, paint);
+                canvas.drawLine(cx + half, cy - half, cx - half, cy + half, paint);
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+                paint.setAlpha(alpha);
+                invalidateSelf();
+            }
+
+            @Override
+            public void setColorFilter(ColorFilter colorFilter) {
+                paint.setColorFilter(colorFilter);
+                invalidateSelf();
+            }
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+            }
+        };
+    }
+
+    // 手电筒图标：关闭时白色闪电，打开时黄色实心闪电
+    private Drawable createFlashDrawable(final boolean on) {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(on ? Color.parseColor("#FFD60A") : Color.WHITE);
+        return new Drawable() {
+            private final Path path = new Path();
+
+            @Override
+            public void draw(Canvas canvas) {
+                Rect b = getBounds();
+                float s = Math.min(b.width(), b.height()) / 24f;
+                float ox = b.exactCenterX() - 12f * s;
+                float oy = b.exactCenterY() - 12f * s;
                 path.reset();
-                path.moveTo(cx + halfW, cy - halfH);
-                path.lineTo(cx - halfW, cy);
-                path.lineTo(cx + halfW, cy + halfH);
+                path.moveTo(ox + 13.2f * s, oy + 2.0f * s);
+                path.lineTo(ox + 4.6f * s, oy + 13.6f * s);
+                path.lineTo(ox + 10.6f * s, oy + 13.6f * s);
+                path.lineTo(ox + 9.6f * s, oy + 22.0f * s);
+                path.lineTo(ox + 19.4f * s, oy + 9.6f * s);
+                path.lineTo(ox + 13.2f * s, oy + 9.6f * s);
+                path.close();
                 canvas.drawPath(path, paint);
             }
 
@@ -321,35 +376,8 @@ public class QrScanActivity extends Activity {
         };
     }
 
-    //FIX: 根据 DecoratedBarcodeView 默认居中正方形取景框（边长约 min(W,H)*0.8）计算 hintView 位置
-    private void updateHintPosition() {
-        if (rootLayout == null || hintView == null) {
-            return;
-        }
-        int rootW = rootLayout.getWidth();
-        int rootH = rootLayout.getHeight();
-        if (rootW <= 0 || rootH <= 0) {
-            rootW = getResources().getDisplayMetrics().widthPixels;
-            rootH = getResources().getDisplayMetrics().heightPixels;
-        }
-        int hintH = hintView.getHeight() > 0 ? hintView.getHeight() : dp(36);
-        int frameBottom = rootH / 2 + Math.round(Math.min(rootW, rootH) * 0.40f);
-        int belowFrameBottomMargin = rootH - (frameBottom + dp(HINT_BELOW_FRAME_DP) + hintH);
-        int minBottomMargin = lastBottomInset + dp(HINT_MIN_BOTTOM_DP);
-        int targetBottomMargin = Math.max(minBottomMargin, belowFrameBottomMargin);
-
-        ViewGroup.LayoutParams hlp = hintView.getLayoutParams();
-        if (hlp instanceof FrameLayout.LayoutParams) {
-            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) hlp;
-            if (flp.bottomMargin != targetBottomMargin) {
-                flp.bottomMargin = targetBottomMargin;
-                hintView.setLayoutParams(flp);
-            }
-        }
-    }
-
     private void applyInsetsListener() {
-        if (rootLayout == null || topBar == null) {
+        if (rootLayout == null || closeBtn == null || flashBtn == null || hintView == null) {
             return;
         }
         rootLayout.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
@@ -361,7 +389,6 @@ public class QrScanActivity extends Activity {
                 int rightInset = 0;
 
                 if (Build.VERSION.SDK_INT >= 30) {
-                    //FIX: 同时纳入 systemBars 与 displayCutout，确保顶栏无缝包住药丸挖孔与状态栏
                     android.graphics.Insets sysBars = insets.getInsets(
                             WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                     topInset = sysBars.top;
@@ -377,21 +404,33 @@ public class QrScanActivity extends Activity {
                         DisplayCutout cutout = insets.getDisplayCutout();
                         if (cutout != null) {
                             topInset = Math.max(topInset, cutout.getSafeInsetTop());
+                            leftInset = Math.max(leftInset, cutout.getSafeInsetLeft());
+                            rightInset = Math.max(rightInset, cutout.getSafeInsetRight());
                         }
                     }
                 }
 
-                int padV = dp(TOP_BAR_PAD_V_DP);
-                int padH = dp(4); //FIX: 缩小左右内边距使无底色返回箭头贴近左侧标准微信间距，同时保持标题居中
-                ViewGroup.LayoutParams topLp = topBar.getLayoutParams();
-                if (topLp != null) {
-                    topLp.height = topInset + padV + dp(TOP_BAR_CONTENT_DP) + padV;
-                    topBar.setLayoutParams(topLp);
+                // 顶部按钮避开状态栏 / 挖孔，底部提示避开导航栏
+                ViewGroup.LayoutParams clp = closeBtn.getLayoutParams();
+                if (clp instanceof FrameLayout.LayoutParams) {
+                    FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) clp;
+                    flp.leftMargin = leftInset + dp(CONTROL_MARGIN_DP);
+                    flp.topMargin = topInset + dp(CONTROL_TOP_GAP_DP);
+                    closeBtn.setLayoutParams(flp);
                 }
-                topBar.setPadding(leftInset + padH, topInset + padV, rightInset + padH, padV);
-
-                lastBottomInset = bottomInset; //FIX: 更新底部安全区并同步刷新 hintView 高度
-                updateHintPosition();
+                ViewGroup.LayoutParams flp2 = flashBtn.getLayoutParams();
+                if (flp2 instanceof FrameLayout.LayoutParams) {
+                    FrameLayout.LayoutParams f2 = (FrameLayout.LayoutParams) flp2;
+                    f2.rightMargin = rightInset + dp(CONTROL_MARGIN_DP);
+                    f2.topMargin = topInset + dp(CONTROL_TOP_GAP_DP);
+                    flashBtn.setLayoutParams(f2);
+                }
+                ViewGroup.LayoutParams hlp = hintView.getLayoutParams();
+                if (hlp instanceof FrameLayout.LayoutParams) {
+                    FrameLayout.LayoutParams h = (FrameLayout.LayoutParams) hlp;
+                    h.bottomMargin = bottomInset + dp(HINT_BOTTOM_DP);
+                    hintView.setLayoutParams(h);
+                }
 
                 if (Build.VERSION.SDK_INT >= 30) {
                     return WindowInsets.CONSUMED;
@@ -622,7 +661,7 @@ public class QrScanActivity extends Activity {
         final float remainingRatio = width > 0 ? Math.max(0f, Math.min(1f, (width - currentTx) / (float) width)) : 1f;
 
         if (fromInteractiveDrag && rootLayout != null && currentTx > 0f && remainingRatio > 0.04f) {
-            long duration = Math.max(60L, (long) (220f * remainingRatio)); //FIX: 与 220ms 退出转场时长对齐
+            long duration = Math.max(60L, (long) (220f * remainingRatio)); // 与 220ms 退出转场时长对齐
             settleAnimator = ValueAnimator.ofFloat(currentTx, (float) width);
             settleAnimator.setDuration(duration);
             settleAnimator.setInterpolator(new DecelerateInterpolator(1.6f));
@@ -681,7 +720,6 @@ public class QrScanActivity extends Activity {
         return Math.round(value * density);
     }
 
-    //FIX: 浮点 dp 转换，用于精确绘制返回箭头线宽与几何尺寸
     private float dpFloat(float value) {
         return value * getResources().getDisplayMetrics().density;
     }
@@ -704,14 +742,24 @@ public class QrScanActivity extends Activity {
         if (barcodeView != null && !finishing.get()) {
             barcodeView.resume();
         }
+        torchOn = false;
+        updateFlashIcon();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         if (barcodeView != null) {
+            if (torchOn) {
+                try {
+                    barcodeView.setTorchOff();
+                } catch (Throwable ignored) {
+                }
+            }
             barcodeView.pause();
         }
+        torchOn = false;
+        updateFlashIcon();
     }
 
     @Override

@@ -24,6 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
+APP_VERSION = "1.5.7"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -41,6 +42,7 @@ RECEIVED_DIR = BASE_DIR / "ReceivedFiles"
 # 旧版本遗留目录（时间戳+UUID 命名），只为兼容历史记录里的老文件
 UPLOAD_DIR = BASE_DIR / "uploads"
 HISTORY_FILE = BASE_DIR / "history.json"
+BG_FILE = BASE_DIR / "chat_bg.jpg"      # 全设备同步的聊天背景（手机换背景电脑跟着变）
 RECEIVED_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = BASE_DIR / "启动日志.txt"
@@ -443,14 +445,63 @@ async def get_history(after_seq: int = 0):
 
 
 @app.get("/api/info")
-async def get_info():
+async def get_info(page: str = ""):
     ip = get_lan_ip()
+    if page and page != APP_VERSION:
+        log(f"页面版本不一致：手机页面={page}，电脑端={APP_VERSION}（将自动刷新）")
     return {
         "url": f"http://{ip}:{PORT}",
         "service": "file-transfer-assistant",
+        "version": APP_VERSION,
         "ip": ip,
         "port": PORT,
     }
+
+
+@app.get("/api/background")
+async def get_background():
+    """全设备共享的聊天背景；没有设置过返回 404"""
+    if not BG_FILE.exists():
+        return Response(status_code=404)
+    return FileResponse(BG_FILE, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/background")
+async def set_background(file: UploadFile = File(...), sender_id: str = Form("")):
+    """手机/电脑任一端更换聊天背景：保存并广播给所有在线设备同步"""
+    data = await file.read()
+    await file.close()
+    if not data or len(data) > 20 * 1024 * 1024:
+        return Response(content="invalid image", status_code=400)
+    tmp = BG_FILE.with_suffix(".tmp")
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, BG_FILE)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    await manager.broadcast({
+        "type": "background",
+        "action": "set",
+        "sender_id": sender_id,
+        "v": int(time.time() * 1000),
+    })
+    return {"status": "ok", "size": len(data)}
+
+
+@app.delete("/api/background")
+async def clear_background(sender_id: str = ""):
+    """恢复默认背景：删除共享背景并广播给所有在线设备"""
+    try:
+        BG_FILE.unlink(missing_ok=True)
+    except OSError:
+        pass
+    await manager.broadcast({"type": "background", "action": "clear", "sender_id": sender_id})
+    return {"status": "ok"}
 
 
 @app.get("/api/qrcode")
@@ -901,6 +952,10 @@ HTML_CONTENT = r"""
     transition: background .15s, transform .22s cubic-bezier(.34, 1.56, .64, 1), color .15s;
   }
   .ibtn svg { width: 17.5px; height: 17.5px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  /* 顶栏连接按钮：电脑端显示二维码图标，手机端显示扫一扫图标 */
+  .ibtn .qr-ico-code { display: none; }
+  .is-desktop .ibtn .qr-ico-code { display: inline; }
+  .is-desktop .ibtn .qr-ico-scan { display: none; }
   .ibtn:hover { background: rgba(0, 0, 0, 0.06); }
   .ibtn:active { transform: scale(0.92); background: rgba(0, 0, 0, 0.09); }
   .ibtn.on { color: var(--green); }
@@ -1733,7 +1788,7 @@ HTML_CONTENT = r"""
     background: transparent;
     transition: none;
   }
-  /* 收藏夹标题：一颗星 + 条数圆点，不配文字 */
+  /* 收藏夹标题：只留一颗星，不配文字与数字标 */
   .fav-head-title {
     flex: 1 1 auto;
     min-width: 0;
@@ -1749,19 +1804,6 @@ HTML_CONTENT = r"""
     fill: #F5A623;
     stroke: none;
   }
-  .fav-count {
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
-    background: rgba(0, 0, 0, 0.07);
-    color: #6B7480;
-    font-size: 11.5px;
-    font-weight: 600;
-    line-height: 18px;
-    text-align: center;
-  }
-  .fav-count:empty { display: none; }
   /* 抓头上的文字一律收成符号：× 关闭 */
   .search-icon-btn {
     flex-shrink: 0;
@@ -1835,15 +1877,19 @@ HTML_CONTENT = r"""
     color: #8A9098;
     font-size: 13px;
   }
-  /* 分类：一行可横滑的胶囊，图标 + 短字，别占半屏 */
+  /* 分类：一行可横滑的胶囊；吸顶常驻，选中筛选后结果在下方滚动也能随时切换 */
   .search-grid {
+    position: sticky;
+    /* 吸在悬浮搜索栏正下方（.search-body 的 padding-top 已含安全区，这里只需抵消自身 -8px 负边距） */
+    top: -8px;
+    z-index: 6;
     display: flex;
     gap: 8px;
-    padding: 2px 14px 4px;
-    margin: 0 -14px;
+    padding: 8px 14px 6px;
+    margin: -8px -14px 0;
     overflow-x: auto;
     overflow-y: hidden;
-    background: transparent;
+    background: #F5F6F8;
     border-radius: 0;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
@@ -2063,35 +2109,62 @@ HTML_CONTENT = r"""
   .text-bubble.selectable {
     -webkit-user-select: text;
     user-select: text;
-    -webkit-touch-callout: default;
+    -webkit-touch-callout: none;
     cursor: text;
     box-shadow: none;
   }
-  /* 手机端局部选择：气泡内容换成同款 readonly textarea，走系统原生选区手柄拖选 */
-  .text-select-area {
-    display: block;
-    width: 100%;
-    min-width: 120px;
-    height: auto;
-    margin: 0;
-    padding: 0;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    line-height: inherit;
-    letter-spacing: inherit;
-    text-align: inherit;
-    white-space: pre-wrap;
-    word-break: break-word;
-    overflow: hidden;
-    resize: none;
-    box-shadow: none;
-    caret-color: transparent;
-    -webkit-user-select: text;
-    user-select: text;
-    -webkit-touch-callout: default;
+  .text-bubble.selectable::selection,
+  .text-bubble.selectable *::selection {
+    background: rgba(7, 193, 96, 0.28);
+  }
+  /* 手机端自绘选区浮标：可拖动调整起点 / 终点，不依赖 WebView 原生选区手柄 */
+  .tsel-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    pointer-events: none;
+  }
+  .tsel-handle {
+    position: fixed;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tsel-knob {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--green);
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30);
+  }
+  .tsel-handle.start .tsel-knob::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    width: 2.5px;
+    height: 10px;
+    margin-left: -1.25px;
+    background: var(--green);
+    border-radius: 0 0 2px 2px;
+  }
+  .tsel-handle.end .tsel-knob::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    width: 2.5px;
+    height: 10px;
+    margin-left: -1.25px;
+    background: var(--green);
+    border-radius: 2px 2px 0 0;
   }
 
   /* 气泡下方浮动操作胶囊 */
@@ -2135,17 +2208,14 @@ HTML_CONTENT = r"""
   }
   /* 分类格子区与结果列表互相切换：淡入 + 轻微上浮，看起来是同一页在换内容，而不是跳走 */
   #searchIntro { transition: opacity .18s ease-out, transform .18s ease-out; }
-  .search-result-list { display: none; flex-direction: column; gap: 8px; }
+  .search-result-list { display: none; flex-direction: column; gap: 8px; margin-top: 10px; }
   .search-result-list.show { display: flex; animation: searchFadeUp .18s ease-out; }
   @keyframes searchFadeUp {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: none; }
   }
-  /* 擦掉筛选后分类格子回来时也走同一个动画 */
-  #searchIntro.search-back { animation: searchFadeUp .18s ease-out; }
   /* 日期面板展开时淡入，收起时直接消失（高度过渡在 WebView 里容易抖） */
   .search-date-panel.opening { animation: searchFadeUp .18s ease-out; }
-  .search-result-list.show { display: flex; }
   .search-result-row {
     display: flex;
     align-items: center;
@@ -2247,20 +2317,7 @@ HTML_CONTENT = r"""
     padding: 8px 18px;
     cursor: pointer;
   }
-  /* 结果顶部常驻的「清除筛选」：和「加载更早内容」同款轻按钮，随时一键回分类格子 */
-  .search-clear-bar {
-    align-self: center;
-    margin: 6px auto 12px;
-    border: none;
-    border-radius: 15px;
-    background: #FFFFFF;
-    color: #576B95;
-    font: inherit;
-    font-size: 13px;
-    padding: 8px 18px;
-    cursor: pointer;
-  }
-  /* 回到底部小箭头：滚动超出一屏时自动出现在输入框上方一点点 */
+  /* 回到底部小箭头：不在底部时自动出现在输入框上方一点点 */
   .jump-bottom {
     position: absolute;
     right: 16px;
@@ -2420,7 +2477,8 @@ HTML_CONTENT = r"""
         <svg viewBox="0 0 24 24"><path d="M12 4.3l2.42 4.9 5.41.79-3.92 3.82.93 5.39L12 16.66l-4.84 2.54.93-5.39L4.17 9.99l5.41-.79z"/></svg>
       </button>
       <button class="ibtn" id="qrBtn" title="连接地址" aria-label="连接地址" onclick="showQR(this)">
-        <svg viewBox="0 0 24 24"><path d="M4 9V5.6a1.6 1.6 0 0 1 1.6-1.6H9"/><path d="M15 4h3.4A1.6 1.6 0 0 1 20 5.6V9"/><path d="M4 15v3.4A1.6 1.6 0 0 0 5.6 20H9"/><path d="M15 20h3.4a1.6 1.6 0 0 0 1.6-1.6V15"/><path d="M4 12h16"/></svg>
+        <svg class="qr-ico-scan" viewBox="0 0 24 24"><path d="M4 9V5.6a1.6 1.6 0 0 1 1.6-1.6H9"/><path d="M15 4h3.4A1.6 1.6 0 0 1 20 5.6V9"/><path d="M4 15v3.4A1.6 1.6 0 0 0 5.6 20H9"/><path d="M15 20h3.4a1.6 1.6 0 0 0 1.6-1.6V15"/><path d="M4 12h16"/></svg>
+        <svg class="qr-ico-code" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.2v2.2H14z"/><path d="M17.8 14H20v2.2h-2.2z"/><path d="M14 17.8h2.2V20H14z"/><path d="M17.8 17.8H20V20h-2.2z"/></svg>
       </button>
       <button class="ibtn" id="moreBtn" title="更多" onclick="event.stopPropagation(); showMoreMenu(this)">
         <svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>
@@ -2445,8 +2503,9 @@ HTML_CONTENT = r"""
       </button>
     </div>
     <div class="search-body" id="searchBody">
+      <!-- 分类筛选栏独立成 .search-body 的直接子元素：滚动结果时吸顶常驻，随时切换筛选 -->
+      <div class="search-grid" id="searchGrid"></div>
       <div id="searchIntro">
-        <div class="search-grid" id="searchGrid"></div>
         <div class="search-date-panel" id="searchDatePanel" style="display:none">
           <div class="search-date-title">按日期筛选</div>
           <div class="search-date-quick" id="searchDateQuick"></div>
@@ -2467,7 +2526,6 @@ HTML_CONTENT = r"""
     <div class="search-head">
       <div class="fav-head-title">
         <svg viewBox="0 0 24 24" aria-label="收藏" role="img"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>
-        <span class="fav-count" id="favCount"></span>
       </div>
       <button class="search-icon-btn" type="button" onclick="closeFavPage()" title="关闭" aria-label="关闭">
         <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
@@ -2628,6 +2686,34 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
+  const PAGE_VERSION = '1.5.7';
+  (function initQrBtnLabel() {
+    const qb = document.getElementById('qrBtn');
+    if (!qb) return;
+    const label = deviceType === 'desktop' ? '手机扫码连接' : '扫一扫';
+    qb.title = label;
+    qb.setAttribute('aria-label', label);
+  })();
+
+  // 页面版本自检：电脑端 EXE 更新后，旧页面（手机 WebView 常驻）自动刷新到新版本
+  let pageVersionChecking = false;
+  async function checkPageVersion() {
+    if (pageVersionChecking) return;
+    pageVersionChecking = true;
+    try {
+      const res = await fetch('/api/info?page=' + encodeURIComponent(PAGE_VERSION), { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.version && data.version !== PAGE_VERSION) {
+          location.reload();
+          return;
+        }
+      }
+    } catch (err) {
+    } finally {
+      pageVersionChecking = false;
+    }
+  }
 
   // iOS Safari 弹出软键盘时动态贴紧键盘顶部，防止底部输入胶囊错位
   if (isIOS && window.visualViewport) {
@@ -2727,6 +2813,8 @@ HTML_CONTENT = r"""
       wsRetry = 0;
       sendRegister();          // 连上立刻注册，服务端据此广播在线设备表
       pullMissed();            // 前台断网恢复也主动补齐离线消息，不等下次切后台
+      checkPageVersion();      // 电脑端更新过 EXE 时自动刷新旧页面
+      syncBackgroundFromServer();   // 断线期间背景可能被其他设备改过，重连后对齐
       clearInterval(wsPing);
       wsPing = setInterval(() => {
         if (socket === ws && socket.readyState === WebSocket.OPEN) {
@@ -2752,6 +2840,11 @@ HTML_CONTENT = r"""
       let msg;
       try { msg = JSON.parse(e.data); } catch (err) { return; }
       if (msg.type === 'online_devices') { renderDevices(msg.devices || []); return; }
+      if (msg.type === 'background') {
+        if (msg.sender_id && msg.sender_id === senderId) return;   // 自己刚改过，本地已应用
+        syncBackgroundFromServer();
+        return;
+      }
       chatBox.querySelectorAll('.chat-state').forEach(el => el.remove());
       if (msg.type === 'clear') {
         allMessages = [];
@@ -2775,7 +2868,13 @@ HTML_CONTENT = r"""
       knownMessageIds.add(msg.id);
       allMessages.forEach(m => { if (m._pending) knownMessageIds.add(m.id); });
       if (searchState.open) scheduleRenderSearchResults();
-      else renderMessage(msg, true, isNearBottom(), true);
+      else {
+        // 自己发出的消息 / 刚点过发送：无论软键盘是否把聊天区压矮，都必须滚到底让人看到
+        const ownMsg = !!(msg.sender_id && msg.sender_id === senderId);
+        const forced = ownMsg || forceFollowNext;
+        if (forced) forceFollowNext = false;
+        renderMessage(msg, true, ownMsg || isNearBottom(), true, forced);
+      }
     };
   }
 
@@ -3628,8 +3727,8 @@ HTML_CONTENT = r"""
     if (document.activeElement === msgInput) dismissKeyboard();
   }, { passive: true });
 
-  async function openImageViewer(msg, thumb, scope) {
-    if (ivAnimating || !thumb) return;
+  async function openImageViewer(msg, thumb, scope, presetList) {
+    if (ivAnimating) return;
     const viewer = ivViewer(), img = ivImgEl(), bg = ivBgEl();
     if (viewer.classList.contains('open')) return;
 
@@ -3641,21 +3740,29 @@ HTML_CONTENT = r"""
     ivCancelAllAnims();
     ivCancelRaf();
 
-    ivCollect(scope || (thumb.closest && thumb.closest('.fav-list')) || chatBox, msg);
+    if (Array.isArray(presetList) && presetList.length) {
+      // 收藏夹等没有气泡缩略图的列表：直接用传入的图片消息列表左右切图
+      ivList = presetList.slice();
+      ivScope = scope || null;
+      const idx = ivList.findIndex(x => x.id === (msg && msg.id));
+      ivIndex = idx >= 0 ? idx : 0;
+    } else {
+      ivCollect(scope || (thumb && thumb.closest && thumb.closest('.fav-list')) || chatBox, msg);
+    }
     if (!ivList.length) { ivList = [msg]; ivIndex = 0; }
 
     ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0; ivSwiping = false; ivTrack = 0;
     ivMsg = ivList[ivIndex];
-    ivSource = thumb;
+    ivSource = thumb || null;
 
     // 先准备主图并等待短暂解码（通常 1~5ms，上限 75ms），根治安卓 WebView 纹理未上传导致的黑屏
-    const fromRect = thumb.getBoundingClientRect();
+    const fromRect = thumb ? thumb.getBoundingClientRect() : null;
     ivLayout(img, ivMsg, true);
     await ivWaitDecode(img, 75);
 
     // 解码后若拿到真实尺寸，重新对齐全屏居中框
-    const nw = img.naturalWidth || thumb.naturalWidth || ivMsg._nw || thumb.width || 1;
-    const nh = img.naturalHeight || thumb.naturalHeight || ivMsg._nh || thumb.height || 1;
+    const nw = img.naturalWidth || (thumb && thumb.naturalWidth) || ivMsg._nw || (thumb && thumb.width) || 1;
+    const nh = img.naturalHeight || (thumb && thumb.naturalHeight) || ivMsg._nh || (thumb && thumb.height) || 1;
     if (img.naturalWidth > 0) { ivMsg._nw = img.naturalWidth; ivMsg._nh = img.naturalHeight; }
     const toRect = ivApplyRect(img, nw, nh, true);
     const validFrom = fromRect && fromRect.width > 4 && fromRect.height > 4;
@@ -3672,7 +3779,7 @@ HTML_CONTENT = r"""
     ivLayout(ivNextEl(), ivList[ivIndex + 1] || null, false);
     ivApplyTrack();
 
-    thumb.style.visibility = 'hidden';   // 动画开始的瞬间藏起原缩略图
+    if (thumb) thumb.style.visibility = 'hidden';   // 动画开始的瞬间藏起原缩略图
     ivShowPager();
     ivShowArrows();
 
@@ -4440,34 +4547,20 @@ HTML_CONTENT = r"""
   function renderSearchChips() {
     if (!searchChipsEl) return;
     searchChipsEl.innerHTML = '';
-    const add = (text, act) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'search-chip';
-      b.textContent = text + ' ×';
-      b.addEventListener('click', act);
-      searchChipsEl.appendChild(b);
+    // 只读标签：不再带小 ×（右侧已有统一的 × 负责清空）
+    const add = (text) => {
+      const s = document.createElement('span');
+      s.className = 'search-chip';
+      s.textContent = text;
+      searchChipsEl.appendChild(s);
     };
     if (searchState.cat && searchState.cat !== 'all' && searchState.cat !== 'date') {
-      add(searchCatLabel(searchState.cat), () => {
-        searchState.cat = '';
-        searchState.batch = SEARCH_PAGE_SIZE;
-        // 擦掉分类后如果没别的条件了，日期格子的高亮要恢复；页面本身留着
-        refreshSearchGridActive();
-        renderSearchResults();
-      });
+      add(searchCatLabel(searchState.cat));
     }
     if (searchState.dateLabel) {
-      add(searchState.dateLabel, () => {
-        clearSearchDate();
-        renderDateQuick();
-        // 擦掉日期就该回到日历，别把面板一起关死；页面本身留着让人接着挑
-        setDatePanelOpen(true);
-        refreshSearchGridActive();
-        renderSearchResults();
-      });
+      add(searchState.dateLabel);
     }
-    // 有筛选胶囊时隐藏输入框的「搜索」占位字，避免和胶囊并排重复；擦掉胶囊后恢复
+    // 有筛选胶囊时隐藏输入框的「搜索」占位字，避免和胶囊并排重复；没有胶囊时恢复
     if (searchInputEl) {
       searchInputEl.placeholder = searchChipsEl.children.length ? '' : '搜索';
     }
@@ -4524,37 +4617,17 @@ HTML_CONTENT = r"""
     if (!searchState.open || !searchResultListEl) return;
     renderSearchChips();
     const active = searchActive();
-    const wasHidden = searchIntroEl && searchIntroEl.style.display === 'none';
-    if (searchIntroEl) searchIntroEl.style.display = active ? 'none' : '';
-    // 擦掉最后一个筛选时，分类格子要带着动画回来，让人看清「还停在搜索页」
-    if (!active && wasHidden && searchIntroEl) {
-      searchIntroEl.classList.remove('search-back');
-      void searchIntroEl.offsetWidth;
-      searchIntroEl.classList.add('search-back');
-    }
+    // 分类筛选栏（和日期面板）常驻在结果上方，可随时切换；不再整块隐藏成「结果页」
+    refreshSearchGridActive();
     searchResultListEl.classList.toggle('show', active);
     searchResultListEl.innerHTML = '';
     if (!active) return;
     const kw = searchState.kw.trim();
     const filtered = searchFiltered();
-    // 只要有结果，顶部就常驻「清除筛选」，随手一键回到分类格子（不再只在无结果时才给）
-    if (filtered.length) {
-      const clearBar = document.createElement('button');
-      clearBar.type = 'button';
-      clearBar.className = 'search-clear-bar';
-      clearBar.textContent = '清除筛选';
-      clearBar.addEventListener('click', clearSearchFilters);
-      searchResultListEl.appendChild(clearBar);
-    }
     if (!filtered.length) {
       const empty = document.createElement('div');
       empty.className = 'search-empty';
       empty.textContent = '未找到相关内容';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = '清除筛选';
-      btn.addEventListener('click', clearSearchFilters);
-      empty.appendChild(btn);
       searchResultListEl.appendChild(empty);
       return;
     }
@@ -4884,28 +4957,28 @@ HTML_CONTENT = r"""
     renderSearchResults();
   }
 
+  // 清空关键词 + 分类 + 日期，收起日历；搜索页本身留着（右侧 × / 返回键共用）
   function clearSearchFilters() {
+    searchState.kw = '';
     searchState.cat = '';
     clearSearchDate();
     searchState.batch = SEARCH_PAGE_SIZE;
-    // 「清除筛选」只是把条件清空，搜索页本身留着，回到分类格子让人重新选
+    if (searchInputEl) {
+      searchInputEl.value = '';
+      try { searchInputEl.blur(); } catch (err) {}
+    }
     setDatePanelOpen(false);
     renderDateQuick();
     refreshSearchGridActive();
     renderSearchResults();
   }
 
-  // 头部右侧叉号 / 手机返回：把关键词、分类、日期一次性清空，回到「选择图片/视频/文档」分类格子
+  // 头部右侧 × / 手机返回：有筛选或日历展开时先清空并留在搜索页；已经干干净净再关闭搜索页
   function exitSearchToCategory() {
-    searchState.kw = '';
-    searchState.cat = '';
-    clearSearchDate();
-    searchState.batch = SEARCH_PAGE_SIZE;
-    if (searchInputEl) searchInputEl.value = '';
-    setDatePanelOpen(false);
-    renderDateQuick();
-    refreshSearchGridActive();
-    renderSearchResults();
+    const hasFilter = !!(searchState.kw.trim() || searchState.cat || searchState.dateStart
+      || searchState.dateEnd || searchState.dateLabel || isDatePanelOpen());
+    if (!hasFilter) { closeSearchPage(); return; }
+    clearSearchFilters();
   }
 
   function refreshSearchGridActive() {
@@ -5082,12 +5155,25 @@ HTML_CONTENT = r"""
       .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   }
 
+  // 收藏条目点击直接打开：图片进看图、文字复制、文件调系统打开，不再跳回主聊天定位
+  function openFavItem(m) {
+    if (!m) return;
+    if (m.type === 'image') {
+      const imgs = favItems().filter(x => x && x.type === 'image' && !x._pending);
+      openImageViewer(m, null, favListEl, imgs);
+      return;
+    }
+    if (m.type === 'text') {
+      copyText(m.content || '');
+      return;
+    }
+    openWithSystem(m);
+  }
+
   function renderFavList() {
     if (!favListEl) return;
     favListEl.innerHTML = '';
     const items = favItems();
-    const favCountEl = document.getElementById('favCount');
-    if (favCountEl) favCountEl.textContent = items.length ? String(items.length) : '';
     if (!items.length) {
       // 空态只给一颗灰星，不配任何文字说明
       const empty = document.createElement('div');
@@ -5107,10 +5193,7 @@ HTML_CONTENT = r"""
         lastDate = d;
       }
       const row = buildResultRow(m, '');
-      row.addEventListener('click', () => {
-        closeFavPage();
-        locateMessage(m.id);
-      });
+      row.addEventListener('click', () => openFavItem(m));
       favListEl.appendChild(row);
     });
   }
@@ -5379,16 +5462,26 @@ HTML_CONTENT = r"""
                  { duration: 200, easing: GLASS_EASE });
   }
 
-  // 文本局部选择控制器（粘贴后在长按菜单「选择文字」项里调用 textSelector.enter(bubbleEl)）
+  // 文本局部选择控制器（长按菜单「选择文字」调用 textSelector.enter(bubbleEl, toast)）
+  // 桌面端：原生选区 + 悬浮胶囊；手机端：自绘可拖动浮标（不依赖 WebView 原生选区手柄）
   const textSelector = (function() {
     let activeBubble = null;
     let pillEl = null;
     let copyBtnEl = null;
+    let allBtnEl = null;
     let cachedText = '';
     let onToastCb = function() {};
-    let taEl = null;          // 手机端选择态：气泡里的 readonly textarea
-    let savedNodes = null;    // 进入选择态前气泡原有内容
-    let savedWidth = '';
+
+    // 手机端自绘选区状态
+    let mobileMode = false;
+    let tselLayer = null;
+    let tselHandleStart = null;
+    let tselHandleEnd = null;
+    let tselNodes = [];
+    let tselFullText = '';
+    let tselStart = 0;
+    let tselEnd = 0;
+    let tselDrag = '';      // '' | 'start' | 'end'
 
     // 兼容局域网非 HTTPS 环境的剪贴板写入
     async function copyText(text) {
@@ -5422,13 +5515,208 @@ HTML_CONTENT = r"""
       return ok;
     }
 
-    // 安全读取当前气泡内实际选中的文字（手机端选择态读 readonly textarea 的选区）
+    // 按绝对字符偏移建立 DOM Range（跨多个文本节点、链接节点也支持）
+    function rangeFromOffsets(start, end) {
+      if (!tselNodes.length) return null;
+      const range = document.createRange();
+      const s = Math.max(0, Math.min(start, tselFullText.length));
+      const e = Math.max(s, Math.min(end, tselFullText.length));
+      let acc = 0, setS = false, setE = false;
+      for (let i = 0; i < tselNodes.length; i++) {
+        const node = tselNodes[i];
+        const len = node.nodeValue.length;
+        if (!setS && s <= acc + len) {
+          range.setStart(node, Math.max(0, s - acc));
+          setS = true;
+        }
+        if (!setE && e <= acc + len) {
+          range.setEnd(node, Math.max(0, e - acc));
+          setE = true;
+          break;
+        }
+        acc += len;
+      }
+      const last = tselNodes[tselNodes.length - 1];
+      if (!setS) range.setStart(last, last.nodeValue.length);
+      if (!setE) range.setEnd(last, last.nodeValue.length);
+      return range;
+    }
+
+    // 把 DOM 节点 + 偏移换算成气泡内的绝对字符偏移
+    function absOffsetAt(node, offset) {
+      let acc = 0;
+      for (let i = 0; i < tselNodes.length; i++) {
+        const n = tselNodes[i];
+        if (n === node) return acc + Math.max(0, Math.min(offset, n.nodeValue.length));
+        acc += n.nodeValue.length;
+      }
+      if (node && node.nodeType === 1) {
+        try {
+          const r = document.createRange();
+          r.setStart(node, Math.min(offset, node.childNodes.length));
+          r.collapse(true);
+          const before = document.createRange();
+          before.selectNodeContents(activeBubble);
+          before.setEnd(r.startContainer, r.startOffset);
+          return before.toString().length;
+        } catch (err) {}
+      }
+      return -1;
+    }
+
+    // 手机端：把当前 [tselStart, tselEnd) 同步到 DOM 选区高亮、浮标位置和复制按钮
+    function updateMobileSelection() {
+      if (!mobileMode || !activeBubble) return;
+      const range = rangeFromOffsets(tselStart, tselEnd);
+      if (!range) return;
+      const sel = window.getSelection();
+      try {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } catch (err) {}
+      cachedText = tselFullText.slice(tselStart, tselEnd);
+      if (!cachedText.trim()) cachedText = '';
+      syncCopyBtn();
+      positionHandles(range);
+    }
+
+    function positionHandles(range) {
+      if (!tselLayer) return;
+      let rects = [];
+      try { rects = Array.from(range.getClientRects()).filter(r => r.width > 0 && r.height > 0); } catch (err) {}
+      if (!rects.length && activeBubble) {
+        const br = activeBubble.getBoundingClientRect();
+        rects = [{ left: br.left, top: br.top, right: br.left, bottom: br.top }];
+      }
+      if (!rects.length) return;
+      const first = rects[0];
+      const last = rects[rects.length - 1];
+      if (tselHandleStart) {
+        tselHandleStart.style.left = Math.round(first.left - 22) + 'px';
+        tselHandleStart.style.top = Math.round(first.top - 46) + 'px';
+      }
+      if (tselHandleEnd) {
+        tselHandleEnd.style.left = Math.round(last.right - 22) + 'px';
+        tselHandleEnd.style.top = Math.round(last.bottom + 2) + 'px';
+      }
+    }
+
+    // 手指位置 → 气泡内绝对字符偏移（用系统命中测试，不用猜字宽）
+    function caretPointToOffset(x, y) {
+      if (!activeBubble) return -1;
+      const br = activeBubble.getBoundingClientRect();
+      const cx = Math.max(br.left + 1, Math.min(br.right - 1, x));
+      const cy = Math.max(br.top + 1, Math.min(br.bottom - 1, y));
+      let node = null, offset = 0;
+      try {
+        if (document.caretRangeFromPoint) {
+          const r = document.caretRangeFromPoint(cx, cy);
+          if (r) { node = r.startContainer; offset = r.startOffset; }
+        } else if (document.caretPositionFromPoint) {
+          const p = document.caretPositionFromPoint(cx, cy);
+          if (p) { node = p.offsetNode; offset = p.offset; }
+        }
+      } catch (err) {}
+      if (node && activeBubble.contains(node)) {
+        const off = absOffsetAt(node, offset);
+        if (off >= 0) return off;
+      }
+      // 点落在气泡空白/边缘：按上下半区归到开头或结尾
+      return y < br.top + br.height / 2 ? 0 : tselFullText.length;
+    }
+
+    function dragHandle(which, clientX, clientY) {
+      const off = caretPointToOffset(clientX, clientY);
+      if (off < 0) return;
+      if (which === 'start') tselStart = Math.min(off, tselEnd);
+      else tselEnd = Math.max(off, tselStart);
+      updateMobileSelection();
+    }
+
+    function bindHandle(handle, which) {
+      handle.addEventListener('pointerdown', (e) => {
+        if (!mobileMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        tselDrag = which;
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+        dragHandle(which, e.clientX, e.clientY);
+      });
+      handle.addEventListener('pointermove', (e) => {
+        if (tselDrag !== which) return;
+        e.preventDefault();
+        dragHandle(which, e.clientX, e.clientY);
+      });
+      const stop = (e) => {
+        if (tselDrag !== which) return;
+        tselDrag = '';
+        try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+      handle.addEventListener('pointerup', stop);
+      handle.addEventListener('pointercancel', stop);
+    }
+
+    function ensureMobileLayer() {
+      if (tselLayer) return;
+      tselLayer = document.createElement('div');
+      tselLayer.className = 'tsel-layer';
+      tselHandleStart = document.createElement('div');
+      tselHandleStart.className = 'tsel-handle start';
+      tselHandleStart.innerHTML = '<span class="tsel-knob"></span>';
+      tselHandleEnd = document.createElement('div');
+      tselHandleEnd.className = 'tsel-handle end';
+      tselHandleEnd.innerHTML = '<span class="tsel-knob"></span>';
+      bindHandle(tselHandleStart, 'start');
+      bindHandle(tselHandleEnd, 'end');
+      tselLayer.appendChild(tselHandleStart);
+      tselLayer.appendChild(tselHandleEnd);
+      document.body.appendChild(tselLayer);
+    }
+
+    function removeMobileLayer() {
+      tselDrag = '';
+      if (tselLayer && tselLayer.parentNode) tselLayer.parentNode.removeChild(tselLayer);
+      tselLayer = null;
+      tselHandleStart = null;
+      tselHandleEnd = null;
+      tselNodes = [];
+      tselFullText = '';
+      tselStart = 0;
+      tselEnd = 0;
+      mobileMode = false;
+    }
+
+    function enterMobile(bubbleEl) {
+      mobileMode = true;
+      // 收集气泡里的全部文本节点（linkify 生成的 <a> 也能跨节点选）
+      const walker = document.createTreeWalker(bubbleEl, NodeFilter.SHOW_TEXT, null);
+      tselNodes = [];
+      let full = '';
+      let n;
+      while ((n = walker.nextNode())) {
+        if (!n.nodeValue) continue;
+        tselNodes.push(n);
+        full += n.nodeValue;
+      }
+      tselFullText = full;
+      tselStart = 0;
+      tselEnd = full.length;
+      ensureMobileLayer();
+      updateMobileSelection();
+      // 等自定义菜单关闭、布局稳定后再落一次选区与浮标
+      requestAnimationFrame(function() {
+        if (mobileMode && activeBubble) {
+          updateMobileSelection();
+          positionPill();
+        }
+      });
+    }
+
+    // 安全读取当前气泡内实际选中的文字
     function getSelectedText(bubbleEl) {
       if (!bubbleEl) return '';
-      if (taEl && bubbleEl.contains(taEl)) {
-        const s = taEl.selectionStart, e = taEl.selectionEnd;
-        if (s == null || e == null || s === e) return '';
-        const txt = taEl.value.slice(Math.min(s, e), Math.max(s, e));
+      if (mobileMode && bubbleEl === activeBubble) {
+        const txt = tselFullText.slice(tselStart, tselEnd);
         return txt && txt.trim() ? txt : '';
       }
       const sel = window.getSelection();
@@ -5440,7 +5728,7 @@ HTML_CONTENT = r"""
       return txt && txt.trim() ? txt : '';
     }
 
-    // 进入时给一个初始全文选区（桌面端直接高亮，移动端提示可长按/拖选）
+    // 桌面端进入时给一个初始全文选区
     function selectAllInside(el) {
       const sel = window.getSelection();
       if (!sel) return;
@@ -5453,45 +5741,6 @@ HTML_CONTENT = r"""
       } catch (err) {
         cachedText = '';
       }
-    }
-
-    // 手机端：把气泡内容换成同款 readonly textarea，交给 WebView 原生选区手柄，支持局部拖选
-    function enterMobileTextarea(bubbleEl) {
-      const text = bubbleEl.textContent || '';
-      const rect = bubbleEl.getBoundingClientRect();
-      savedNodes = document.createDocumentFragment();
-      while (bubbleEl.firstChild) savedNodes.appendChild(bubbleEl.firstChild);
-      savedWidth = bubbleEl.style.width;
-      if (rect.width > 0) bubbleEl.style.width = Math.round(rect.width) + 'px';
-      taEl = document.createElement('textarea');
-      taEl.className = 'text-select-area';
-      taEl.readOnly = true;
-      taEl.setAttribute('inputmode', 'none');
-      taEl.setAttribute('aria-label', '选择文字');
-      taEl.spellcheck = false;
-      taEl.value = text;
-      taEl.rows = 1;
-      bubbleEl.appendChild(taEl);
-      requestAnimationFrame(function() {
-        if (!taEl) return;
-        taEl.style.height = 'auto';
-        taEl.style.height = (taEl.scrollHeight + 1) + 'px';
-        positionPill();
-      });
-    }
-
-    function exitMobileTextarea() {
-      if (!taEl) return;
-      const bubbleEl = activeBubble;
-      if (bubbleEl) {
-        try { taEl.blur(); } catch (err) {}
-        if (taEl.parentNode === bubbleEl) bubbleEl.removeChild(taEl);
-        if (savedNodes) bubbleEl.appendChild(savedNodes);
-        bubbleEl.style.width = savedWidth || '';
-      }
-      taEl = null;
-      savedNodes = null;
-      savedWidth = '';
     }
 
     // 计算并更新浮动胶囊位置（默认贴在气泡下方，底部不够则翻到上方）
@@ -5525,18 +5774,32 @@ HTML_CONTENT = r"""
       copyBtnEl.className = 'select-pill-btn is-primary';
       copyBtnEl.textContent = '复制选中';
 
+      allBtnEl = document.createElement('button');
+      allBtnEl.type = 'button';
+      allBtnEl.className = 'select-pill-btn';
+      allBtnEl.textContent = '全选';
+      allBtnEl.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (mobileMode) {
+          tselStart = 0;
+          tselEnd = tselFullText.length;
+          updateMobileSelection();
+        } else if (activeBubble) {
+          selectAllInside(activeBubble);
+          syncCopyBtn();
+        }
+      });
+
       const doneBtn = document.createElement('button');
       doneBtn.type = 'button';
       doneBtn.className = 'select-pill-btn';
       doneBtn.textContent = '完成';
 
-      // 关键：阻止按下时失焦导致系统选区被清空
+      // 桌面端：阻止按下时失焦导致系统选区被清空（触屏不拦，避免影响点击派发）
       function keepSelection(e) {
-        e.preventDefault();
-        e.stopPropagation();
+        if (e.type === 'mousedown') { e.preventDefault(); e.stopPropagation(); }
       }
       pillEl.addEventListener('mousedown', keepSelection);
-      pillEl.addEventListener('touchstart', keepSelection, { passive: false });
 
       copyBtnEl.addEventListener('click', function(e) {
         e.stopPropagation();
@@ -5549,6 +5812,7 @@ HTML_CONTENT = r"""
       });
 
       pillEl.appendChild(copyBtnEl);
+      pillEl.appendChild(allBtnEl);
       pillEl.appendChild(doneBtn);
       document.body.appendChild(pillEl);
     }
@@ -5560,12 +5824,10 @@ HTML_CONTENT = r"""
     }
 
     function handleSelectionChange() {
-      if (!activeBubble) return;
+      if (!activeBubble || mobileMode) return;
       const txt = getSelectedText(activeBubble);
       if (txt) {
         cachedText = txt;
-      } else if (taEl) {
-        cachedText = '';
       } else {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed) {
@@ -5575,20 +5837,21 @@ HTML_CONTENT = r"""
       syncCopyBtn();
     }
 
-    // 点气泡外部空白处时退出选择模式
+    // 点气泡外部空白处时退出选择模式（胶囊与自绘浮标不算外部）
     function handleDocPointerDown(e) {
       if (!activeBubble) return;
       const t = e.target;
-      if (activeBubble.contains(t) || (pillEl && pillEl.contains(t))) {
-        return;
-      }
+      if (activeBubble.contains(t)) return;
+      if (pillEl && pillEl.contains(t)) return;
+      if (tselLayer && tselLayer.contains(t)) return;
       exit();
     }
 
-    // 再次轻点气泡本身且当前没有拖出选区时退出
+    // 桌面端：再次轻点气泡本身且当前没有拖出选区时退出
     function handleBubbleClick(e) {
       if (!activeBubble) return;
       e.stopPropagation(); // 阻止冒泡触发原本的“点击气泡整条复制”
+      if (mobileMode) return;   // 手机端自绘选区：点气泡不退出，避免误触
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed) {
         exit();
@@ -5596,7 +5859,12 @@ HTML_CONTENT = r"""
     }
 
     function handleScrollOrResize() {
-      if (activeBubble) positionPill();
+      if (!activeBubble) return;
+      if (mobileMode) {
+        const range = rangeFromOffsets(tselStart, tselEnd);
+        if (range) positionHandles(range);
+      }
+      positionPill();
     }
 
     async function copySelected() {
@@ -5631,16 +5899,8 @@ HTML_CONTENT = r"""
       positionPill();
 
       if (!isDesktop) {
-        // 手机端：换成 readonly textarea，原生选区手柄可拖动，支持只选其中一段复制
-        enterMobileTextarea(bubbleEl);
-        requestAnimationFrame(function() {
-          if (!activeBubble || !taEl) return;
-          try { taEl.focus({ preventScroll: true }); } catch (err) {}
-          try { taEl.setSelectionRange(0, taEl.value.length); } catch (err) {}
-          cachedText = getSelectedText(activeBubble) || taEl.value || '';
-          syncCopyBtn();
-          positionPill();
-        });
+        // 手机端：不替换气泡内容，自绘首尾浮标拖动选字
+        enterMobile(bubbleEl);
       } else {
         // 下一帧落初始选区，避免刚关掉自定义菜单时焦点冲突
         requestAnimationFrame(function() {
@@ -5661,7 +5921,7 @@ HTML_CONTENT = r"""
       if (!activeBubble) return;
       activeBubble.removeEventListener('click', handleBubbleClick);
       activeBubble.classList.remove('selectable');
-      if (taEl) exitMobileTextarea();
+      if (mobileMode) removeMobileLayer();
       activeBubble = null;
       cachedText = '';
 
@@ -5712,11 +5972,13 @@ HTML_CONTENT = r"""
         items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
       }
     } else {
-      // 非图片文件：桌面端点击即用系统程序打开，菜单给复制 / 打开文件夹 / 另存为 / 转发
+      // 非图片文件：所有文件操作都收进长按/右键菜单（卡片下方不再挂小按钮）
       if (isDesktop) {
         items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
         items.push({ label: '打开所在文件夹', icon: 'folder', act: () => openFolder(msg.saved_name) });
         items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
+      } else if (hasAndroidBridge()) {
+        items.push({ label: '打开文件地址', icon: 'folder', act: () => openFileLocation(msg) });
       }
       items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
     }
@@ -5743,8 +6005,11 @@ HTML_CONTENT = r"""
   chatBox.addEventListener('contextmenu', (e) => {
     // 输入框里的右键一律放行，绝不 preventDefault
     if (e.target.closest && e.target.closest('textarea, input')) return;
-    // 局部选择态下也放行，交给系统原生选区菜单（复制/全选），否则选不动字
-    if (e.target.closest && e.target.closest('.text-bubble.selectable')) return;
+    // 局部选择态：桌面端放行交给系统原生选区菜单；手机端是自绘浮标选区，拦掉系统菜单避免打架
+    if (e.target.closest && e.target.closest('.text-bubble.selectable')) {
+      if (!isDesktop) { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
     const wrap = e.target.closest('.msg-wrap');
     e.preventDefault();
     // 阻止继续向上冒泡，避免子元素（<img>）和父气泡各触发一次
@@ -5763,7 +6028,9 @@ HTML_CONTENT = r"""
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') handleBack();
   });
-  chatBox.addEventListener('scroll', () => { closeCtx(); updateJumpBottom(); });
+  let stickBottom = true;          // 用户是否停在底部：软键盘/尺寸变化时据此保持贴底
+  let forceFollowNext = false;     // 自己刚发出消息：回显时强制滚到底
+  chatBox.addEventListener('scroll', () => { closeCtx(); stickBottom = isNearBottom(); updateJumpBottom(); });
 
   // ===== 输入框长按：完全交给系统原生菜单（复制/粘贴/全选），只补一下震动 =====
   msgInput.addEventListener('contextmenu', (e) => {
@@ -5771,11 +6038,11 @@ HTML_CONTENT = r"""
     if (hasAndroidBridge() || !isDesktop) haptic();
   }, true);
 
-  // ===== 回到底部小箭头：滚动超出一屏时自动出现在输入框上方一点点 =====
+  // ===== 回到底部小箭头：只要不在底部就出现，新消息看不到时随时能一键回底 =====
   const jumpBottom = document.getElementById('jumpBottom');
   function updateJumpBottom() {
     if (!jumpBottom) return;
-    const away = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight > chatBox.clientHeight;
+    const away = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight > 80;
     const uploadShowing = document.getElementById('uploadBar').style.display === 'block';
     const show = away && !selectMode && !document.body.classList.contains('viewer-lock') && !uploadShowing;
     jumpBottom.classList.toggle('show', show);
@@ -5786,6 +6053,19 @@ HTML_CONTENT = r"""
       scrollToBottom(true);
     });
   }
+
+  // 软键盘弹出/收起、旋屏导致聊天区高度变化：输入中或原本在底部时保持贴底，新消息不被键盘挡住
+  const keepPinnedToBottom = () => {
+    if (document.activeElement === msgInput || stickBottom) scrollToBottom(false);
+  };
+  window.addEventListener('resize', keepPinnedToBottom);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', keepPinnedToBottom);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(keepPinnedToBottom).observe(chatBox); } catch (err) {}
+  }
+  msgInput.addEventListener('focus', () => {
+    setTimeout(() => { if (document.activeElement === msgInput) scrollToBottom(false); }, 260);
+  });
 
   // ===== 输入框右键（电脑端）：轻量编辑菜单，粘贴能直接读剪贴板 =====
   function insertAtCursor(text) {
@@ -6059,33 +6339,6 @@ HTML_CONTENT = r"""
       row.appendChild(txt);
       wrap._fill = fill;
       wrap._txt = txt;
-    } else if (msg.type === 'file' && (hasDesktopApi() || hasAndroidBridge())) {
-      // 卡片本身仍是「打开」
-      const acts = document.createElement('div');
-      acts.className = 'card-actions';
-      if (msg.type === 'file' && hasDesktopApi()) {
-        const b1 = document.createElement('button');
-        b1.type = 'button';
-        b1.className = 'card-btn';
-        b1.textContent = '复制文件';
-        b1.title = '复制到剪贴板，切到微信按 Ctrl+V 直接发送真实文件';
-        b1.addEventListener('click', (e) => { e.stopPropagation(); copyFiles([msg.saved_name]); });
-        const b2 = document.createElement('button');
-        b2.type = 'button';
-        b2.className = 'card-btn';
-        b2.textContent = '打开所在文件夹';
-        b2.addEventListener('click', (e) => { e.stopPropagation(); openFolder(msg.saved_name); });
-        acts.appendChild(b1);
-        acts.appendChild(b2);
-      } else if (msg.type === 'file' && hasAndroidBridge()) {
-        const bl = document.createElement('button');
-        bl.type = 'button';
-        bl.className = 'card-btn';
-        bl.textContent = '打开文件地址';
-        bl.addEventListener('click', (e) => { e.stopPropagation(); openFileLocation(msg); });
-        acts.appendChild(bl);
-      }
-      row.appendChild(acts);
     }
 
     wrap.appendChild(row);
@@ -6201,17 +6454,19 @@ HTML_CONTENT = r"""
     });
   }
 
-  function renderMessage(msg, animate, follow, receive) {
+  function renderMessage(msg, animate, follow, receive, force) {
     // 默认是历史 / 筛选渲染：绝不自动接收，也不强制滚动。
     follow = follow === true;
     receive = receive === true;
-    if (follow && !isNearBottom()) follow = false;
+    force = force === true;
+    if (follow && !isNearBottom() && !force) follow = false;
     insertDateSepIfNeeded(msg);
     const node = createMessageNode(msg, chatBox);
     if (animate) node.classList.add('anim');
     chatBox.appendChild(node);
     if (receive && !msg._pending) maybeAutoReceive(msg);
     if (follow) scrollToBottom(true);
+    updateJumpBottom();
     return node;
   }
 
@@ -6223,6 +6478,7 @@ HTML_CONTENT = r"""
       } catch (err) {
         chatBox.scrollTop = chatBox.scrollHeight;
       }
+      requestAnimationFrame(updateJumpBottom);
     });
   }
 
@@ -6276,6 +6532,9 @@ HTML_CONTENT = r"""
     }));
     msgInput.value = '';
     autoGrow();
+    forceFollowNext = true;
+    stickBottom = true;
+    scrollToBottom(true);
   }
 
   // 输入框：随内容自动增高（最多 4 行），并切换发送按钮亮度
@@ -6315,7 +6574,7 @@ HTML_CONTENT = r"""
         _localUrl: URL.createObjectURL(file)   // 本机发送的图片之后一直复用这份本地资源
       };
       allMessages.push(tempMsg);
-      const node = renderMessage(tempMsg, true, true, false);
+      const node = renderMessage(tempMsg, true, true, false, true);
       scrollToBottom(true);
 
       const formData = new FormData();
@@ -6624,6 +6883,52 @@ HTML_CONTENT = r"""
     }
   }
 
+  // 把压缩后的背景上传到电脑端，并广播给所有设备同步
+  async function uploadChatBgToServer(blob) {
+    try {
+      const fd = new FormData();
+      fd.append('file', blob, 'chat_bg.jpg');
+      fd.append('sender_id', senderId);
+      const res = await fetch('/api/background', { method: 'POST', body: fd });
+      return res.ok;
+    } catch (err) { return false; }
+  }
+
+  // 以电脑端共享背景为准做一次同步：
+  // - 电脑端有背景：拉下来应用并缓存；
+  // - 电脑端没有背景：首次升级且本地有旧缓存时，把本地背景上传播种（保留原有背景）；
+  //   已同步过（ft_bg_synced=1）则说明确实被其他设备清空了，跟着恢复默认。
+  async function syncBackgroundFromServer() {
+    try {
+      const res = await fetch('/api/background?t=' + Date.now(), { cache: 'no-store' });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob && blob.size) {
+          applyChatBg(blob);
+          try { await bgSet(blob); } catch (e) {}
+          try { localStorage.setItem('ft_bg_synced', '1'); } catch (e) {}
+        }
+        return;
+      }
+      if (res.status === 404) {
+        let synced = false;
+        try { synced = localStorage.getItem('ft_bg_synced') === '1'; } catch (e) {}
+        if (!synced) {
+          let local = null;
+          try { local = await bgGet(); } catch (e) {}
+          try { localStorage.setItem('ft_bg_synced', '1'); } catch (e) {}
+          if (local && local.size) {
+            applyChatBg(local);
+            await uploadChatBgToServer(local);
+            return;
+          }
+        }
+        applyChatBg(null);
+        try { await bgDel(); } catch (e) {}
+      }
+    } catch (err) {}
+  }
+
   // 长边压到 1920px 以内，JPEG 质量 0.85
   function compressImage(file) {
     return new Promise((resolve, reject) => {
@@ -6662,8 +6967,12 @@ HTML_CONTENT = r"""
   }
 
   async function resetChatBg() {
+    try { localStorage.setItem('ft_bg_synced', '1'); } catch (e) {}
     try { await bgDel(); } catch (e) {}
     applyChatBg(null);
+    try {
+      await fetch('/api/background?sender_id=' + encodeURIComponent(senderId), { method: 'DELETE' });
+    } catch (err) {}
     toast('已恢复默认背景');
   }
 
@@ -6677,14 +6986,22 @@ HTML_CONTENT = r"""
       const blob = await compressImage(file);
       await bgSet(blob);
       applyChatBg(blob);
-      toast('已更换聊天背景');
+      try { localStorage.setItem('ft_bg_synced', '1'); } catch (e) {}
+      const ok = await uploadChatBgToServer(blob);
+      toast(ok ? '已更换聊天背景' : '已换本机背景，但同步到电脑失败');
     } catch (err) {
       toast('背景设置失败：' + (err && err.message ? err.message : '未知错误'));
     }
   });
 
-  // 启动时把上次选的背景读回来；无论主背景是否存在，都正确初始化收藏夹跟随态。
-  bgGet().then(blob => applyChatBg(blob || null)).catch(() => applyChatBg(null));
+  // 启动时先用本地缓存秒显，再以电脑端共享背景为准同步（旧版本地背景会自动上传播种）。
+  bgGet().then(blob => {
+    applyChatBg(blob || null);
+    return syncBackgroundFromServer();
+  }).catch(() => {
+    applyChatBg(null);
+    syncBackgroundFromServer();
+  });
 
   // ===== 系统返回键：先关浮层，主界面要连滑两次才退出 =====
   function handleBack() {
@@ -6700,40 +7017,8 @@ HTML_CONTENT = r"""
     if (selectMode) { toggleSelectMode(false); return true; }
     if (favState.open) { closeFavPage(); return true; }
     if (searchState.open) {
-      const introHidden = !!(searchIntroEl && searchIntroEl.style.display === 'none');
-      // 正在看筛选结果：返回先退回筛选面板，而不是直接把条件清空
-      if (searchActive() && introHidden) {
-        // 日期筛选：回到日历面板并保留已选日期高亮，直接就能改选另一天
-        if (searchState.dateStart || searchState.dateEnd) {
-          if (searchInputEl) { try { searchInputEl.blur(); } catch (err) {} }
-          setDatePanelOpen(true);
-          renderDateQuick();
-          if (searchResultListEl) { searchResultListEl.classList.remove('show'); searchResultListEl.innerHTML = ''; }
-          if (searchIntroEl) {
-            searchIntroEl.style.display = '';
-            searchIntroEl.classList.remove('search-back');
-            void searchIntroEl.offsetWidth;
-            searchIntroEl.classList.add('search-back');
-          }
-          refreshSearchGridActive();
-          return true;
-        }
-        exitSearchToCategory();
-        return true;
-      }
-      // 日期面板开着：先收起日历（有已选日期则一并清掉），回到分类格子
-      if (isDatePanelOpen()) {
-        if (searchState.dateStart || searchState.dateEnd || searchState.dateLabel) {
-          clearSearchDate();
-          searchState.batch = SEARCH_PAGE_SIZE;
-          renderDateQuick();
-        }
-        setDatePanelOpen(false);
-        refreshSearchGridActive();
-        return true;
-      }
-      if (searchActive()) { exitSearchToCategory(); return true; }
-      closeSearchPage();
+      // 返回键与右侧 × 一致：先清空关键词/筛选并收起日历，已经干干净净再关闭搜索页
+      exitSearchToCategory();
       return true;
     }
     return false;
@@ -6777,6 +7062,8 @@ HTML_CONTENT = r"""
       sendRegister();
     }
     pullMissed();
+    checkPageVersion();
+    syncBackgroundFromServer();
   }
   window.__onResume = onResume;
   document.addEventListener('visibilitychange', () => {
