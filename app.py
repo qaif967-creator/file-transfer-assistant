@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -2498,9 +2498,7 @@ HTML_CONTENT = r"""
     margin-top: -21px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 50%;
-    background: rgba(32, 32, 36, 0.46);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    backdrop-filter: blur(22px) saturate(180%);
+    background: rgba(28, 28, 30, 0.72);
     color: rgba(255, 255, 255, 0.94);
     display: none;              /* 只有电脑端显示 */
     align-items: center;
@@ -2784,7 +2782,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.6.0';
+  const PAGE_VERSION = '1.6.1';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3426,11 +3424,12 @@ HTML_CONTENT = r"""
   // ===== 全屏看图：常驻预览层 + 纯 transform / opacity 动画 + 左右切图 =====
   // 预览层和三张 <img> 一直挂在 DOM 里（平时 visibility:hidden），不创建任何临时飞行层，
   // 所以不会出现"飞完再替换"那一瞬间的闪烁割裂。
-  const IV_EASE = 'cubic-bezier(0.28, 0.84, 0.42, 1)';      // 进入
-  const IV_EXIT_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';     // 退出 / 切图：自然减速拖尾
-  const IV_CLOSE_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';   // 退出看图回气泡：起落都柔和的缓动
-  const IV_OPEN_MS = 260;
-  const IV_EXIT_MS = 300;
+  const IV_EASE = 'cubic-bezier(0.28, 0.84, 0.42, 1)';      // 切图 / 浮层辅动画
+  const IV_EXIT_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';     // 切图 / 浮层：自然减速拖尾
+  const IV_OPEN_MS = 250;        // 打开预览：缩略图 → 完整图（微信式 ease-out，见 ivCurve）
+  const IV_OPEN_BG_MS = 180;     // 打开预览：黑底淡入（比图片更快到位）
+  const IV_EXIT_MS = 240;        // 关闭预览：图片飞回缩略图
+  const IV_EXIT_BG_MS = 200;     // 关闭预览：黑底淡出
   const IV_SWIPE_MS = 260;
   const IV_GAP = 16;              // 相邻图片之间的黑色间隔
   const IV_AXIS_LOCK = 8;         // 移动超过 8px 立刻锁定本次手势轴向
@@ -3495,14 +3494,102 @@ HTML_CONTENT = r"""
   function ivContentRect(nw, nh) {
     const vp = ivViewport();
     const vw = vp.w, vh = vp.h;
-    // 电脑端：图片铺满整个小窗口（cover 居中裁剪，没有黑边）；手机端：完整显示整张图（contain）
-    const k = isDesktop ? Math.max(vw / nw, vh / nh) : Math.min(vw / nw, vh / nh);
+    // 电脑端与手机端统一 contain：按原比例完整贴合窗口/屏幕，绝不裁剪、绝不变形（电脑黑底铺满小窗口，多余方向留黑）
+    const k = Math.min(vw / nw, vh / nh);
     const w = nw * k, h = nh * k;
     return { left: (vw - w) / 2, top: (vh - h) / 2, width: w, height: h };
   }
 
   function ivTransform(tx, ty, s) {
     return `translate3d(${tx}px, ${ty}px, 0) scale(${s})`;
+  }
+
+  // 解析 cubic-bezier 生成 JS 缓动函数（rAF 手写共享元素过渡用，微信式 ease-out）
+  function ivMakeEase(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = (t) => ((ax * t + bx) * t + cx) * t;
+    const sy = (t) => ((ay * t + by) * t + cy) * t;
+    const dx = (t) => (3 * ax * t + 2 * bx) * t + cx;
+    return function(x) {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const err = sx(t) - x;
+        if (Math.abs(err) < 1e-5) break;
+        const d = dx(t);
+        if (Math.abs(d) < 1e-6) break;
+        const nt = t - err / d;
+        if (nt < 0 || nt > 1) break;
+        t = nt;
+      }
+      if (sx(t) < x - 1e-4 || sx(t) > x + 1e-4) {
+        let lo = 0, hi = 1;
+        t = x;
+        for (let i = 0; i < 20; i++) {
+          const v = sx(t);
+          if (Math.abs(v - x) < 1e-5) break;
+          if (v < x) lo = t; else hi = t;
+          t = (lo + hi) / 2;
+        }
+      }
+      return sy(t);
+    };
+  }
+  const ivCurve = ivMakeEase(0.2, 0, 0, 1);
+
+  // 共享元素过渡引擎（微信式）：
+  // 用 requestAnimationFrame 手动插值「中心 x / 中心 y / 宽度」，图片元素按 contain 基准框摆好，
+  // 只写 translate3d + 单一 scale —— 元素比例恒等于原图比例，任何时刻都不会变形；
+  // 目标矩形每帧实时读取（聊天布局中途变化也能准确落点）；到达终点后多停一帧再交给调用方同帧切换，肉眼无跳变。
+  function ivFly(el, base, from, targetFn, opts) {
+    return new Promise(resolve => {
+      const duration = opts.duration || 260;
+      const bgDuration = opts.bgDuration || duration;
+      const bgFrom = opts.bgFrom != null ? opts.bgFrom : 1;
+      const bgTo = opts.bgTo != null ? opts.bgTo : 1;
+      const bg = ivBgEl();
+      const baseCx = base.left + base.width / 2;
+      const baseCy = base.top + base.height / 2;
+      const t0 = performance.now();
+      let done = false;
+      let raf = 0;
+      let timeoutId = 0;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        clearTimeout(timeoutId);
+        resolve();
+      };
+      const write = (e, eb) => {
+        let tgt;
+        try { tgt = targetFn(); } catch (err) { tgt = { cx: from.cx, cy: from.cy, w: from.w }; }
+        const cx = from.cx + (tgt.cx - from.cx) * e;
+        const cy = from.cy + (tgt.cy - from.cy) * e;
+        const w = from.w + (tgt.w - from.w) * e;
+        const s = base.width > 0 ? w / base.width : 1;
+        el.style.transform = ivTransform(cx - baseCx, cy - baseCy, s);
+        if (bg) bg.style.opacity = String(bgFrom + (bgTo - bgFrom) * eb);
+      };
+      const step = (now) => {
+        if (done) return;
+        const elapsed = now - t0;
+        const p = Math.min(1, elapsed / duration);
+        const pb = Math.min(1, elapsed / bgDuration);
+        write(ivCurve(p), ivCurve(pb));
+        if (p >= 1 && pb >= 1) {
+          // 终点帧先画出来，下一帧再交接（同位置换成缩略图/结束预览），避免最后一帧错位
+          raf = requestAnimationFrame(finish);
+          return;
+        }
+        raf = requestAnimationFrame(step);
+      };
+      write(0, 0);
+      raf = requestAnimationFrame(step);
+      timeoutId = setTimeout(() => { write(1, 1); finish(); }, duration + bgDuration + 500);
+    });
   }
 
   // 两个矩形之间换算成纯 transform：中心点差值 + 等比缩放
@@ -3855,9 +3942,6 @@ HTML_CONTENT = r"""
     const viewer = ivViewer(), img = ivImgEl(), bg = ivBgEl();
     if (viewer.classList.contains('open')) return;
 
-    // 必须在调用 setViewerMode(true) 和播放动画前先失焦并锁定输入框
-    setInputLockedForViewer(true);
-
     ivAnimating = true;
     ivClosing = false;
     ivCancelAllAnims();
@@ -3878,8 +3962,7 @@ HTML_CONTENT = r"""
     ivMsg = ivList[ivIndex];
     ivSource = thumb || null;
 
-    // 没有缩略图（收藏夹 / 列表打开）且宽高未知时，先等真实宽高出来再布局，
-    // 避免先按 1x1 占位成正方形、加载完又跳成长图（看起来像由正方形变椭圆）
+    // 没有缩略图（收藏夹 / 列表打开）且宽高未知时，先等真实宽高出来再布局，避免先按 1x1 占位成正方形再跳变
     if (!(ivMsg._nw > 0 && ivMsg._nh > 0) && !(thumb && thumb.naturalWidth > 0)) {
       const preUrl = ivResolveSrc(ivMsg, thumb) || ivServerUrl(ivMsg);
       if (preUrl) {
@@ -3895,52 +3978,85 @@ HTML_CONTENT = r"""
             fin();
           };
           pre.onerror = fin;
-          setTimeout(fin, 1500);
+          setTimeout(fin, 1200);
           pre.src = preUrl;
         });
       }
     }
 
-    // 先准备主图并等待短暂解码（通常 1~5ms，上限 75ms），根治安卓 WebView 纹理未上传导致的黑屏
-    const fromRect = thumb ? thumb.getBoundingClientRect() : null;
+    // 让主图先在隐藏的预览层里加载（viewer 还没 open，CSS 强制隐藏内部图片，不会提前透出）
     ivLayout(img, ivMsg, true);
-    await ivWaitDecode(img, 75);
 
-    // 解码后若拿到真实尺寸，重新对齐全屏居中框
-    const nw = img.naturalWidth || (thumb && thumb.naturalWidth) || ivMsg._nw || (thumb && thumb.width) || 1;
-    const nh = img.naturalHeight || (thumb && thumb.naturalHeight) || ivMsg._nh || (thumb && thumb.height) || 1;
-    if (img.naturalWidth > 0) { ivMsg._nw = img.naturalWidth; ivMsg._nh = img.naturalHeight; }
-    const toRect = ivApplyRect(img, nw, nh, true);
-    const validFrom = fromRect && fromRect.width > 4 && fromRect.height > 4;
-    const d = validFrom ? ivDelta(fromRect, toRect) : { dx: 0, dy: 0, s: 0.92 };
+    // 等图片真正加载并解码完成再开播（最多约 800ms）：
+    // 就绪前缩略图继续显示、预览层不出现，避免"先藏缩略图再等图解码"造成黑帧闪烁
+    await new Promise(resolve => {
+      let done = false;
+      const fin = () => { if (!done) { done = true; resolve(); } };
+      const t0 = Date.now();
+      const check = () => {
+        if (done) return;
+        if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+          ivMsg._nw = img.naturalWidth;
+          ivMsg._nh = img.naturalHeight;
+          if (typeof img.decode === 'function') {
+            Promise.race([img.decode().catch(() => {}), new Promise(r => setTimeout(r, 200))]).then(fin);
+          } else fin();
+          return;
+        }
+        if (Date.now() - t0 > 800) { fin(); return; }
+        setTimeout(check, 25);
+      };
+      check();
+    });
+
+    const nw = img.naturalWidth || (thumb && thumb.naturalWidth) || ivMsg._nw || 0;
+    const nh = img.naturalHeight || (thumb && thumb.naturalHeight) || ivMsg._nh || 0;
+    const haveDims = nw > 0 && nh > 0;
+    const toRect = ivApplyRect(img, nw || 1, nh || 1, true);
+    const baseCx = toRect.left + toRect.width / 2;
+    const baseCy = toRect.top + toRect.height / 2;
+
+    // 预先摆好左右相邻图
+    ivLayout(ivPrevEl(), ivList[ivIndex - 1] || null, false);
+    ivLayout(ivNextEl(), ivList[ivIndex + 1] || null, false);
+
+    const fromRect = thumb ? thumb.getBoundingClientRect() : null;
+    const validFrom = haveDims && !!(fromRect && fromRect.width > 4 && fromRect.height > 4);
 
     setViewerMode(true);        // 开图的同一帧，状态栏开始淡出
 
+    // 同一帧：显示预览层 + 藏起原缩略图（飞行图起始帧已精确摆在缩略图位置，中间没有空窗帧）
     img.style.opacity = '1';
-    img.style.visibility = 'visible';
+    img.style.visibility = haveDims ? 'visible' : 'hidden';
     img.style.transform = ivTransform(0, 0, 1);
-    bg.style.opacity = '1';
+    bg.style.opacity = '0';
     viewer.classList.add('open');
-    ivLayout(ivPrevEl(), ivList[ivIndex - 1] || null, false);
-    ivLayout(ivNextEl(), ivList[ivIndex + 1] || null, false);
     ivApplyTrack();
-
-    if (thumb) thumb.style.visibility = 'hidden';   // 动画开始的瞬间藏起原缩略图
-    ivShowPager();
-    ivShowArrows();
+    if (thumb) thumb.style.visibility = 'hidden';
 
     try {
-      const openFrames = validFrom
-        ? [{ transform: ivTransform(d.dx, d.dy, d.s) }, { transform: ivTransform(0, 0, 1) }]
-        : [{ transform: ivTransform(0, 0, 0.92), opacity: 0 }, { transform: ivTransform(0, 0, 1), opacity: 1 }];
-      const a = img.animate(openFrames, { duration: IV_OPEN_MS, easing: IV_EASE });
-      bg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: IV_OPEN_MS, easing: IV_EASE });
-      await waitAnim(a, IV_OPEN_MS);
+      if (haveDims) {
+        const from = validFrom
+          ? { cx: fromRect.left + fromRect.width / 2, cy: fromRect.top + fromRect.height / 2, w: fromRect.width }
+          : { cx: baseCx, cy: baseCy, w: toRect.width * 0.94 };
+        const target = { cx: baseCx, cy: baseCy, w: toRect.width };
+        await ivFly(img, toRect, from, () => target, {
+          duration: IV_OPEN_MS, bgFrom: 0, bgTo: 1, bgDuration: IV_OPEN_BG_MS
+        });
+      } else {
+        // 图片始终加载失败：黑底淡入兜底，不无限等待
+        bg.style.opacity = '1';
+        await new Promise(r => setTimeout(r, 120));
+      }
     } finally {
       img.style.transform = ivTransform(0, 0, 1);
       img.style.opacity = '1';
-      img.style.visibility = 'visible';
+      if (haveDims) img.style.visibility = 'visible';
+      bg.style.opacity = '1';
       ivAnimating = false;
+      // 微信式：放大动画结束后再浮现页码 / 电脑端左右箭头，不在开场压在图上
+      ivShowPager();
+      ivShowArrows();
     }
   }
 
@@ -4017,47 +4133,45 @@ HTML_CONTENT = r"""
     let srcEl = (ivSource && document.body.contains(ivSource)) ? ivSource : null;
     if (!srcEl) srcEl = ivThumbOf(ivMsg);
 
-    // —— 只读阶段：当前真实显示框（含缩放 / 下拉 / 侧滑位移）+ 气泡目标框 ——
+    // 起点：当前实际显示矩形（含下拉 / 缩放后的状态）；基准是 contain 布局框
     const curRect = img.getBoundingClientRect();
-    let targetRect = srcEl ? srcEl.getBoundingClientRect() : null;
-    let onScreen = !!targetRect && targetRect.width > 0 &&
-                   targetRect.bottom > 0 && targetRect.top < window.innerHeight;
-    // 气泡滚出可视区：先静默滚进来，绝不飞错到别的图上
-    if (srcEl && !onScreen) {
-      try {
-        srcEl.scrollIntoView({ block: 'center', behavior: 'instant' });
-        targetRect = srcEl.getBoundingClientRect();
-        onScreen = targetRect.width > 0 &&
-                   targetRect.bottom > 0 && targetRect.top < window.innerHeight;
-      } catch (err) {}
-    }
+    const base = ivBase || curRect;
+    const baseCx = base.left + base.width / 2;
+    const baseCy = base.top + base.height / 2;
     const bgNow = parseFloat(getComputedStyle(bg).opacity);
-    const from = ivDelta(curRect, ivBase);
-    const to = onScreen ? ivDelta(targetRect, ivBase) : null;
     const bgFrom = isNaN(bgNow) ? 1 : bgNow;
+    const from = {
+      cx: curRect.left + curRect.width / 2,
+      cy: curRect.top + curRect.height / 2,
+      w: curRect.width
+    };
 
-    // —— 只写阶段：统一发起动画 ——
-    // 图片全程保持不透明、只做等比缩放 + 平移，并同步把圆角过渡到气泡的 10px；
-    // 动画结束时缩略图在同一位置同一尺寸显示出来，再隐藏预览层，避免提前叠影/变形感
+    // 只有缩略图当前就在可视区内才飞回去；不在屏幕里就原地缩小淡出，
+    // 绝不 scrollIntoView 把聊天列表滚走（列表和飞行图互相错位是割裂感的主要来源）
+    const thumbVisible = () => {
+      if (!srcEl || !document.body.contains(srcEl)) return false;
+      const r = srcEl.getBoundingClientRect();
+      return r.width > 4 && r.height > 4 &&
+             r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+    };
+
     try {
-      if (to) {
-        img.style.borderRadius = '0px';
-        img.animate([
-          { transform: ivTransform(from.dx, from.dy, from.s), borderRadius: '0px' },
-          { transform: ivTransform(to.dx, to.dy, to.s), borderRadius: '10px' }
-        ], { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE, fill: 'forwards' });
-        const bgAnim = bg.animate([{ opacity: bgFrom }, { opacity: 0 }],
-                                  { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE });
-        await waitAnim(bgAnim, IV_EXIT_MS);
+      if (thumbVisible()) {
+        // 每帧实时读取缩略图当前位置：飞行途中即使聊天布局微动，也会跟着目标走并精确落点
+        const targetFn = () => {
+          const r = srcEl.getBoundingClientRect();
+          return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width };
+        };
+        await ivFly(img, base, from, targetFn, {
+          duration: IV_EXIT_MS, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS
+        });
       } else {
-        // 气泡不在列表里（已被删除）：原地微缩淡出
-        const a = img.animate([
-          { transform: ivTransform(from.dx, from.dy, from.s), opacity: 1 },
-          { transform: ivTransform(from.dx, from.dy, from.s * 0.85), opacity: 0 }
-        ], { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE });
-        bg.animate([{ opacity: bgFrom }, { opacity: 0 }],
-                   { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE });
-        await waitAnim(a, IV_EXIT_MS);
+        // 没有缩略图 / 缩略图在屏幕外：原地等比缩小并淡出，聊天列表保持原地不动
+        const targetFn = () => ({ cx: baseCx, cy: baseCy, w: from.w * 0.82 });
+        await ivFly(img, base, from, targetFn, {
+          duration: 200, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS
+        });
+        img.style.opacity = '0';
       }
     } finally {
       ivSetSpin(false);
@@ -4068,21 +4182,18 @@ HTML_CONTENT = r"""
       img.style.transform = ivTransform(0, 0, 1);
       img.style.opacity = '1';
       img.style.visibility = '';
-      img.style.borderRadius = '';
       bg.style.opacity = '';
-      // 先让气泡缩略图就位，再同一帧收起预览层（位置尺寸完全重合，无缝交接）
+      // 同一帧：缩略图就位 → 收起预览层（与终点帧位置尺寸一致，无跳变）
       if (srcEl) srcEl.style.visibility = '';
       viewer.classList.remove('open');
       ivHidePager();   // 收尾保险：页码胶囊绝不留在主界面
       // 释放左右预备图纹理内存，避免安卓 WebView 连续看大图后 GPU 显存不足黑屏
       ivLayout(ivPrevEl(), null, false);
       ivLayout(ivNextEl(), null, false);
-      if (srcEl) srcEl.style.visibility = '';
       ivMsg = null; ivSource = null; ivBase = null;
       ivList = []; ivIndex = 0; ivTrack = 0; ivScope = null;
       ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
       ivHideArrows();
-      ivHidePager();
       setInputLockedForViewer(false);
       ivClosing = false;
       ivAnimating = false;
@@ -6900,6 +7011,8 @@ HTML_CONTENT = r"""
   }
 
   function scrollToBottom(smooth) {
+    // 看图开/关过渡期间锁死聊天滚动：目标缩略图一旦被滚走，飞行落点就会错位割裂
+    if (ivAnimating || ivClosing) return;
     // 等 DOM 真正布局完再滚，否则新气泡/图片高度还没算进去
     requestAnimationFrame(() => {
       try {
