@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.5.8"
+APP_VERSION = "1.5.9"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -1160,6 +1160,16 @@ HTML_CONTENT = r"""
   /* 临时气泡（乐观更新）里的上传进度 */
   .bubble.pending { opacity: .85; }
   .pending-bar { height: 4px; width: 100%; background: rgba(0,0,0,.08); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  /* 图片上传进度条叠在图片底部，不占额外高度，避免完成后移除导致列表跳动/闪烁 */
+  .img-bubble .pending-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin-top: 0;
+    border-radius: 0 0 10px 10px;
+  }
+  .img-bubble .pending-text { display: none; }
   .pending-fill { height: 100%; width: 0%; background: var(--green); border-radius: 2px; transition: width .16s ease; }
   .pending-text { font-size: 12px; color: var(--sub); margin-top: 5px; line-height: 1.3; }
   .pending-text.err { color: #FA5151; cursor: pointer; }
@@ -1895,6 +1905,8 @@ HTML_CONTENT = r"""
   }
   .search-chips { display: flex; gap: 4px; flex-shrink: 0; }
   .search-chip {
+    display: inline-flex;
+    align-items: center;
     height: 24px;
     padding: 0 9px;
     border: none;
@@ -1903,9 +1915,11 @@ HTML_CONTENT = r"""
     color: #555B63;
     font: inherit;
     font-size: 12px;
+    line-height: 1;
     white-space: nowrap;
-    cursor: pointer;
+    cursor: default;
   }
+  .search-chips { align-items: center; }
   .search-input {
     flex: 1 1 auto;
     min-width: 0;
@@ -2499,6 +2513,29 @@ HTML_CONTENT = r"""
   .iv-arrow.show { opacity: 1; pointer-events: auto; }
   .iv-arrow:active { transform: scale(0.92); background: rgba(32, 32, 36, 0.68); }
   .iv-arrow[hidden] { display: none !important; }
+  /* 电脑端看图右上角关闭 ×（手机端靠返回 / 下拉 / 轻点退出，不显示） */
+  .iv-close {
+    display: none;
+    position: absolute;
+    top: calc(14px + var(--safe-top, env(safe-area-inset-top, 0px)));
+    right: 14px;
+    z-index: 5;
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 50%;
+    background: rgba(32, 32, 36, 0.52);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+    color: rgba(255, 255, 255, 0.94);
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .is-desktop .iv-close { display: flex; }
+  .iv-close:active { transform: scale(0.92); background: rgba(32, 32, 36, 0.72); }
+  .iv-close svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; }
 
   /* 顶部轻提示 */
   .toast {
@@ -2699,6 +2736,10 @@ HTML_CONTENT = r"""
     <img id="ivImg" alt="">
     <img id="ivNext" class="iv-side" alt="">
   </div>
+  <!-- 电脑端退出预览 ×（窗口内铺满，不切系统全屏） -->
+  <button class="iv-close" id="ivCloseBtn" type="button" onclick="closeImageViewer()" title="关闭预览" aria-label="关闭预览">
+    <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
+  </button>
 </div>
 <!-- 页码胶囊：切换时浮现，1.2 秒无操作自动淡出 -->
 <div class="iv-pager" id="ivPager"></div>
@@ -2766,7 +2807,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.5.8';
+  const PAGE_VERSION = '1.5.9';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3432,6 +3473,7 @@ HTML_CONTENT = r"""
   let ivIndex = 0;
   let ivTrack = 0;            // 左右切图的跟手位移
   let ivPagerTimer = null;
+  let ivPagerGen = 0;
   let ivArrowTimer = null;
 
   const ivViewer = () => document.getElementById('imgViewer');
@@ -3445,10 +3487,6 @@ HTML_CONTENT = r"""
   function setViewerMode(on) {
     if (hasAndroidBridge() && typeof window.Android.setViewerMode === 'function') {
       try { window.Android.setViewerMode(on); } catch (err) {}
-    }
-    // 电脑端：点开图片时整个窗口切全屏，退出看图恢复原窗口大小
-    if (hasDesktopApi() && window.pywebview.api.set_fullscreen) {
-      try { window.pywebview.api.set_fullscreen(!!on); } catch (err) {}
     }
   }
 
@@ -3686,6 +3724,7 @@ HTML_CONTENT = r"""
   }
 
   function ivHidePager() {
+    ivPagerGen++;
     clearTimeout(ivPagerTimer);
     ivPagerTimer = null;
     const el = ivPagerEl();
@@ -3699,17 +3738,27 @@ HTML_CONTENT = r"""
     const el = ivPagerEl();
     if (!el || ivClosing || !ivViewer().classList.contains('open')) { ivHidePager(); return; }
     if (ivList.length < 2) { ivHidePager(); return; }
-    if (el.getAnimations) el.getAnimations().forEach(x => { try { x.cancel(); } catch (err) {} });
     el.textContent = `${ivIndex + 1} / ${ivList.length}`;
-    el.style.visibility = 'visible';
-    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: IV_EXIT_EASE });
-    el.style.opacity = '1';
+    // 快速连续切图时只刷新页码与续期计时，不反复重播淡入动画（否则会闪）
+    const wasVisible = el.style.visibility === 'visible' && parseFloat(el.style.opacity || '0') > 0.5;
+    const gen = ++ivPagerGen;
     clearTimeout(ivPagerTimer);
+    ivPagerTimer = null;
+    if (!wasVisible) {
+      if (el.getAnimations) el.getAnimations().forEach(x => { try { x.cancel(); } catch (err) {} });
+      el.style.visibility = 'visible';
+      el.style.opacity = '1';
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: IV_EXIT_EASE });
+    }
     ivPagerTimer = setTimeout(() => {
       ivPagerTimer = null;
-      if (ivClosing || !ivViewer().classList.contains('open')) { ivHidePager(); return; }
+      if (gen !== ivPagerGen || ivClosing || !ivViewer().classList.contains('open')) return;
       const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: IV_EASE });
-      waitAnim(a, 320).then(() => { el.style.opacity = '0'; el.style.visibility = 'hidden'; });
+      waitAnim(a, 320).then(() => {
+        if (gen !== ivPagerGen) return;
+        el.style.opacity = '0';
+        el.style.visibility = 'hidden';
+      });
     }, 1200);
   }
 
@@ -3888,8 +3937,6 @@ HTML_CONTENT = r"""
       img.style.opacity = '1';
       img.style.visibility = 'visible';
       ivAnimating = false;
-      // 电脑端开图会切全屏、窗口尺寸变化可能发生在动画期间；动画收尾后按最新舞台尺寸重新对齐
-      if (viewer.classList.contains('open')) { ivLayoutSlots(); ivApplyTrack(); }
     }
   }
 
@@ -4026,6 +4073,7 @@ HTML_CONTENT = r"""
       img.style.visibility = '';
       bg.style.opacity = '';
       viewer.classList.remove('open');
+      ivHidePager();   // 收尾保险：页码胶囊绝不留在主界面
       // 释放左右预备图纹理内存，避免安卓 WebView 连续看大图后 GPU 显存不足黑屏
       ivLayout(ivPrevEl(), null, false);
       ivLayout(ivNextEl(), null, false);
@@ -5685,6 +5733,8 @@ HTML_CONTENT = r"""
     let tselStart = 0;
     let tselEnd = 0;
     let tselDrag = '';      // '' | 'start' | 'end'
+    let tselTouchActive = false;
+    let tselCharRects = []; // 气泡内每个字符的屏幕矩形，拖动浮标时精确定位
 
     // 兼容局域网非 HTTPS 环境的剪贴板写入
     async function copyText(text) {
@@ -5804,12 +5854,26 @@ HTML_CONTENT = r"""
       }
     }
 
-    // 手指位置 → 气泡内绝对字符偏移（用系统命中测试，不用猜字宽）
-    function caretPointToOffset(x, y) {
+    // 手指位置 → 气泡内绝对字符偏移（优先用已缓存的字符矩形，稳定不回弹）
+    function caretPointToOffset(x, y, which) {
       if (!activeBubble) return -1;
       const br = activeBubble.getBoundingClientRect();
-      const cx = Math.max(br.left + 1, Math.min(br.right - 1, x));
-      const cy = Math.max(br.top + 1, Math.min(br.bottom - 1, y));
+      const cx = Math.max(br.left + 6, Math.min(br.right - 6, x));
+      const cy = Math.max(br.top + 13, Math.min(br.bottom - 13, y));
+      if (tselCharRects.length) {
+        let best = -1, bestD = Infinity;
+        for (let i = 0; i < tselCharRects.length; i++) {
+          const c = tselCharRects[i];
+          const dx = c.x - cx;
+          const dy = (c.y - cy) * 2.5;   // 纵向权重更高：优先锁在同一行
+          const d = dx * dx + dy * dy;
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        if (best >= 0) {
+          const c = tselCharRects[best];
+          return Math.max(0, Math.min(tselFullText.length, c.offset + (which === 'end' ? 1 : 0)));
+        }
+      }
       let node = null, offset = 0;
       try {
         if (document.caretRangeFromPoint) {
@@ -5824,12 +5888,11 @@ HTML_CONTENT = r"""
         const off = absOffsetAt(node, offset);
         if (off >= 0) return off;
       }
-      // 点落在气泡空白/边缘：按上下半区归到开头或结尾
       return y < br.top + br.height / 2 ? 0 : tselFullText.length;
     }
 
     function dragHandle(which, clientX, clientY) {
-      const off = caretPointToOffset(clientX, clientY);
+      const off = caretPointToOffset(clientX, clientY, which);
       if (off < 0) return;
       if (which === 'start') tselStart = Math.min(off, tselEnd);
       else tselEnd = Math.max(off, tselStart);
@@ -5838,7 +5901,7 @@ HTML_CONTENT = r"""
 
     function bindHandle(handle, which) {
       handle.addEventListener('pointerdown', (e) => {
-        if (!mobileMode) return;
+        if (!mobileMode || tselTouchActive) return;
         e.preventDefault();
         e.stopPropagation();
         tselDrag = which;
@@ -5846,17 +5909,36 @@ HTML_CONTENT = r"""
         dragHandle(which, e.clientX, e.clientY);
       });
       handle.addEventListener('pointermove', (e) => {
-        if (tselDrag !== which) return;
+        if (tselDrag !== which || tselTouchActive) return;
         e.preventDefault();
         dragHandle(which, e.clientX, e.clientY);
       });
-      const stop = (e) => {
-        if (tselDrag !== which) return;
+      const stopPointer = () => { tselDrag = ''; };
+      handle.addEventListener('pointerup', stopPointer);
+      handle.addEventListener('pointercancel', stopPointer);
+      // 触屏双保险：部分 WebView 在手指拖出浮标时会丢 pointer capture
+      handle.addEventListener('touchstart', (e) => {
+        if (!mobileMode || !e.touches.length) return;
+        tselTouchActive = true;
+        e.preventDefault();
+        e.stopPropagation();
+        tselDrag = which;
+        dragHandle(which, e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: false });
+      handle.addEventListener('touchmove', (e) => {
+        if (!tselTouchActive || tselDrag !== which || !e.touches.length) return;
+        e.preventDefault();
+        dragHandle(which, e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: false });
+      const endTouch = (e) => {
+        if (!tselTouchActive) return;
+        e.preventDefault();
+        tselTouchActive = false;
         tselDrag = '';
-        try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+        setTimeout(() => { tselTouchActive = false; }, 120);
       };
-      handle.addEventListener('pointerup', stop);
-      handle.addEventListener('pointercancel', stop);
+      handle.addEventListener('touchend', endTouch, { passive: false });
+      handle.addEventListener('touchcancel', endTouch, { passive: false });
     }
 
     function ensureMobileLayer() {
@@ -5886,6 +5968,8 @@ HTML_CONTENT = r"""
       tselFullText = '';
       tselStart = 0;
       tselEnd = 0;
+      tselTouchActive = false;
+      tselCharRects = [];
       mobileMode = false;
     }
 
@@ -5904,6 +5988,36 @@ HTML_CONTENT = r"""
       tselFullText = full;
       tselStart = 0;
       tselEnd = full.length;
+      // 预计算每个字符的矩形：拖浮标时按最近字符定位，不依赖 caretRangeFromPoint（浮标偏离文字行时容易判错）
+      tselCharRects = [];
+      let acc = 0;
+      try {
+        const rng = document.createRange();
+        for (let i = 0; i < tselNodes.length; i++) {
+          const node = tselNodes[i];
+          const text = node.nodeValue;
+          for (let j = 0; j < text.length; j++) {
+            rng.setStart(node, j);
+            rng.setEnd(node, j + 1);
+            const r = rng.getBoundingClientRect();
+            if (r.width > 0 || r.height > 0) {
+              tselCharRects.push({
+                offset: acc + j,
+                x: (r.left + r.right) / 2,
+                y: (r.top + r.bottom) / 2,
+                right: r.right
+              });
+            }
+          }
+          acc += text.length;
+        }
+        if (tselCharRects.length) {
+          const last = tselCharRects[tselCharRects.length - 1];
+          tselCharRects.push({ offset: full.length, x: last.right + 6, y: last.y, right: last.right + 12 });
+        }
+      } catch (err) {
+        tselCharRects = [];
+      }
       ensureMobileLayer();
       updateMobileSelection();
       // 等自定义菜单关闭、布局稳定后再落一次选区与浮标
@@ -5957,9 +6071,9 @@ HTML_CONTENT = r"""
 
       let top;
       if (mobileMode) {
-        // 手机端横栏优先浮在气泡上方（像系统/微信的选择工具条），上方不够再放下面
-        top = rect.top - pillRect.height - margin;
-        if (top < 8) top = Math.min(vh - pillRect.height - 8, rect.bottom + margin);
+        // 手机端横栏浮在气泡上方，额外留出 56px 给上方蓝色水滴浮标，避免两者重叠挡住手柄
+        top = rect.top - pillRect.height - 56;
+        if (top < 8) top = Math.min(vh - pillRect.height - 8, rect.bottom + 40);
       } else {
         top = rect.bottom + margin;
         if (top + pillRect.height + margin > vh) {
@@ -6531,6 +6645,16 @@ HTML_CONTENT = r"""
       img.src = msg._localUrl
               || (msg._pending ? URL.createObjectURL(msg._file)
                                : `/files/${encodeURIComponent(msg.saved_name)}?inline=1`);
+      // 本机发出的图片已知宽高时先按最终展示尺寸占位，避免图片解码前后气泡高度跳变造成闪烁
+      if (msg._localUrl && msg._nw > 0 && msg._nh > 0) {
+        const k = Math.min(1, 210 / msg._nw, 250 / msg._nh);
+        const dw = Math.round(msg._nw * k);
+        const dh = Math.round(msg._nh * k);
+        img.width = dw;
+        img.height = dh;
+        img.style.width = dw + 'px';
+        img.style.height = dh + 'px';
+      }
       // 图片加载完高度才确定，必须再滚一次，否则发大图会停在旧位置
       img.addEventListener('load', () => {
         if (img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -6538,7 +6662,7 @@ HTML_CONTENT = r"""
           msg._nh = img.naturalHeight;
         }
         if (host !== chatBox) return; // 主聊天流之外的渲染不改变阅读位置
-        if (isNearBottom()) scrollToBottom(true);
+        if (!msg._pending && isNearBottom()) scrollToBottom(true);
       });
       bubble.appendChild(img);
       if (!msg._pending) bubble.dataset.drag = JSON.stringify([msg.saved_name]);
@@ -6584,7 +6708,7 @@ HTML_CONTENT = r"""
     }
 
     if (msg._pending) {
-      // 临时气泡：内嵌实时上传进度
+      // 临时气泡：内嵌实时上传进度；图片进度条叠在图上不占高度，避免上传完成移除时跳动/闪烁
       const bar = document.createElement('div');
       bar.className = 'pending-bar';
       const fill = document.createElement('div');
@@ -6593,8 +6717,13 @@ HTML_CONTENT = r"""
       const txt = document.createElement('div');
       txt.className = 'pending-text';
       txt.textContent = '准备上传… 0%';
-      row.appendChild(bar);
-      row.appendChild(txt);
+      if (msg.type === 'image') {
+        const ib = row.querySelector('.img-bubble');
+        if (ib) ib.appendChild(bar); else row.appendChild(bar);
+      } else {
+        row.appendChild(bar);
+        row.appendChild(txt);
+      }
       wrap._fill = fill;
       wrap._txt = txt;
     }
@@ -6720,7 +6849,7 @@ HTML_CONTENT = r"""
     if (follow && !isNearBottom() && !force) follow = false;
     insertDateSepIfNeeded(msg);
     const node = createMessageNode(msg, chatBox);
-    if (animate) node.classList.add('anim');
+    if (animate && !msg._pending) node.classList.add('anim');
     chatBox.appendChild(node);
     if (receive && !msg._pending) maybeAutoReceive(msg);
     if (follow) scrollToBottom(true);
@@ -6812,9 +6941,24 @@ HTML_CONTENT = r"""
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
+  function measureImageDims(url) {
+    return new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => resolve({ w: im.naturalWidth || 0, h: im.naturalHeight || 0 });
+      im.onerror = () => resolve({ w: 0, h: 0 });
+      im.src = url;
+    });
+  }
+
   function uploadFiles(files) {
-    Array.from(files).forEach(file => {
+    Array.from(files).forEach(async file => {
       const tempId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      const localUrl = URL.createObjectURL(file);
+      let dims = null;
+      if (isImageName(file.name)) {
+        // 本地图片先解出宽高再渲染：气泡一次按最终尺寸占位，不再出现高度跳动 / 闪一下
+        dims = await measureImageDims(localUrl);
+      }
       const tempMsg = {
         id: tempId,
         type: isImageName(file.name) ? 'image' : 'file',
@@ -6829,11 +6973,12 @@ HTML_CONTENT = r"""
         _pending: true,
         client_id: tempId,
         _file: file,
-        _localUrl: URL.createObjectURL(file)   // 本机发送的图片之后一直复用这份本地资源
+        _localUrl: localUrl,   // 本机发送的图片之后一直复用这份本地资源
+        _nw: dims && dims.w ? dims.w : 0,
+        _nh: dims && dims.h ? dims.h : 0
       };
       allMessages.push(tempMsg);
       const node = renderMessage(tempMsg, true, true, false, true);
-      scrollToBottom(true);
 
       const formData = new FormData();
       formData.append('file', file);

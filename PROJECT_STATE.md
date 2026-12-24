@@ -426,3 +426,36 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - Playwright 460×995 手机视口回归：触屏 `(hover: hover)` 为 false、顶栏图标背景透明；搜索页无硬分割线、选中「安装包」胶囊文字与按钮中心偏差 0px；聚焦输入框不跳底（`focusJump=0`）、发文本后 `dist=0` 且最后气泡可见；收藏页顶栏放大镜+搜索框+×、关键词筛选 3→1 条、× 先清词再关页；长按文字直接出现蓝色水滴浮标与横栏（复制/全选/转发/取消收藏/删除），拖尾浮标选区变为局部 `Hello world long `，点复制 toast「已复制选中文字」并退出；长按图片出现横栏（转发/收藏/删除/多选）浮在气泡上方；看图关闭态 `#ivImg` 为 `hidden`、iv-sheet 为浅色；桌面右键图片菜单含「复制图片/复制文件/打开文件地址/另存为…」且 `copy_image` 被调用、文件菜单含「打开文件地址」；桌面开图 `set_fullscreen(true)`、关图 `set_fullscreen(false)`；发送图片原地升级 `sameWrap/sameImg=true`、无 pending 残留。
 - Python 3.13 + pythonnet `Clipboard.SetImage` 单测通过（写入 JPEG 后由 `read_clipboard_image_png` 读回 PNG 2233854 字节）。
 - 未做真机复测：需安装桌面 `LinkDrop_v1.5.8_Android.apk` 验证长按横栏、文字直接蓝浮标、收藏搜索框、顶栏灰圆消失、发消息动画、图片闪屏、电脑复制图片与看图全屏。
+
+## 第十五轮改动（v1.5.9，2026-12-24）
+
+### 电脑端看图回到小窗口
+- 不再切换系统全屏：`setViewerMode()` 只保留手机端状态栏控制，桌面端 `.viewer` 仍铺满整个应用小窗口（460×740）。
+- 桌面端新增右上角圆形关闭 ×（`#ivCloseBtn` / `.iv-close`，仅 `body.is-desktop` 显示，`@media` 写法因桌面窗口宽度 460 不适用）；手机端维持返回 / 下拉 / 轻点退出。
+- 移除开图动画 `finally` 里的二次重排（之前全屏切窗口导致动画中途尺寸变化 + 收尾重排，造成进入预览割裂）。
+
+### 手机端文字浮标拖选稳定化
+- `enterMobile()` 进入选择态时预计算每个字符的屏幕矩形（`tselCharRects`），拖动浮标时按「最近字符 + 行权重 2.5」换算偏移，不再依赖 `caretRangeFromPoint`（浮标圆形位于文字上方/下方时会被判到气泡外而回弹到全文）。
+- 浮标同时绑定 Pointer Events 与 Touch Events（`touchstart/touchmove` + `preventDefault` + `setPointerCapture` 双保险），部分 WebView 丢 pointer capture 也能继续拖。
+- 选择横栏上移 56px 给上方水滴浮标让位，不再互相遮挡；实测连续 4 次拖动（尾浮标 65%→45%→30%、首浮标 15%）选区依次为 `Hello world stable selection ` → `Hello world stable s` → `Hello world ` → ` world `，不再失败回全文。
+
+### 搜索栏胶囊居中
+- `.search-chip` 改为 `display: inline-flex; align-items: center; line-height: 1;`（之前改成 `<span>` 后 height/padding 对内联元素不生效导致垂直不居中）；实测搜索栏中心与胶囊中心偏差 0px。
+
+### 看图页码胶囊不闪烁
+- `ivShowPager` 增加代数 `ivPagerGen`：连续快速切图只更新文字并续期隐藏计时，已显示时不再重复重播淡入动画；淡出回调校验代数，避免旧定时器把新页码提前隐藏。
+- `closeImageViewer` 的 `finally` 里补 `ivHidePager()` 收尾保险，页码胶囊绝不再残留在主界面顶栏。
+
+### 发送图片不闪烁
+- `uploadFiles` 对图片先 `measureImageDims(localUrl)` 解出宽高再渲染，`tempMsg._nw/_nh` 带入 `createMessageNode`，本机图片按最终展示尺寸（≤210×250）提前 `width/height` 占位，渲染到完成高度不变（测试 107px → 107px）。
+- 图片上传进度条改为绝对定位叠在图片底部（`.img-bubble .pending-bar`），不占额外高度，移除时不引起列表跳动；临时消息不播放入场动画（`renderMessage` 对 `_pending` 跳过 `.anim`），未完成图片不触发 `img.onload` 的二次滚底。
+
+### 版本与产物
+- 版本 `v1.5.9`；Android `versionCode=32`、`versionName=1.5.9`。
+- Windows：`dist/LinkDrop_v1.5.9_Windows.exe`，19,853,670 字节，SHA-256 `2068BD46CEBF0ED35FCC90C2C6E663C2EDADB9C77258714690D3EE981B2B1643`。
+- Android：`dist/LinkDrop_v1.5.9_Android.apk`，423,541 字节，SHA-256 `37D0FCDC09A9B0F36DBFDAE08B2F13D9CFB66F6281A7E6AA3B3D400CA0D57783`。
+
+### 验证
+- `py_compile`、内嵌 JS `node --check` 通过；APK javac/d8 编译、v2/v3 签名通过，`aapt2` 确认 versionCode 32 / 1.5.9；PyInstaller EXE 构建成功。
+- Playwright 回归：搜索栏胶囊中心与搜索栏中心偏差 0px；文字选择态连续 4 次拖动浮标均稳定得到对应局部选区、横栏底边 964 < 首浮标顶边 984 不重叠；快速连续 `ivStep` 5 次页码从 `2 / 28` 递增到 `6 / 28`、期间 opacity 恒为 1 且无重复动画，关闭看图后页码 `visibility:hidden`；桌面开图不调用 `set_fullscreen`、右上角 × 显示且点击可关闭；发送图片 `sameWrap/sameImg=true`、无 `.anim`、进度条在图片气泡内、高度 107px→107px 稳定、完成后无 pending 残留。
+- 未做真机复测：需安装桌面 `LinkDrop_v1.5.9_Android.apk` 验证浮标拖选稳定性、图片发送闪屏、搜索胶囊居中和页码不闪烁；电脑端替换 `LinkDrop_v1.5.9_Windows.exe` 后验证小窗口看图与 × 关闭、开图动画。
