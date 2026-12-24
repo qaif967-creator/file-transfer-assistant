@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.5.9"
+APP_VERSION = "1.6.0"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -460,10 +460,15 @@ async def get_info(page: str = ""):
 
 @app.get("/api/background")
 async def get_background():
-    """全设备共享的聊天背景；没有设置过返回 404"""
+    """全设备共享的聊天背景；没有设置过返回 404（X-BG-Version 用于客户端判断是否真的变了）"""
     if not BG_FILE.exists():
         return Response(status_code=404)
-    return FileResponse(BG_FILE, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    try:
+        ver = str(BG_FILE.stat().st_mtime_ns)
+    except OSError:
+        ver = ""
+    return FileResponse(BG_FILE, media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store", "X-BG-Version": ver})
 
 
 @app.post("/api/background")
@@ -484,13 +489,17 @@ async def set_background(file: UploadFile = File(...), sender_id: str = Form("")
         except OSError:
             pass
         raise
+    try:
+        ver = str(BG_FILE.stat().st_mtime_ns)
+    except OSError:
+        ver = ""
     await manager.broadcast({
         "type": "background",
         "action": "set",
         "sender_id": sender_id,
-        "v": int(time.time() * 1000),
+        "v": ver or int(time.time() * 1000),
     })
-    return {"status": "ok", "size": len(data)}
+    return {"status": "ok", "size": len(data), "v": ver or int(time.time() * 1000)}
 
 
 @app.delete("/api/background")
@@ -500,8 +509,8 @@ async def clear_background(sender_id: str = ""):
         BG_FILE.unlink(missing_ok=True)
     except OSError:
         pass
-    await manager.broadcast({"type": "background", "action": "clear", "sender_id": sender_id})
-    return {"status": "ok"}
+    await manager.broadcast({"type": "background", "action": "clear", "sender_id": sender_id, "v": ""})
+    return {"status": "ok", "v": ""}
 
 
 @app.get("/api/qrcode")
@@ -779,14 +788,9 @@ HTML_CONTENT = r"""
     background: var(--bg);
     position: relative;
   }
-  /* 首页入场动画：轻度放大进入（幅度小、时长短，减少整页重绘掉帧） */
-  @keyframes appEnter { from { opacity: .5; transform: scale(.94); } to { opacity: 1; transform: none; } }
-  .app { animation: appEnter .28s cubic-bezier(.22, .8, .36, 1) both; }
-  @media (prefers-reduced-motion: reduce) { .app { animation: none; } }
-  /* 首屏聊天内容淡入上浮：历史消息加载完成后播一次，不再"啪"地突然出现 */
-  @keyframes contentEnter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-  .chat.content-in { animation: contentEnter .32s cubic-bezier(.22, 1, .36, 1) both; }
-  @media (prefers-reduced-motion: reduce) { .chat.content-in { animation: none; } }
+  /* 进入页面不再播整页缩放/淡入：避免每次打开或切回 App 时闪一下；聊天内容同样直接显示 */
+  .app { animation: none; }
+  .chat.content-in { animation: none; }
   @media (min-width: 860px) {
     .app {
       height: calc(100dvh - 40px);
@@ -2513,29 +2517,6 @@ HTML_CONTENT = r"""
   .iv-arrow.show { opacity: 1; pointer-events: auto; }
   .iv-arrow:active { transform: scale(0.92); background: rgba(32, 32, 36, 0.68); }
   .iv-arrow[hidden] { display: none !important; }
-  /* 电脑端看图右上角关闭 ×（手机端靠返回 / 下拉 / 轻点退出，不显示） */
-  .iv-close {
-    display: none;
-    position: absolute;
-    top: calc(14px + var(--safe-top, env(safe-area-inset-top, 0px)));
-    right: 14px;
-    z-index: 5;
-    width: 40px;
-    height: 40px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 50%;
-    background: rgba(32, 32, 36, 0.52);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    backdrop-filter: blur(22px) saturate(180%);
-    color: rgba(255, 255, 255, 0.94);
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .is-desktop .iv-close { display: flex; }
-  .iv-close:active { transform: scale(0.92); background: rgba(32, 32, 36, 0.72); }
-  .iv-close svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; }
 
   /* 顶部轻提示 */
   .toast {
@@ -2736,10 +2717,6 @@ HTML_CONTENT = r"""
     <img id="ivImg" alt="">
     <img id="ivNext" class="iv-side" alt="">
   </div>
-  <!-- 电脑端退出预览 ×（窗口内铺满，不切系统全屏） -->
-  <button class="iv-close" id="ivCloseBtn" type="button" onclick="closeImageViewer()" title="关闭预览" aria-label="关闭预览">
-    <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
-  </button>
 </div>
 <!-- 页码胶囊：切换时浮现，1.2 秒无操作自动淡出 -->
 <div class="iv-pager" id="ivPager"></div>
@@ -2807,7 +2784,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.5.9';
+  const PAGE_VERSION = '1.6.0';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3451,6 +3428,7 @@ HTML_CONTENT = r"""
   // 所以不会出现"飞完再替换"那一瞬间的闪烁割裂。
   const IV_EASE = 'cubic-bezier(0.28, 0.84, 0.42, 1)';      // 进入
   const IV_EXIT_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';     // 退出 / 切图：自然减速拖尾
+  const IV_CLOSE_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';   // 退出看图回气泡：起落都柔和的缓动
   const IV_OPEN_MS = 260;
   const IV_EXIT_MS = 300;
   const IV_SWIPE_MS = 260;
@@ -3517,7 +3495,8 @@ HTML_CONTENT = r"""
   function ivContentRect(nw, nh) {
     const vp = ivViewport();
     const vw = vp.w, vh = vp.h;
-    const k = Math.min(vw / nw, vh / nh);
+    // 电脑端：图片铺满整个小窗口（cover 居中裁剪，没有黑边）；手机端：完整显示整张图（contain）
+    const k = isDesktop ? Math.max(vw / nw, vh / nh) : Math.min(vw / nw, vh / nh);
     const w = nw * k, h = nh * k;
     return { left: (vw - w) / 2, top: (vh - h) / 2, width: w, height: h };
   }
@@ -3653,7 +3632,9 @@ HTML_CONTENT = r"""
     el._msgId = msg.id;
     el._retry = 0;
     el.style.opacity = '1';
-    if (isMain) el.style.visibility = 'visible';
+    // 宽高未知时先别显示（避免先按 1x1 正方形闪一下），等 onload 拿到真实尺寸再摆正显示
+    const dimsKnown = knownW > 0 && knownH > 0;
+    if (isMain) el.style.visibility = dimsKnown ? 'visible' : 'hidden';
     ivApplyRect(el, knownW || 1, knownH || 1, isMain);
 
     el.onload = () => {
@@ -3897,6 +3878,29 @@ HTML_CONTENT = r"""
     ivMsg = ivList[ivIndex];
     ivSource = thumb || null;
 
+    // 没有缩略图（收藏夹 / 列表打开）且宽高未知时，先等真实宽高出来再布局，
+    // 避免先按 1x1 占位成正方形、加载完又跳成长图（看起来像由正方形变椭圆）
+    if (!(ivMsg._nw > 0 && ivMsg._nh > 0) && !(thumb && thumb.naturalWidth > 0)) {
+      const preUrl = ivResolveSrc(ivMsg, thumb) || ivServerUrl(ivMsg);
+      if (preUrl) {
+        await new Promise(function(resolve) {
+          const pre = new Image();
+          let done = false;
+          const fin = () => { if (!done) { done = true; resolve(); } };
+          pre.onload = () => {
+            if (pre.naturalWidth > 0 && pre.naturalHeight > 0) {
+              ivMsg._nw = pre.naturalWidth;
+              ivMsg._nh = pre.naturalHeight;
+            }
+            fin();
+          };
+          pre.onerror = fin;
+          setTimeout(fin, 1500);
+          pre.src = preUrl;
+        });
+      }
+    }
+
     // 先准备主图并等待短暂解码（通常 1~5ms，上限 75ms），根治安卓 WebView 纹理未上传导致的黑屏
     const fromRect = thumb ? thumb.getBoundingClientRect() : null;
     ivLayout(img, ivMsg, true);
@@ -4032,37 +4036,30 @@ HTML_CONTENT = r"""
     const to = onScreen ? ivDelta(targetRect, ivBase) : null;
     const bgFrom = isNaN(bgNow) ? 1 : bgNow;
 
-    // 最后 20%（约 60ms）提前把原缩略图放回来，落地瞬间做淡出交接，
-    // 消除结束瞬间的裁切与圆角闪烁
-    let handoff = null;
-    if (to && srcEl) {
-      handoff = setTimeout(() => { srcEl.style.visibility = ''; }, IV_EXIT_MS * 0.8);
-    }
-
     // —— 只写阶段：统一发起动画 ——
+    // 图片全程保持不透明、只做等比缩放 + 平移，并同步把圆角过渡到气泡的 10px；
+    // 动画结束时缩略图在同一位置同一尺寸显示出来，再隐藏预览层，避免提前叠影/变形感
     try {
       if (to) {
+        img.style.borderRadius = '0px';
         img.animate([
-          { transform: ivTransform(from.dx, from.dy, from.s) },
-          { transform: ivTransform(to.dx, to.dy, to.s) }
-        ], { duration: IV_EXIT_MS, easing: IV_EXIT_EASE });
-        img.animate([{ opacity: 1 }, { opacity: 0 }],
-                    { duration: 60, delay: IV_EXIT_MS - 60, fill: 'both' });
+          { transform: ivTransform(from.dx, from.dy, from.s), borderRadius: '0px' },
+          { transform: ivTransform(to.dx, to.dy, to.s), borderRadius: '10px' }
+        ], { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE, fill: 'forwards' });
         const bgAnim = bg.animate([{ opacity: bgFrom }, { opacity: 0 }],
-                                  { duration: IV_EXIT_MS, easing: IV_EXIT_EASE });
+                                  { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE });
         await waitAnim(bgAnim, IV_EXIT_MS);
       } else {
         // 气泡不在列表里（已被删除）：原地微缩淡出
         const a = img.animate([
           { transform: ivTransform(from.dx, from.dy, from.s), opacity: 1 },
           { transform: ivTransform(from.dx, from.dy, from.s * 0.85), opacity: 0 }
-        ], { duration: IV_EXIT_MS, easing: IV_EXIT_EASE });
+        ], { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE });
         bg.animate([{ opacity: bgFrom }, { opacity: 0 }],
-                   { duration: IV_EXIT_MS, easing: IV_EXIT_EASE });
+                   { duration: IV_EXIT_MS, easing: IV_CLOSE_EASE });
         await waitAnim(a, IV_EXIT_MS);
       }
     } finally {
-      if (handoff) clearTimeout(handoff);
       ivSetSpin(false);
       ivCancelAllAnims();
       img.onload = null;
@@ -4071,7 +4068,10 @@ HTML_CONTENT = r"""
       img.style.transform = ivTransform(0, 0, 1);
       img.style.opacity = '1';
       img.style.visibility = '';
+      img.style.borderRadius = '';
       bg.style.opacity = '';
+      // 先让气泡缩略图就位，再同一帧收起预览层（位置尺寸完全重合，无缝交接）
+      if (srcEl) srcEl.style.visibility = '';
       viewer.classList.remove('open');
       ivHidePager();   // 收尾保险：页码胶囊绝不留在主界面
       // 释放左右预备图纹理内存，避免安卓 WebView 连续看大图后 GPU 显存不足黑屏
@@ -4536,6 +4536,7 @@ HTML_CONTENT = r"""
     if (wrap) wrap.remove();
     cleanupDateSeps();
     if (searchState.open) scheduleRenderSearchResults();
+    if (favState.open) renderFavList();
     refreshSelectUI();
   }
 
@@ -5349,6 +5350,7 @@ HTML_CONTENT = r"""
         lastDate = d;
       }
       const row = buildResultRow(m, '');
+      row.dataset.msgId = m.id;
       row.addEventListener('click', () => openFavItem(m));
       favListEl.appendChild(row);
     });
@@ -5402,6 +5404,45 @@ HTML_CONTENT = r"""
     });
     favSearchInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { onFavHeaderClose(); e.preventDefault(); }
+    });
+  }
+
+  // 收藏列表长按 / 右键：与主界面一致的菜单逻辑 + 定位原文位置 + 取消收藏
+  function favBarItems(msg) {
+    const items = [];
+    if (msg.type === 'text') items.push({ label: '复制', icon: 'copy', act: () => copyText(msg.content || '') });
+    items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+    items.push({ label: '定位原文位置', icon: 'locate', act: () => { closeFavPage(); locateMessage(msg.id); } });
+    items.push({ label: '取消收藏', icon: 'starOff', act: () => toggleStar(msg.id) });
+    items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+    if (msg.type !== 'text') items.push({ label: '多选', icon: 'select', act: () => { closeFavPage(); toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
+    return items;
+  }
+
+  function favMenuItems(msg) {
+    const items = [];
+    if (msg.type === 'text') items.push({ label: '复制文字', icon: 'copy', act: () => copyText(msg.content || '') });
+    items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+    items.push({ label: '定位原文位置', icon: 'locate', act: () => { closeFavPage(); locateMessage(msg.id); } });
+    items.push({ label: '取消收藏', icon: 'starOff', act: () => toggleStar(msg.id) });
+    items.push({ sep: true });
+    items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+    items.push({ sep: true });
+    items.push({ label: '多选', icon: 'select', act: () => { closeFavPage(); toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
+    return items;
+  }
+
+  if (favListEl) {
+    favListEl.addEventListener('contextmenu', (e) => {
+      const row = e.target.closest && e.target.closest('.search-result-row');
+      if (!row) return;
+      const msg = allMessages.find(m => m.id === row.dataset.msgId);
+      if (!msg) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = row.getBoundingClientRect();
+      if (!isDesktop) { showCtxBar(favBarItems(msg), rect); return; }
+      fillMenu(ctxMenu, favMenuItems(msg), e.clientX, e.clientY, rect);
     });
   }
 
@@ -5581,6 +5622,7 @@ HTML_CONTENT = r"""
     cut: '<circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.6 8.4L19 18M8.6 15.6L19 6"/>',
     all: '<path d="M4 6h16M4 12h16M4 18h10"/>',
     image: '<rect x="3.5" y="5" width="17" height="14" rx="2.4"/><circle cx="8.6" cy="10" r="1.5"/><path d="M20.5 15.5l-4.6-4.6L7 19.6"/>',
+    locate: '<path d="M12 21s6.4-5.4 6.4-10.6a6.4 6.4 0 1 0-12.8 0C5.6 15.6 12 21 12 21z"/><circle cx="12" cy="10.2" r="2.2"/>',
     reset: '<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5v4.2h4.2"/>'
   };
 
@@ -7298,11 +7340,18 @@ HTML_CONTENT = r"""
 
   let currentChatBg = null;
 
-  function applyChatBg(blob) {
+  function applyChatBg(blob, instant) {
     const el = document.getElementById('chatBg');
     const appEl = document.querySelector('.app');
     if (!el) return;
+    // 同一张背景重复应用会闪一下：尺寸与类型都没变就直接跳过
+    if (blob && currentChatBg && blob.size === currentChatBg.size && blob.type === currentChatBg.type
+        && el.classList.contains('on')) {
+      currentChatBg = blob;
+      return;
+    }
     currentChatBg = blob || null;
+    if (instant) el.style.transition = 'none';
     if (el._url) { try { URL.revokeObjectURL(el._url); } catch (e) {} el._url = ''; }
     if (!blob) {
       el.style.backgroundImage = '';
@@ -7316,6 +7365,7 @@ HTML_CONTENT = r"""
       if (appEl) appEl.classList.add('has-bg');
       hasCustomBg = true;
     }
+    if (instant) requestAnimationFrame(() => { el.style.transition = ''; });
   }
 
   // 把压缩后的背景上传到电脑端，并广播给所有设备同步
@@ -7325,23 +7375,32 @@ HTML_CONTENT = r"""
       fd.append('file', blob, 'chat_bg.jpg');
       fd.append('sender_id', senderId);
       const res = await fetch('/api/background', { method: 'POST', body: fd });
-      return res.ok;
+      if (!res.ok) return false;
+      try {
+        const data = await res.json();
+        if (data && data.v) localStorage.setItem('ft_bg_ver', String(data.v));
+      } catch (e) {}
+      return true;
     } catch (err) { return false; }
   }
 
-  // 以电脑端共享背景为准做一次同步：
-  // - 电脑端有背景：拉下来应用并缓存；
-  // - 电脑端没有背景：首次升级且本地有旧缓存时，把本地背景上传播种（保留原有背景）；
-  //   已同步过（ft_bg_synced=1）则说明确实被其他设备清空了，跟着恢复默认。
+  // 以电脑端共享背景为准做一次同步：版本号没变就不重新拉取/应用，避免切回前台时闪一下
   async function syncBackgroundFromServer() {
     try {
       const res = await fetch('/api/background?t=' + Date.now(), { cache: 'no-store' });
       if (res.ok) {
+        const ver = res.headers.get('X-BG-Version') || '';
+        let stored = '';
+        try { stored = localStorage.getItem('ft_bg_ver') || ''; } catch (e) {}
+        if (ver && ver === stored && currentChatBg) return;
         const blob = await res.blob();
         if (blob && blob.size) {
           applyChatBg(blob);
           try { await bgSet(blob); } catch (e) {}
-          try { localStorage.setItem('ft_bg_synced', '1'); } catch (e) {}
+          try {
+            localStorage.setItem('ft_bg_synced', '1');
+            if (ver) localStorage.setItem('ft_bg_ver', ver);
+          } catch (e) {}
         }
         return;
       }
@@ -7358,8 +7417,12 @@ HTML_CONTENT = r"""
             return;
           }
         }
+        if (!currentChatBg) return;   // 本来就是默认背景，不重复清空
         applyChatBg(null);
-        try { await bgDel(); } catch (e) {}
+        try {
+          await bgDel();
+          localStorage.setItem('ft_bg_ver', '');
+        } catch (e) {}
       }
     } catch (err) {}
   }
@@ -7402,7 +7465,7 @@ HTML_CONTENT = r"""
   }
 
   async function resetChatBg() {
-    try { localStorage.setItem('ft_bg_synced', '1'); } catch (e) {}
+    try { localStorage.setItem('ft_bg_synced', '1'); localStorage.setItem('ft_bg_ver', ''); } catch (e) {}
     try { await bgDel(); } catch (e) {}
     applyChatBg(null);
     try {
@@ -7431,10 +7494,10 @@ HTML_CONTENT = r"""
 
   // 启动时先用本地缓存秒显，再以电脑端共享背景为准同步（旧版本地背景会自动上传播种）。
   bgGet().then(blob => {
-    applyChatBg(blob || null);
+    applyChatBg(blob || null, true);
     return syncBackgroundFromServer();
   }).catch(() => {
-    applyChatBg(null);
+    applyChatBg(null, true);
     syncBackgroundFromServer();
   });
 

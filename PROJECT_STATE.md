@@ -459,3 +459,30 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - `py_compile`、内嵌 JS `node --check` 通过；APK javac/d8 编译、v2/v3 签名通过，`aapt2` 确认 versionCode 32 / 1.5.9；PyInstaller EXE 构建成功。
 - Playwright 回归：搜索栏胶囊中心与搜索栏中心偏差 0px；文字选择态连续 4 次拖动浮标均稳定得到对应局部选区、横栏底边 964 < 首浮标顶边 984 不重叠；快速连续 `ivStep` 5 次页码从 `2 / 28` 递增到 `6 / 28`、期间 opacity 恒为 1 且无重复动画，关闭看图后页码 `visibility:hidden`；桌面开图不调用 `set_fullscreen`、右上角 × 显示且点击可关闭；发送图片 `sameWrap/sameImg=true`、无 `.anim`、进度条在图片气泡内、高度 107px→107px 稳定、完成后无 pending 残留。
 - 未做真机复测：需安装桌面 `LinkDrop_v1.5.9_Android.apk` 验证浮标拖选稳定性、图片发送闪屏、搜索胶囊居中和页码不闪烁；电脑端替换 `LinkDrop_v1.5.9_Windows.exe` 后验证小窗口看图与 × 关闭、开图动画。
+
+## 第十六轮改动（v1.6.0，2026-12-24）
+
+### 手机端进入不闪烁
+- 关闭整页入场动画（`.app` 的 `appEnter` 缩放缓入、`.chat.content-in` 的淡入上浮），打开/切回 App 时页面直接完整显示，不再"闪一下"。
+- 聊天背景同步加版本号：`GET /api/background` 返回 `X-BG-Version`（文件 mtime_ns），`POST/DELETE` 返回并广播 `v`；前端把版本记在 `localStorage.ft_bg_ver`，版本一致时 `syncBackgroundFromServer()` 直接跳过，不再重复拉取/重建 blob 导致切回前台背景闪动。首次启动应用本地缓存时用 `instant` 模式禁用 `.chat-bg` 的 0.32s 淡入。
+
+### 收藏列表长按逻辑
+- 收藏行 `data-msg-id` + `favListEl` 委托 `contextmenu`：手机端长按弹横向菜单，桌面端右键弹竖排菜单。
+- 手机端横栏：非文字「转发 / 定位原文位置 / 取消收藏 / 删除 / 多选」，文字「复制 / 转发 / 定位原文位置 / 取消收藏 / 删除」；桌面右键菜单含「复制文字（文字消息）/ 转发 / 定位原文位置 / 取消收藏 / 删除 / 多选」。
+- 「定位原文位置」关闭收藏页并定位到主聊天原消息（`locate-flash`）；「取消收藏」调 `toggleStar` 后收藏页即时移除该行；`removeMessage` 在收藏页打开时同步刷新收藏列表。新增 `MENU_ICONS.locate` 定位图标。
+
+### 电脑端看图：铺满小窗口 + 点一下退出 + 退出动画
+- 去掉右上角 × 按钮（HTML/CSS 均移除），保留点一下窗口任意处退出。
+- 电脑端 `ivContentRect()` 改用 **cover** 计算：图片等比放大到铺满整个应用小窗口（居中裁剪，舞台 `overflow:hidden` 裁掉超出部分，没有左右黑边）；手机端仍为 contain 完整显示。
+- 退出动画精调：`IV_CLOSE_EASE = cubic-bezier(0.32, 0.72, 0, 1)`；图片全程保持不透明、只做等比缩放 + 平移（`scale` 单值，宽高比恒定），并同步把圆角从 0 过渡到 10px 对齐气泡缩略图；去掉原先提前 80% 显示缩略图和末尾 60ms 淡出的叠影交接，改为动画结束同一帧显示缩略图并收起预览层。
+- 修复收藏夹等无缩略图入口打开图片时宽高未知先按 1x1 显示成正方形再跳变的问题：打开前若 `_nw/_nh` 未知先预加载出真实宽高，`ivLayout` 宽高未知时保持隐藏直到 `onload`。
+
+### 版本与产物
+- 版本 `v1.6.0`；Android `versionCode=33`、`versionName=1.6.0`。
+- Windows：`dist/LinkDrop_v1.6.0_Windows.exe`，19,854,537 字节，SHA-256 `E1BF57010A5C4AD582CA3289625280835299554E373BE0ED2CA32F7281A475D9`。
+- Android：`dist/LinkDrop_v1.6.0_Android.apk`，423,541 字节，SHA-256 `3368DE19BA610A1F145BDC97121E56B329BF8ADE2DDDDE0BFF2F8859BE673DDF`。
+
+### 验证
+- `py_compile`、内嵌 JS `node --check` 通过；APK javac/d8 编译、v2/v3 签名通过，`aapt2` 确认 versionCode 33 / 1.6.0；PyInstaller EXE 构建成功。
+- Playwright 回归：手机端 `.app` / `.chat` 动画均为 `none`；背景版本号写入 `ft_bg_ver`，重复同步后 `chatBg._url` 不变；手机看图仍为 contain（460×995 不超出）；收藏长按横栏图片「转发/定位原文位置/取消收藏/删除/多选」、文字「复制/转发/定位原文位置/取消收藏/删除」，点定位关闭收藏并给原消息加 `locate-flash`，点取消收藏后列表 3→2 条且 `starred=false`；桌面右键收藏行菜单同样含定位原文位置/取消收藏；桌面看图图片按 cover 铺满 460×740 窗口（460×996、比例 0.462 与自然比例一致）、无 × 按钮、点一下关闭，退出关键帧 `borderRadius 0→10px`、期间宽高比采样恒为 0.462。
+- 未做真机复测：需安装 `LinkDrop_v1.6.0_Android.apk` 验证进入不闪、收藏长按横栏；替换桌面 `LinkDrop_v1.6.0_Windows.exe` 后验证小窗口铺满看图、点一下退出与退出动画。
