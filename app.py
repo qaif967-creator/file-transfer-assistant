@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -1679,21 +1679,36 @@ HTML_CONTENT = r"""
   }
   .iv-side { visibility: hidden; }
   .iv-spin {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 28px;
-    height: 28px;
-    margin: -14px 0 0 -14px;
-    border: 2.5px solid rgba(255, 255, 255, 0.22);
-    border-top-color: rgba(255, 255, 255, 0.9);
-    border-radius: 50%;
-    pointer-events: none;
-    display: none;
-    animation: ivSpin .75s linear infinite;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2.5px solid rgba(255, 255, 255, 0.22);
+  border-top-color: rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  pointer-events: none;
+  display: none;
+  animation: ivSpin .75s linear infinite;
   }
   .iv-spin.show { display: block; }
   @keyframes ivSpin { to { transform: rotate(360deg); } }
+  /* 看图期间平滑隐藏高对比度悬浮顶栏/输入栏/回底按钮，消除开图双层 UI 透出与退图末帧 Z-order 硬压盖 */
+  body.viewer-chrome-hidden .header,
+  body.viewer-chrome-hidden .top-fade,
+  body.viewer-chrome-hidden .input-area,
+  body.viewer-chrome-hidden .jump-bottom.show {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 100ms ease-out !important;
+  }
+  body.viewer-chrome-restoring .header,
+  body.viewer-chrome-restoring .top-fade,
+  body.viewer-chrome-restoring .input-area,
+  body.viewer-chrome-restoring .jump-bottom.show {
+  transition: opacity 105ms ease-out !important;
+  }
 
   /* ===== 看图长按浮层：浅色液态玻璃（与全局菜单同款，布局仿微信：功能组 + 独立取消） ===== */
   .iv-scrim {
@@ -2921,7 +2936,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.6.2';
+  const PAGE_VERSION = '1.6.3';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3583,10 +3598,10 @@ HTML_CONTENT = r"""
   // 所以不会出现"飞完再替换"那一瞬间的闪烁割裂。
   const IV_EASE = 'cubic-bezier(0.28, 0.84, 0.42, 1)';      // 切图 / 浮层辅动画
   const IV_EXIT_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';     // 切图 / 浮层：自然减速拖尾
-  const IV_OPEN_MS = 280;        // 打开预览：缩略图 → 完整图（微信式柔和减速，见 ivOpenCurve）
-  const IV_OPEN_BG_MS = 200;     // 打开预览：黑底淡入（比图片更快到位）
-  const IV_EXIT_MS = 260;        // 关闭预览：图片飞回缩略图（轻起 → 加速 → 柔和落地，见 ivCloseCurve）
-  const IV_EXIT_BG_MS = 240;     // 关闭预览：黑底淡出（跟随回缩进度，不会提前露底）
+  const IV_OPEN_MS = 300;        // 打开预览：临界阻尼弹簧（跟手起势 + 饱满飞越 + 柔和吸附）
+  const IV_OPEN_BG_MS = 180;     // 打开预览：快入黑底（90ms 压暗 83.5%，杜绝双层 UI 透出）
+  const IV_EXIT_MS = 270;        // 关闭预览：临界阻尼弹簧（零延迟利落起飞 + 精准吸附气泡）
+  const IV_EXIT_BG_MS = 270;     // 关闭预览：Cosine S 曲线与回缩同步收净，绝不提前露底悬空
   const IV_SWIPE_MS = 260;
   const IV_GAP = 16;              // 相邻图片之间的黑色间隔
   const IV_AXIS_LOCK = 8;         // 移动超过 8px 立刻锁定本次手势轴向
@@ -3609,6 +3624,10 @@ HTML_CONTENT = r"""
   let ivPagerTimer = null;
   let ivPagerGen = 0;
   let ivArrowTimer = null;
+  let ivFlyAbort = null;      // 当前飞行动画中止句柄（用于单击零延迟启动后的双击无缝接管）
+  let ivCloseAbortFn = null;  // 当前可中止退出会话的取消回调
+  let ivPreCloseScale = 1;    // 触发退出前的缩放倍率，用于双击中止后决定放大 2x 还是还原 1x
+  let ivChromeTimer = null;   // 悬浮顶栏/输入栏恢复过渡收尾计时器
 
   const ivViewer = () => document.getElementById('imgViewer');
   const ivImgEl = () => document.getElementById('ivImg');
@@ -3694,73 +3713,138 @@ HTML_CONTENT = r"""
       return sy(t);
     };
   }
-  // 打开：柔和减速（类 easeOutQuad）—— 起步不猛冲、中段持续移动、落地不拖尾；
-  // 关闭：轻起 → 加速回缩 → 柔和落地（类 easeInOut），两个方向都不再出现"一闪到顶再慢慢挪"的怪节奏
-  const ivOpenCurve = ivMakeEase(0.25, 0.46, 0.45, 0.94);
-  const ivCloseCurve = ivMakeEase(0.4, 0.05, 0.3, 1);
+  // 归一化无超调临界阻尼弹簧（damping ratio ≈ 1，带初始响应冲量 v0）：
+  // f(0)=0、f(1)=1、导数恒正无超调，兼具原生看图的快响应起势与阻尼贴合手感
+  function ivMakeSpring(omega, v0) {
+  const a = omega - v0;
+  const denom = 1 - (1 + a) * Math.exp(-omega);
+  return function(t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return (1 - (1 + a * t) * Math.exp(-omega * t)) / denom;
+  };
+  }
+  const ivOpenCurve = ivMakeSpring(4.8, 1.6);
+  const ivCloseCurve = ivMakeSpring(4.5, 2.0);
+  const ivOpenBgCurve = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.pow(1 - p, 2.6));
+  const ivCloseBgCurve = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * p));
 
-  // 共享元素过渡引擎（微信式）：
-  // 用 requestAnimationFrame 手动插值「中心 x / 中心 y / 宽度」，图片元素按 contain 基准框摆好，
-  // 只写 translate3d + 单一 scale —— 元素比例恒等于原图比例，任何时刻都不会变形；
-  // 目标矩形每帧实时读取（聊天布局中途变化也能准确落点）；到达终点后多停一帧再交给调用方同帧切换，肉眼无跳变。
-  // 关键：动画时钟从「起始帧真正画出来之后」的第一帧 rAF 才开始计时，
-  // 避免首帧解码/纹理上传/隐藏顶栏卡顿几十毫秒时，第一帧画面就跳到半路（真机上看起来像"闪一下就进去"）。
+  // 读取气泡缩略图的真实视觉圆角，供飞行起止帧按 1/scale 等效映射消除末帧直角→圆角跳变
+  function ivThumbRadius(el) {
+  if (!el) return 0;
+  let r = 0;
+  try {
+  const r1 = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  const box = el.closest && el.closest('.img-bubble');
+  const r2 = box ? (parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0) : 0;
+  r = Math.max(r1, r2);
+  } catch (err) {}
+  return Math.min(24, Math.max(0, r));
+  }
+
+  // 控制聊天页悬浮顶栏/输入栏/回底按钮在看图期间隐退，退出落地同帧 105ms 轻盈恢复
+  function setViewerChromeHidden(hidden) {
+  clearTimeout(ivChromeTimer);
+  ivChromeTimer = null;
+  if (hidden) {
+  document.body.classList.remove('viewer-chrome-restoring');
+  document.body.classList.add('viewer-chrome-hidden');
+  return;
+  }
+  document.body.classList.add('viewer-chrome-restoring');
+  document.body.classList.remove('viewer-chrome-hidden');
+  ivChromeTimer = setTimeout(() => {
+  ivChromeTimer = null;
+  document.body.classList.remove('viewer-chrome-restoring');
+  }, 115);
+  }
+
+  // 共享元素过渡引擎（微信式临界阻尼弹簧）：
+  // 主图固定在 contain 基准框，全程仅写 translate3d + 单一等比 scale（宽高比恒等于原图），
+  // 协同插值黑底透明度与小尺寸端等效圆角；支持实时追踪目标矩形与中途无缝中止（双击接管）。
   function ivFly(el, base, from, targetFn, opts) {
-    return new Promise(resolve => {
-      const duration = opts.duration || 280;
-      const bgDuration = opts.bgDuration || duration;
-      const curve = opts.curve || ivOpenCurve;
-      const bgCurve = opts.bgCurve || curve;
-      const bgFrom = opts.bgFrom != null ? opts.bgFrom : 1;
-      const bgTo = opts.bgTo != null ? opts.bgTo : 1;
-      const bg = ivBgEl();
-      const baseCx = base.left + base.width / 2;
-      const baseCy = base.top + base.height / 2;
-      let t0 = 0;
-      let done = false;
-      let raf = 0;
-      let timeoutId = 0;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        clearTimeout(timeoutId);
-        resolve();
-      };
-      const write = (e, eb) => {
-        let tgt;
-        try { tgt = targetFn(); } catch (err) { tgt = { cx: from.cx, cy: from.cy, w: from.w }; }
-        const cx = from.cx + (tgt.cx - from.cx) * e;
-        const cy = from.cy + (tgt.cy - from.cy) * e;
-        const w = from.w + (tgt.w - from.w) * e;
-        const s = base.width > 0 ? w / base.width : 1;
-        el.style.transform = ivTransform(cx - baseCx, cy - baseCy, s);
-        if (bg) bg.style.opacity = String(bgFrom + (bgTo - bgFrom) * eb);
-      };
-      const step = (now) => {
-        if (done) return;
-        const elapsed = Math.max(0, now - t0);
-        const p = Math.min(1, elapsed / duration);
-        const pb = Math.min(1, elapsed / bgDuration);
-        write(curve(p), bgCurve(pb));
-        if (p >= 1 && pb >= 1) {
-          // 终点帧先画出来，下一帧再交接（同位置换成缩略图/结束预览），避免最后一帧错位
-          raf = requestAnimationFrame(finish);
-          return;
-        }
-        raf = requestAnimationFrame(step);
-      };
-      // 先同步写起始状态；下一帧 rAF（begin，绘制前）记下起点时间，浏览器这一帧画出的就是精确的起始画面；
-      // 再下一帧才真正开始推进——首帧即便卡顿也不会吞掉动画进度。
-      write(0, 0);
-      raf = requestAnimationFrame((now) => {
-        if (done) return;
-        t0 = now;
-        write(0, 0);
-        raf = requestAnimationFrame(step);
-      });
-      timeoutId = setTimeout(() => { write(1, 1); finish(); }, duration + bgDuration + 700);
-    });
+  return new Promise(resolve => {
+  const duration = opts.duration || IV_OPEN_MS;
+  const bgDuration = opts.bgDuration || duration;
+  const curve = opts.curve || ivOpenCurve;
+  const bgCurve = opts.bgCurve || curve;
+  const bgFrom = opts.bgFrom != null ? opts.bgFrom : 1;
+  const bgTo = opts.bgTo != null ? opts.bgTo : 1;
+  const rFrom = opts.radiusFrom || 0;
+  const rTo = opts.radiusTo || 0;
+  const radiusMode = opts.radiusMode || 'close';
+  const imgOpFrom = opts.imgOpacityFrom != null ? opts.imgOpacityFrom : 1;
+  const imgOpTo = opts.imgOpacityTo != null ? opts.imgOpacityTo : 1;
+  const bg = ivBgEl();
+  const baseCx = base.left + base.width / 2;
+  const baseCy = base.top + base.height / 2;
+  let t0 = 0;
+  let done = false;
+  let raf = 0;
+  let timeoutId = 0;
+  const abortSelf = () => {
+  if (done) return;
+  done = true;
+  if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  clearTimeout(timeoutId);
+  if (ivFlyAbort === abortSelf) ivFlyAbort = null;
+  resolve({ aborted: true });
+  };
+  ivFlyAbort = abortSelf;
+  const finish = () => {
+  if (done) return;
+  done = true;
+  if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  clearTimeout(timeoutId);
+  if (ivFlyAbort === abortSelf) ivFlyAbort = null;
+  resolve({ aborted: false });
+  };
+  const write = (e, eb) => {
+  let tgt;
+  try { tgt = targetFn(); } catch (err) { tgt = { cx: from.cx, cy: from.cy, w: from.w }; }
+  const cx = from.cx + (tgt.cx - from.cx) * e;
+  const cy = from.cy + (tgt.cy - from.cy) * e;
+  const w = from.w + (tgt.w - from.w) * e;
+  const s = base.width > 0 ? w / base.width : 1;
+  el.style.transform = ivTransform(cx - baseCx, cy - baseCy, s);
+  if (rFrom > 0 || rTo > 0) {
+  let vr = 0;
+  if (radiusMode === 'open') {
+  vr = rFrom * Math.max(0, 1 - Math.min(1, e * 1.65));
+  } else {
+  const rp = e > 0.35 ? (e - 0.35) / 0.65 : 0;
+  vr = rFrom + (rTo - rFrom) * rp;
+  }
+  el.style.borderRadius = vr > 0.25 ? (vr / Math.max(0.05, s)).toFixed(2) + 'px' : '0px';
+  }
+  if (imgOpFrom !== imgOpTo) {
+  el.style.opacity = String(imgOpFrom + (imgOpTo - imgOpFrom) * e);
+  }
+  if (bg) bg.style.opacity = String(bgFrom + (bgTo - bgFrom) * eb);
+  };
+  const step = (now) => {
+  if (done) return;
+  const elapsed = Math.max(0, now - t0);
+  const p = Math.min(1, elapsed / duration);
+  const pb = Math.min(1, elapsed / bgDuration);
+  write(curve(p), bgCurve(pb));
+  if (p >= 1 && pb >= 1) {
+  // 终点帧先上屏，下一帧再交接缩略图/收起预览层，确保末帧 0 错位
+  raf = requestAnimationFrame(finish);
+  return;
+  }
+  raf = requestAnimationFrame(step);
+  };
+  // 同步写入起始状态，首个 rAF 记录精确起点时钟并确保首帧严格落在起飞位置
+  write(0, 0);
+  raf = requestAnimationFrame((now) => {
+  if (done) return;
+  t0 = now;
+  write(0, 0);
+  raf = requestAnimationFrame(step);
+  });
+  timeoutId = setTimeout(() => { write(1, 1); finish(); }, duration + bgDuration + 700);
+  });
   }
 
   // 两个矩形之间换算成纯 transform：中心点差值 + 等比缩放
@@ -4033,29 +4117,28 @@ HTML_CONTENT = r"""
 
   // 手势 / 侧滑：只记录坐标，每帧最多写一次 transform 与背景 opacity
   function ivFlush() {
-    ivRaf = 0;
-    const g = ivGesture;
-    if (!g) return;
-    const img = ivImgEl();
-    if (g.raw) {
-      // 系统侧滑返回：缩放 / 偏移 / 背景透明度全部由原生进度直接决定
-      ivTx = g.startTx; ivTy = g.startTy; ivScale = g.scale;
-      ivBgEl().style.opacity = String(g.bg);
-    } else if (g.pinch) {
-      ivScale = Math.min(4, Math.max(1, g.startScale * (g.dist / g.startDist)));
-    } else if (g.pull) {
-      ivTx = g.dx;
-      ivTy = Math.max(0, g.dy);
-      ivPull = ivTy;
-      ivScale = Math.max(0.55, 1 - ivTy / 900);
-      ivBgEl().style.opacity = String(Math.max(0, 1 - ivTy / 420));
-    } else if (g.isTrack) {
-      ivTrack = g.track;
-    } else {
-      ivTx = g.startTx + g.dx;
-      ivTy = g.startTy + g.dy;
-    }
-    ivApplyTrack();
+  ivRaf = 0;
+  const g = ivGesture;
+  if (!g) return;
+  if (g.raw) {
+  // 系统侧滑返回：缩放 / 偏移 / 背景透明度全部由原生进度直接决定
+  ivTx = g.startTx; ivTy = g.startTy; ivScale = g.scale;
+  ivBgEl().style.opacity = String(g.bg);
+  } else if (g.pinch) {
+  ivScale = Math.min(4, Math.max(1, g.startScale * (g.dist / g.startDist)));
+  } else if (g.pull) {
+  ivTx = g.dx;
+  ivTy = Math.max(0, g.dy);
+  ivPull = ivTy;
+  ivScale = Math.max(0.55, 1 - ivTy / 880);
+  ivBgEl().style.opacity = String(Math.max(0.15, 1 - ivTy / 460));
+  } else if (g.isTrack) {
+  ivTrack = g.track;
+  } else {
+  ivTx = g.startTx + g.dx;
+  ivTy = g.startTy + g.dy;
+  }
+  ivApplyTrack();
   }
 
   function ivSchedule(g) {
@@ -4109,126 +4192,140 @@ HTML_CONTENT = r"""
   }, { passive: true });
 
   async function openImageViewer(msg, thumb, scope, presetList) {
-    if (ivAnimating) return;
-    const viewer = ivViewer(), img = ivImgEl(), bg = ivBgEl();
-    if (viewer.classList.contains('open')) return;
+  if (ivAnimating) return;
+  const viewer = ivViewer(), img = ivImgEl(), bg = ivBgEl();
+  if (viewer.classList.contains('open')) return;
 
-    ivAnimating = true;
-    ivClosing = false;
-    ivCancelAllAnims();
-    ivCancelRaf();
+  ivAnimating = true;
+  ivClosing = false;
+  ivCloseAbortFn = null;
+  ivCancelAllAnims();
+  ivCancelRaf();
+  ivHidePager();
+  ivHideArrows();
 
-    if (Array.isArray(presetList) && presetList.length) {
-      // 收藏夹等没有气泡缩略图的列表：直接用传入的图片消息列表左右切图
-      ivList = presetList.slice();
-      ivScope = scope || null;
-      const idx = ivList.findIndex(x => x.id === (msg && msg.id));
-      ivIndex = idx >= 0 ? idx : 0;
-    } else {
-      ivCollect(scope || (thumb && thumb.closest && thumb.closest('.fav-list')) || chatBox, msg);
-    }
-    if (!ivList.length) { ivList = [msg]; ivIndex = 0; }
+  if (Array.isArray(presetList) && presetList.length) {
+  // 收藏夹等没有气泡缩略图的列表：直接用传入的图片消息列表左右切图
+  ivList = presetList.slice();
+  ivScope = scope || null;
+  const idx = ivList.findIndex(x => x.id === (msg && msg.id));
+  ivIndex = idx >= 0 ? idx : 0;
+  } else {
+  ivCollect(scope || (thumb && thumb.closest && thumb.closest('.fav-list')) || chatBox, msg);
+  }
+  if (!ivList.length) { ivList = [msg]; ivIndex = 0; }
 
-    ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0; ivSwiping = false; ivTrack = 0;
-    ivMsg = ivList[ivIndex];
-    ivSource = thumb || null;
+  ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0; ivSwiping = false; ivTrack = 0;
+  ivMsg = ivList[ivIndex];
+  ivSource = thumb || null;
 
-    // 没有缩略图（收藏夹 / 列表打开）且宽高未知时，先等真实宽高出来再布局，避免先按 1x1 占位成正方形再跳变
-    if (!(ivMsg._nw > 0 && ivMsg._nh > 0) && !(thumb && thumb.naturalWidth > 0)) {
-      const preUrl = ivResolveSrc(ivMsg, thumb) || ivServerUrl(ivMsg);
-      if (preUrl) {
-        await new Promise(function(resolve) {
-          const pre = new Image();
-          let done = false;
-          const fin = () => { if (!done) { done = true; resolve(); } };
-          pre.onload = () => {
-            if (pre.naturalWidth > 0 && pre.naturalHeight > 0) {
-              ivMsg._nw = pre.naturalWidth;
-              ivMsg._nh = pre.naturalHeight;
-            }
-            fin();
-          };
-          pre.onerror = fin;
-          setTimeout(fin, 1200);
-          pre.src = preUrl;
-        });
-      }
-    }
+  const thumbReady = !!(thumb && thumb.complete && thumb.naturalWidth > 0 && thumb.naturalHeight > 0);
+  if (thumbReady) {
+  ivMsg._nw = thumb.naturalWidth;
+  ivMsg._nh = thumb.naturalHeight;
+  }
 
-    // 让主图先在隐藏的预览层里加载（viewer 还没 open，CSS 强制隐藏内部图片，不会提前透出）
-    ivLayout(img, ivMsg, true);
+  // 仅当无已加载缩略图（如收藏夹）且宽高未知时才异步探查真实尺寸，绝不出现 1x1 方形帧；
+  // 聊天页已加载缩略图直接走零等待同步起播，手指点下即刻开飞！
+  if (!thumbReady) {
+  if (!(ivMsg._nw > 0 && ivMsg._nh > 0)) {
+  const preUrl = ivResolveSrc(ivMsg, thumb) || ivServerUrl(ivMsg);
+  if (preUrl) {
+  await new Promise(function(resolve) {
+  const pre = new Image();
+  let done = false;
+  const fin = () => { if (!done) { done = true; resolve(); } };
+  pre.onload = () => {
+  if (pre.naturalWidth > 0 && pre.naturalHeight > 0) {
+  ivMsg._nw = pre.naturalWidth;
+  ivMsg._nh = pre.naturalHeight;
+  }
+  fin();
+  };
+  pre.onerror = fin;
+  setTimeout(fin, 1200);
+  pre.src = preUrl;
+  });
+  }
+  }
+  ivLayout(img, ivMsg, true);
+  if (!(img.complete && img.naturalWidth > 0)) {
+  await ivWaitDecode(img, 360);
+  }
+  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+  ivMsg._nw = img.naturalWidth;
+  ivMsg._nh = img.naturalHeight;
+  }
+  } else {
+  ivLayout(img, ivMsg, true);
+  }
 
-    // 等图片真正加载并解码完成再开播（最多约 800ms）：
-    // 就绪前缩略图继续显示、预览层不出现，避免"先藏缩略图再等图解码"造成黑帧闪烁
-    await new Promise(resolve => {
-      let done = false;
-      const fin = () => { if (!done) { done = true; resolve(); } };
-      const t0 = Date.now();
-      const check = () => {
-        if (done) return;
-        if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-          ivMsg._nw = img.naturalWidth;
-          ivMsg._nh = img.naturalHeight;
-          if (typeof img.decode === 'function') {
-            Promise.race([img.decode().catch(() => {}), new Promise(r => setTimeout(r, 200))]).then(fin);
-          } else fin();
-          return;
-        }
-        if (Date.now() - t0 > 800) { fin(); return; }
-        setTimeout(check, 25);
-      };
-      check();
-    });
+  const nw = (thumbReady ? thumb.naturalWidth : 0) || img.naturalWidth || ivMsg._nw || 0;
+  const nh = (thumbReady ? thumb.naturalHeight : 0) || img.naturalHeight || ivMsg._nh || 0;
+  const haveDims = nw > 0 && nh > 0;
+  const toRect = ivApplyRect(img, nw || 1, nh || 1, true);
+  const baseCx = toRect.left + toRect.width / 2;
+  const baseCy = toRect.top + toRect.height / 2;
 
-    const nw = img.naturalWidth || (thumb && thumb.naturalWidth) || ivMsg._nw || 0;
-    const nh = img.naturalHeight || (thumb && thumb.naturalHeight) || ivMsg._nh || 0;
-    const haveDims = nw > 0 && nh > 0;
-    const toRect = ivApplyRect(img, nw || 1, nh || 1, true);
-    const baseCx = toRect.left + toRect.width / 2;
-    const baseCy = toRect.top + toRect.height / 2;
+  // 动画期间暂隐藏左右槽位，把 GPU 纹理带宽全部留给主图；动画结束后再预加载相邻图
+  const prevEl = ivPrevEl(), nextEl = ivNextEl();
+  if (prevEl) prevEl.style.visibility = 'hidden';
+  if (nextEl) nextEl.style.visibility = 'hidden';
 
-    // 预先摆好左右相邻图
-    ivLayout(ivPrevEl(), ivList[ivIndex - 1] || null, false);
-    ivLayout(ivNextEl(), ivList[ivIndex + 1] || null, false);
+  const fromRect = thumb ? thumb.getBoundingClientRect() : null;
+  const validFrom = haveDims && !!(fromRect && fromRect.width > 4 && fromRect.height > 4);
+  const rThumb = validFrom ? ivThumbRadius(thumb) : 0;
+  const from = validFrom
+  ? { cx: fromRect.left + fromRect.width / 2, cy: fromRect.top + fromRect.height / 2, w: fromRect.width }
+  : { cx: baseCx, cy: baseCy, w: toRect.width * 0.90 };
+  const startScale = toRect.width > 0 ? from.w / toRect.width : 1;
 
-    const fromRect = thumb ? thumb.getBoundingClientRect() : null;
-    const validFrom = haveDims && !!(fromRect && fromRect.width > 4 && fromRect.height > 4);
+  setViewerMode(true);          // 同帧淡出系统状态栏
+  setViewerChromeHidden(true);  // 同帧隐去高对比度悬浮顶栏/输入栏，杜绝双层 UI 透出
 
-    setViewerMode(true);        // 开图的同一帧，状态栏开始淡出
+  // 同一同步任务内将飞行图摆到缩略图精确位置 → 打开预览层 → 藏起原缩略图（零空窗帧、首帧严格重合）
+  img.style.opacity = validFrom ? '1' : '0';
+  img.style.visibility = haveDims ? 'visible' : 'hidden';
+  img.style.transform = ivTransform(from.cx - baseCx, from.cy - baseCy, startScale);
+  img.style.borderRadius = rThumb > 0.25 ? (rThumb / Math.max(0.05, startScale)).toFixed(2) + 'px' : '0px';
+  bg.style.opacity = '0';
+  viewer.classList.add('open');
+  if (thumb) thumb.style.visibility = 'hidden';
 
-    // 同一帧：显示预览层 + 藏起原缩略图（飞行图起始帧已精确摆在缩略图位置，中间没有空窗帧）
-    img.style.opacity = '1';
-    img.style.visibility = haveDims ? 'visible' : 'hidden';
-    img.style.transform = ivTransform(0, 0, 1);
-    bg.style.opacity = '0';
-    viewer.classList.add('open');
-    ivApplyTrack();
-    if (thumb) thumb.style.visibility = 'hidden';
-
-    try {
-      if (haveDims) {
-        const from = validFrom
-          ? { cx: fromRect.left + fromRect.width / 2, cy: fromRect.top + fromRect.height / 2, w: fromRect.width }
-          : { cx: baseCx, cy: baseCy, w: toRect.width * 0.94 };
-        const target = { cx: baseCx, cy: baseCy, w: toRect.width };
-        await ivFly(img, toRect, from, () => target, {
-          duration: IV_OPEN_MS, bgFrom: 0, bgTo: 1, bgDuration: IV_OPEN_BG_MS, curve: ivOpenCurve
-        });
-      } else {
-        // 图片始终加载失败：黑底淡入兜底，不无限等待
-        bg.style.opacity = '1';
-        await new Promise(r => setTimeout(r, 120));
-      }
-    } finally {
-      img.style.transform = ivTransform(0, 0, 1);
-      img.style.opacity = '1';
-      if (haveDims) img.style.visibility = 'visible';
-      bg.style.opacity = '1';
-      ivAnimating = false;
-      // 微信式：放大动画结束后再浮现页码 / 电脑端左右箭头，不在开场压在图上
-      ivShowPager();
-      ivShowArrows();
-    }
+  try {
+  if (haveDims) {
+  const target = { cx: baseCx, cy: baseCy, w: toRect.width };
+  await ivFly(img, toRect, from, () => target, {
+  duration: IV_OPEN_MS,
+  bgFrom: 0,
+  bgTo: 1,
+  bgDuration: IV_OPEN_BG_MS,
+  curve: ivOpenCurve,
+  bgCurve: ivOpenBgCurve,
+  radiusFrom: rThumb,
+  radiusTo: 0,
+  radiusMode: 'open',
+  imgOpacityFrom: validFrom ? 1 : 0,
+  imgOpacityTo: 1
+  });
+  } else {
+  bg.style.opacity = '1';
+  await new Promise(r => setTimeout(r, 120));
+  }
+  } finally {
+  img.style.transform = ivTransform(0, 0, 1);
+  img.style.borderRadius = '';
+  img.style.opacity = '1';
+  if (haveDims) img.style.visibility = 'visible';
+  bg.style.opacity = '1';
+  // 放大落定后再预加载左右相邻图，开图过程零抢占解码线程
+  ivLayout(ivPrevEl(), ivList[ivIndex - 1] || null, false);
+  ivLayout(ivNextEl(), ivList[ivIndex + 1] || null, false);
+  ivApplyTrack();
+  ivAnimating = false;
+  ivShowPager();
+  ivShowArrows();
+  }
   }
 
   // 切到相邻图片：先把旧气泡原图放回来、藏起新气泡原图，退出时才能落回正确位置
@@ -4287,88 +4384,130 @@ HTML_CONTENT = r"""
     ivShowArrows();
   }
 
-  // 退出：重新读一次气泡坐标，反向缩放平移回去；动画彻底结束后才收场
-  async function closeImageViewer() {
-    const viewer = ivViewer();
-    if (!viewer.classList.contains('open') || ivAnimating) return;
-    ivAnimating = true;
-    ivClosing = true;
-    ivSwiping = false;
-    ivCancelRaf();
-    closeIvSheet(true);
-    ivHideArrows();             // 退出第一帧立刻隐藏左右箭头，绝不多停留
-    ivHidePager();              // 同步隐藏页码胶囊
-    setViewerMode(false);       // 触发退出的同一帧，状态栏开始淡入
+  // 退出：重新读一次气泡坐标，以临界阻尼弹簧精准收回；支持手机单击零延迟启动与双击中途无缝中止
+  async function closeImageViewer(opts) {
+  const viewer = ivViewer();
+  if (!viewer.classList.contains('open') || ivAnimating) return;
+  const abortable = !!(opts && opts.abortable);
+  ivAnimating = true;
+  ivClosing = true;
+  ivSwiping = false;
+  ivPreCloseScale = ivScale;
+  ivCancelRaf();
+  closeIvSheet(true);
+  ivHideArrows();             // 退出第一帧立刻隐藏左右箭头，绝不多停留
+  ivHidePager();              // 同步隐藏页码胶囊
 
-    const img = ivImgEl(), bg = ivBgEl();
-    let srcEl = (ivSource && document.body.contains(ivSource)) ? ivSource : null;
-    if (!srcEl) srcEl = ivThumbOf(ivMsg);
+  const img = ivImgEl(), bg = ivBgEl();
+  // 先采样真实视觉矩形与黑底透明度，再取消残留 Web Animations，确保缩放/回弹中途退出无缝衔接
+  const curRect = img.getBoundingClientRect();
+  const bgNow = parseFloat(getComputedStyle(bg).opacity);
+  const bgFrom = isNaN(bgNow) ? 1 : bgNow;
+  ivCancelAllAnims();
+  setViewerMode(false);       // 触发退出的同一帧，状态栏开始淡入
 
-    // 起点：当前实际显示矩形（含下拉 / 缩放后的状态）；基准是 contain 布局框
-    const curRect = img.getBoundingClientRect();
-    const base = ivBase || curRect;
-    const baseCx = base.left + base.width / 2;
-    const baseCy = base.top + base.height / 2;
-    const bgNow = parseFloat(getComputedStyle(bg).opacity);
-    const bgFrom = isNaN(bgNow) ? 1 : bgNow;
-    const from = {
-      cx: curRect.left + curRect.width / 2,
-      cy: curRect.top + curRect.height / 2,
-      w: curRect.width
-    };
+  let srcEl = (ivSource && document.body.contains(ivSource)) ? ivSource : null;
+  if (!srcEl) srcEl = ivThumbOf(ivMsg);
 
-    // 只有缩略图当前就在可视区内才飞回去；不在屏幕里就原地缩小淡出，
-    // 绝不 scrollIntoView 把聊天列表滚走（列表和飞行图互相错位是割裂感的主要来源）
-    const thumbVisible = () => {
-      if (!srcEl || !document.body.contains(srcEl)) return false;
-      const r = srcEl.getBoundingClientRect();
-      return r.width > 4 && r.height > 4 &&
-             r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
-    };
+  const base = ivBase || curRect;
+  const baseCx = base.left + base.width / 2;
+  const baseCy = base.top + base.height / 2;
+  const from = {
+  cx: curRect.left + curRect.width / 2,
+  cy: curRect.top + curRect.height / 2,
+  w: curRect.width
+  };
 
-    try {
-      if (thumbVisible()) {
-        // 每帧实时读取缩略图当前位置：飞行途中即使聊天布局微动，也会跟着目标走并精确落点
-        const targetFn = () => {
-          const r = srcEl.getBoundingClientRect();
-          return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width };
-        };
-        await ivFly(img, base, from, targetFn, {
-          duration: IV_EXIT_MS, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS, curve: ivCloseCurve
-        });
-      } else {
-        // 没有缩略图 / 缩略图在屏幕外：原地等比缩小并淡出，聊天列表保持原地不动
-        const targetFn = () => ({ cx: baseCx, cy: baseCy, w: from.w * 0.82 });
-        await ivFly(img, base, from, targetFn, {
-          duration: 200, bgFrom: bgFrom, bgTo: 0, bgDuration: IV_EXIT_BG_MS, curve: ivCloseCurve
-        });
-        img.style.opacity = '0';
-      }
-    } finally {
-      ivSetSpin(false);
-      ivCancelAllAnims();
-      img.onload = null;
-      img.onerror = null;
-      img._msgId = '';
-      img.style.transform = ivTransform(0, 0, 1);
-      img.style.opacity = '1';
-      img.style.visibility = '';
-      bg.style.opacity = '';
-      // 同一帧：缩略图就位 → 收起预览层（与终点帧位置尺寸一致，无跳变）
-      if (srcEl) srcEl.style.visibility = '';
-      viewer.classList.remove('open');
-      ivHidePager();   // 收尾保险：页码胶囊绝不留在主界面
-      // 释放左右预备图纹理内存，避免安卓 WebView 连续看大图后 GPU 显存不足黑屏
-      ivLayout(ivPrevEl(), null, false);
-      ivLayout(ivNextEl(), null, false);
-      ivMsg = null; ivSource = null; ivBase = null;
-      ivList = []; ivIndex = 0; ivTrack = 0; ivScope = null;
-      ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
-      ivHideArrows();
-      setInputLockedForViewer(false);
-      ivClosing = false;
-      ivAnimating = false;
-    }
+  let aborted = false;
+  let abortWindowTimer = null;
+  const myAbort = () => {
+  aborted = true;
+  clearTimeout(abortWindowTimer);
+  abortWindowTimer = null;
+  if (ivCloseAbortFn === myAbort) ivCloseAbortFn = null;
+  if (ivFlyAbort) { const f = ivFlyAbort; ivFlyAbort = null; f(); }
+  };
+  if (abortable) {
+  ivCloseAbortFn = myAbort;
+  abortWindowTimer = setTimeout(() => {
+  abortWindowTimer = null;
+  if (ivCloseAbortFn === myAbort) ivCloseAbortFn = null;
+  }, 190);
+  }
+
+  // 只有缩略图当前就在可视区内才飞回去；不在屏幕里就原地等比缩小淡出，绝不滚动聊天列表
+  const thumbVisible = () => {
+  if (!srcEl || !document.body.contains(srcEl)) return false;
+  const r = srcEl.getBoundingClientRect();
+  return r.width > 4 && r.height > 4 &&
+  r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+  };
+
+  try {
+  if (thumbVisible()) {
+  const rThumb = ivThumbRadius(srcEl);
+  const ratio = base.width > 0 ? Math.min(1, from.w / base.width) : 1;
+  const dur = (bgFrom < 0.92 || ratio < 0.92)
+  ? Math.round(Math.max(210, IV_EXIT_MS * (0.78 + 0.22 * ratio)))
+  : IV_EXIT_MS;
+  const targetFn = () => {
+  const r = srcEl.getBoundingClientRect();
+  return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width };
+  };
+  await ivFly(img, base, from, targetFn, {
+  duration: dur,
+  bgFrom: bgFrom,
+  bgTo: 0,
+  bgDuration: dur,
+  curve: ivCloseCurve,
+  bgCurve: ivCloseBgCurve,
+  radiusFrom: 0,
+  radiusTo: rThumb,
+  radiusMode: 'close'
+  });
+  } else {
+  const targetFn = () => ({ cx: baseCx, cy: baseCy, w: from.w * 0.84 });
+  await ivFly(img, base, from, targetFn, {
+  duration: 220,
+  bgFrom: bgFrom,
+  bgTo: 0,
+  bgDuration: 220,
+  curve: ivCloseCurve,
+  bgCurve: ivCloseBgCurve,
+  imgOpacityFrom: 1,
+  imgOpacityTo: 0
+  });
+  }
+  } finally {
+  clearTimeout(abortWindowTimer);
+  if (ivCloseAbortFn === myAbort) ivCloseAbortFn = null;
+  if (aborted) return;
+  ivSetSpin(false);
+  ivCancelAllAnims();
+  img.onload = null;
+  img.onerror = null;
+  img._msgId = '';
+  img.style.transform = ivTransform(0, 0, 1);
+  img.style.borderRadius = '';
+  img.style.opacity = '1';
+  img.style.visibility = '';
+  bg.style.opacity = '';
+  // 同一帧：恢复缩略图 → 收起预览层 → 悬浮顶栏/输入栏 105ms 轻盈浮现（圆角与位置 0 跳变）
+  if (srcEl) srcEl.style.visibility = '';
+  viewer.classList.remove('open');
+  setViewerChromeHidden(false);
+  ivHidePager();   // 收尾保险：页码胶囊绝不留在主界面
+  // 释放左右预备图纹理内存，避免安卓 WebView 连续看大图后 GPU 显存不足黑屏
+  ivLayout(ivPrevEl(), null, false);
+  ivLayout(ivNextEl(), null, false);
+  ivMsg = null; ivSource = null; ivBase = null;
+  ivList = []; ivIndex = 0; ivTrack = 0; ivScope = null;
+  ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
+  ivHideArrows();
+  setInputLockedForViewer(false);
+  ivClosing = false;
+  ivAnimating = false;
+  }
   }
 
   // ===== 系统侧滑返回（Android 预测式返回）：实时跟手 =====
@@ -4398,18 +4537,19 @@ HTML_CONTENT = r"""
   };
 
   window.onNativeBackCancelled = function () {
-    if (!ivSwiping) return;
-    ivSwiping = false;
-    ivCancelRaf();
-    const img = ivImgEl(), bg = ivBgEl();
-    const fromT = ivTransform(ivTx, ivTy, ivScale);
-    const fromBg = bg.style.opacity || '1';
-    ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
-    ivApplyTrack();
-    bg.style.opacity = '';
-    img.animate([{ transform: fromT }, { transform: ivTransform(0, 0, 1) }],
-                { duration: 220, easing: IV_EASE });
-    bg.animate([{ opacity: fromBg }, { opacity: 1 }], { duration: 220, easing: IV_EASE });
+  if (!ivSwiping) return;
+  ivSwiping = false;
+  ivCancelRaf();
+  ivCancelAllAnims();
+  const img = ivImgEl(), bg = ivBgEl();
+  const fromT = ivTransform(ivTx, ivTy, ivScale);
+  const fromBg = bg.style.opacity || '1';
+  ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
+  ivApplyTrack();
+  bg.style.opacity = '1';
+  img.animate([{ transform: fromT }, { transform: ivTransform(0, 0, 1) }],
+  { duration: 220, easing: IV_EASE });
+  bg.animate([{ opacity: fromBg }, { opacity: 1 }], { duration: 220, easing: IV_EASE });
   };
 
   window.onNativeBackPressed = function () {
@@ -4483,222 +4623,263 @@ HTML_CONTENT = r"""
     saveAs(msg);
   }
 
-  // ===== 手势：轴向锁定 / 左右切图 / 轻点关闭 / 双击 2x / 双指捏合 / 跟手下拉 =====
+  // ===== 手势：轴向锁定 / 左右切图 / 零延迟轻点关闭 + 可中止双击 2x / 双指捏合 / 跟手下拉 =====
   (function setupViewerGestures() {
-    const stage = document.getElementById('ivStage');
-    if (!stage) return;
-    let startDist = 0, startScale = 1;
-    let startX = 0, startY = 0, startTx = 0, startTy = 0;
-    let pulling = false, moved = false;
-    let axis = null;              // null | 'x' | 'y'
-    let lastX = 0, lastT = 0, vel = 0;
-    let tapTimer = null, lastTapAt = 0;
-    let lpTimer = null;
-    let lastTouchAt = 0;
+  const stage = document.getElementById('ivStage');
+  if (!stage) return;
+  let startDist = 0, startScale = 1;
+  let startX = 0, startY = 0, startTx = 0, startTy = 0;
+  let pulling = false, moved = false;
+  let axis = null;              // null | 'x' | 'y'
+  let lastX = 0, lastT = 0, vel = 0;
+  let lastTapAt = 0, lastTapX = 0, lastTapY = 0;
+  let lpTimer = null;
+  let lastTouchAt = 0;
 
-    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    const clearLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const clearLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
 
-    function toggleZoom() {
-      const img = ivImgEl();
-      const fromT = ivTransform(ivTx, ivTy, ivScale);
-      if (ivScale > 1.05) { ivScale = 1; ivTx = 0; ivTy = 0; }
-      else { ivScale = 2; ivTx = 0; ivTy = 0; }
-      const toT = ivTransform(ivTx, ivTy, ivScale);
-      ivApplyTrack();
-      img.animate([{ transform: fromT }, { transform: toT }], { duration: 240, easing: IV_EASE });
+  function toggleZoom(tapX, tapY, fromBgOpacity, refScale) {
+  const img = ivImgEl(), bg = ivBgEl();
+  ivCancelAllAnims();
+  const fromT = ivTransform(ivTx, ivTy, ivScale);
+  const baseScale = refScale != null ? refScale : ivScale;
+  if (baseScale > 1.05) {
+  ivScale = 1; ivTx = 0; ivTy = 0;
+  } else {
+  ivScale = 2;
+  if (ivBase && tapX != null && tapY != null) {
+  const vp = ivViewport();
+  const baseCx = ivBase.left + ivBase.width / 2;
+  const baseCy = ivBase.top + ivBase.height / 2;
+  const maxTx = Math.max(0, (ivBase.width * ivScale - vp.w) / 2);
+  const maxTy = Math.max(0, (ivBase.height * ivScale - vp.h) / 2);
+  ivTx = Math.max(-maxTx, Math.min(maxTx, (baseCx - tapX) * (ivScale - 1)));
+  ivTy = Math.max(-maxTy, Math.min(maxTy, (baseCy - tapY) * (ivScale - 1)));
+  } else {
+  ivTx = 0; ivTy = 0;
+  }
+  }
+  const toT = ivTransform(ivTx, ivTy, ivScale);
+  ivApplyTrack();
+  bg.style.opacity = '1';
+  img.animate([{ transform: fromT }, { transform: toT }], { duration: 240, easing: IV_EASE });
+  if (fromBgOpacity != null && fromBgOpacity < 0.99) {
+  bg.animate([{ opacity: fromBgOpacity }, { opacity: 1 }], { duration: 200, easing: IV_EASE });
+  }
+  }
+
+  stage.addEventListener('touchstart', (e) => {
+  // 手机端单点已零延迟启动关闭：若 190ms 内在原位收到第二击，立即中止关闭并无缝切入 2x 放大/还原
+  if (ivCloseAbortFn && ivClosing && e.touches.length === 1) {
+  const t0 = e.touches[0];
+  if (Date.now() - lastTapAt < 200 && Math.hypot(t0.clientX - lastTapX, t0.clientY - lastTapY) < 52) {
+  const img = ivImgEl(), bg = ivBgEl();
+  const curRect = img.getBoundingClientRect();
+  const base = ivBase || curRect;
+  const bgNow = parseFloat(getComputedStyle(bg).opacity);
+  ivCloseAbortFn();
+  ivClosing = false;
+  ivAnimating = false;
+  setViewerMode(true);
+  setViewerChromeHidden(true);
+  img.style.borderRadius = '';
+  ivTx = (curRect.left + curRect.width / 2) - (base.left + base.width / 2);
+  ivTy = (curRect.top + curRect.height / 2) - (base.top + base.height / 2);
+  ivScale = base.width > 0 ? curRect.width / base.width : 1;
+  ivApplyTrack();
+  lastTapAt = 0;
+  moved = true;
+  pulling = false;
+  axis = null;
+  clearLp();
+  toggleZoom(t0.clientX, t0.clientY, isNaN(bgNow) ? 1 : bgNow, ivPreCloseScale);
+  return;
+  }
+  }
+  if (ivAnimating || ivSwiping || ivSheetOpen()) return;
+  if (e.touches.length === 2) {
+  clearLp();
+  startDist = dist(e.touches);
+  startScale = ivScale;
+  pulling = false;
+  axis = null;
+  moved = true;      // 捏合过就别把松手当成"轻点关闭"
+  } else if (e.touches.length === 1) {
+  startX = lastX = e.touches[0].clientX;
+  startY = e.touches[0].clientY;
+  startTx = ivTx; startTy = ivTy;
+  pulling = ivScale <= 1.02;
+  moved = false;
+  axis = null;
+  vel = 0;
+  lastT = Date.now();
+  // 单指按住 450ms 且移动 < 10px → 轻微震动 + 底部浮层（iOS 交给系统原生菜单以便直接存相册）
+  clearLp();
+  if (!isIOS) {
+  lpTimer = setTimeout(() => {
+  lpTimer = null;
+  if (!moved && ivScale <= 1.02) {
+  moved = true;
+  haptic();
+  openIvSheet();
+  }
+  }, 450);
+  }
+  }
+  }, { passive: true });
+
+  // touchmove 只记录坐标，真正的 transform / opacity 写在 rAF 里，每帧最多一次
+  stage.addEventListener('touchmove', (e) => {
+  if (ivAnimating || ivSwiping || ivSheetOpen()) return;
+  if (e.touches.length === 2 && startDist > 0) {
+  e.preventDefault();
+  clearLp();
+  ivSchedule({ pinch: true, startScale, startDist, dist: dist(e.touches) });
+  return;
+  }
+  if (e.touches.length !== 1) return;
+  e.preventDefault();
+  const x = e.touches[0].clientX;
+  const dx = x - startX;
+  const dy = e.touches[0].clientY - startY;
+  if (Math.hypot(dx, dy) > 10) { moved = true; clearLp(); }
+
+  // 移动超过 8px 立刻锁定本次手势的轴向，之后互不干扰
+  if (!axis && Math.hypot(dx, dy) > IV_AXIS_LOCK) {
+    axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+  }
+
+  const now = Date.now();
+  if (now > lastT) { vel = (x - lastX) / (now - lastT); lastX = x; lastT = now; }
+
+  if (axis === 'x') {
+    if (ivScale > 1.02) {
+      // 放大态：优先平移看细节，滑到图片边缘继续拖才切下一张
+      const maxTx = Math.max(0, (ivBase.width * ivScale - ivViewport().w) / 2);
+      let nx = startTx + dx;
+      let over = 0;
+      if (nx > maxTx) { over = nx - maxTx; nx = maxTx; }
+      else if (nx < -maxTx) { over = nx + maxTx; nx = -maxTx; }
+      ivTx = nx;
+      ivSchedule({ isTrack: true, track: over });
+    } else {
+      // 首尾没有相邻图时加阻尼
+      const canGo = (dx < 0 && ivList[ivIndex + 1]) || (dx > 0 && ivList[ivIndex - 1]);
+      ivSchedule({ isTrack: true, track: canGo ? dx : dx * 0.32 });
     }
+  } else if (axis === 'y') {
+    ivSchedule({ pull: pulling, startTx, startTy, dx, dy });
+  }
 
-    stage.addEventListener('touchstart', (e) => {
-      if (ivAnimating || ivSwiping || ivSheetOpen()) return;
-      if (e.touches.length === 2) {
-        clearLp();
-        startDist = dist(e.touches);
-        startScale = ivScale;
-        pulling = false;
-        axis = null;
-        moved = true;      // 捏合过就别把松手当成"轻点关闭"
-      } else if (e.touches.length === 1) {
-        startX = lastX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-        startTx = ivTx; startTy = ivTy;
-        pulling = ivScale <= 1.02;
-        moved = false;
-        axis = null;
-        vel = 0;
-        lastT = Date.now();
-        // 单指按住 450ms 且移动 < 10px → 轻微震动 + 底部浮层（iOS 交给系统原生菜单以便直接存相册）
-        clearLp();
-        if (!isIOS) {
-          lpTimer = setTimeout(() => {
-            lpTimer = null;
-            if (!moved && ivScale <= 1.02) {
-              moved = true;
-              haptic();
-              openIvSheet();
-            }
-          }, 450);
-        }
-      }
-    }, { passive: true });
+  }, { passive: false });
 
-    // touchmove 只记录坐标，真正的 transform / opacity 写在 rAF 里，每帧最多一次
-    stage.addEventListener('touchmove', (e) => {
-      if (ivAnimating || ivSwiping || ivSheetOpen()) return;
-      if (e.touches.length === 2 && startDist > 0) {
-        e.preventDefault();
-        clearLp();
-        ivSchedule({ pinch: true, startScale, startDist, dist: dist(e.touches) });
-        return;
-      }
-      if (e.touches.length !== 1) return;
-      e.preventDefault();
-      const x = e.touches[0].clientX;
-      const dx = x - startX;
-      const dy = e.touches[0].clientY - startY;
-      if (Math.hypot(dx, dy) > 10) { moved = true; clearLp(); }
+  const end = () => {
+  clearLp();
+  lastTouchAt = Date.now();
+  if (ivAnimating || ivSwiping || ivSheetOpen()) { pulling = false; startDist = 0; axis = null; return; }
+  ivCancelRaf();
+  const img = ivImgEl(), bg = ivBgEl();
+  const vw = ivViewport().w;
 
-      // 移动超过 8px 立刻锁定本次手势的轴向，之后互不干扰
-      if (!axis && Math.hypot(dx, dy) > IV_AXIS_LOCK) {
-        axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-      }
-
-      const now = Date.now();
-      if (now > lastT) { vel = (x - lastX) / (now - lastT); lastX = x; lastT = now; }
-
-      if (axis === 'x') {
-        if (ivScale > 1.02) {
-          // 放大态：优先平移看细节，滑到图片边缘继续拖才切下一张
-          const maxTx = Math.max(0, (ivBase.width * ivScale - ivViewport().w) / 2);
-          let nx = startTx + dx;
-          let over = 0;
-          if (nx > maxTx) { over = nx - maxTx; nx = maxTx; }
-          else if (nx < -maxTx) { over = nx + maxTx; nx = -maxTx; }
-          ivTx = nx;
-          ivSchedule({ isTrack: true, track: over });
-        } else {
-          // 首尾没有相邻图时加阻尼
-          const canGo = (dx < 0 && ivList[ivIndex + 1]) || (dx > 0 && ivList[ivIndex - 1]);
-          ivSchedule({ isTrack: true, track: canGo ? dx : dx * 0.32 });
-        }
-      } else if (axis === 'y') {
-        ivSchedule({ pull: pulling, startTx, startTy, dx, dy });
-      }
-    }, { passive: false });
-
-    const end = () => {
-      clearLp();
-      lastTouchAt = Date.now();
-      if (ivAnimating || ivSwiping || ivSheetOpen()) { pulling = false; startDist = 0; axis = null; return; }
-      ivCancelRaf();
-      const img = ivImgEl(), bg = ivBgEl();
-      const vw = ivViewport().w;
-
-      // —— 水平手势：切图或回弹 ——
-      if (axis === 'x') {
-        const flick = Math.abs(vel) > IV_FLICK_V;
-        let dir = 0;
-        if (Math.abs(ivTrack) > vw * IV_COMMIT || (flick && Math.abs(ivTrack) > 12)) {
-          dir = ivTrack < 0 ? 1 : -1;
-        }
-        const has = dir !== 0 && ivList[ivIndex + dir];
-        if (has) {
-          axis = null; startDist = 0; pulling = false;
-          ivStep(dir);
-          return;
-        }
-        // 首尾阻尼 / 没滑够：弹回当前图
-        const fromT = ivTrack;
-        ivTrack = 0;
-        ivApplyTrack();
-        const step = vw + IV_GAP;
-        const a = img.animate([{ transform: ivTransform(ivTx + fromT, ivTy, ivScale) },
-                               { transform: ivTransform(ivTx, ivTy, ivScale) }],
-                              { duration: 220, easing: IV_EASE });
-        [ivPrevEl(), ivNextEl()].forEach((el, i) => {
-          if (!el || el.style.visibility === 'hidden') return;
-          const base = i === 0 ? -step : step;
-          el.animate([{ transform: ivTransform(fromT + base, 0, 1) },
-                      { transform: ivTransform(base, 0, 1) }],
-                     { duration: 220, easing: IV_EASE });
-        });
-        waitAnim(a, 220);
-        axis = null; startDist = 0; pulling = false;
-        return;
-      }
-
-      if (pulling && ivPull >= 80) {
-        pulling = false; startDist = 0; axis = null;
-        closeImageViewer();      // 从手指当前的 transform 位置无缝飞回原气泡
-        return;
-      }
-      if (pulling) {
-        // 下拉不够：220ms 弹性回弹回全屏居中
-        const fromT = ivTransform(ivTx, ivTy, ivScale);
-        const fromBg = bg.style.opacity || '1';
-        ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
-        ivApplyTrack();
-        bg.style.opacity = '';
-        img.animate([{ transform: fromT }, { transform: ivTransform(0, 0, 1) }],
-                    { duration: 220, easing: IV_EASE });
-        bg.animate([{ opacity: fromBg }, { opacity: 1 }], { duration: 220, easing: IV_EASE });
-      } else if (ivScale < 1.02) {
-        ivScale = 1; ivTx = 0; ivTy = 0;
-        ivApplyTrack();
-      }
-      pulling = false;
-      startDist = 0;
-      axis = null;
-
-      // 轻点：220ms 内没有第二下才算单击（单击关闭），第二下就是双击放大 / 还原
-      if (!moved) {
-        const now = Date.now();
-        if (now - lastTapAt < 220) {
-          if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
-          lastTapAt = 0;
-          toggleZoom();
-        } else {
-          lastTapAt = now;
-          tapTimer = setTimeout(() => {
-            tapTimer = null; lastTapAt = 0;
-            closeImageViewer();
-          }, 220);
-        }
-      }
-    };
-    stage.addEventListener('touchend', end);
-    stage.addEventListener('touchcancel', end);
-
-    // 电脑端鼠标：点一下关闭，右键弹浮层，移动鼠标亮一下箭头
-    let mouseDownAt = 0, mouseMoved = false;
-    stage.addEventListener('mousedown', () => { mouseDownAt = Date.now(); mouseMoved = false; });
-    stage.addEventListener('mousemove', () => {
-      mouseMoved = true;
-      if (!ivClosing && !ivAnimating && ivViewer().classList.contains('open')) ivShowArrows();
+  // —— 水平手势：切图或回弹 ——
+  if (axis === 'x') {
+    const flick = Math.abs(vel) > IV_FLICK_V;
+    let dir = 0;
+    if (Math.abs(ivTrack) > vw * IV_COMMIT || (flick && Math.abs(ivTrack) > 12)) {
+      dir = ivTrack < 0 ? 1 : -1;
+    }
+    const has = dir !== 0 && ivList[ivIndex + dir];
+    if (has) {
+      axis = null; startDist = 0; pulling = false;
+      ivStep(dir);
+      return;
+    }
+    // 首尾阻尼 / 没滑够：弹回当前图
+    const fromT = ivTrack;
+    ivTrack = 0;
+    ivApplyTrack();
+    const step = vw + IV_GAP;
+    const a = img.animate([{ transform: ivTransform(ivTx + fromT, ivTy, ivScale) },
+                           { transform: ivTransform(ivTx, ivTy, ivScale) }],
+                          { duration: 220, easing: IV_EASE });
+    [ivPrevEl(), ivNextEl()].forEach((el, i) => {
+      if (!el || el.style.visibility === 'hidden') return;
+      const base = i === 0 ? -step : step;
+      el.animate([{ transform: ivTransform(fromT + base, 0, 1) },
+                  { transform: ivTransform(base, 0, 1) }],
+                 { duration: 220, easing: IV_EASE });
     });
-    // 鼠标停在左右箭头上时保持可见，避免正要点的时候淡出
-    ['ivArrowPrev', 'ivArrowNext'].forEach(id => {
-      const btn = document.getElementById(id);
-      if (!btn) return;
-      btn.addEventListener('mouseenter', () => {
-        if (!ivClosing && ivViewer().classList.contains('open')) clearTimeout(ivArrowTimer);
-      });
-      btn.addEventListener('mouseleave', () => {
-        if (!ivClosing && ivViewer().classList.contains('open')) ivShowArrows();
-      });
-    });
-    stage.addEventListener('mouseup', () => {
-      if (Date.now() - lastTouchAt < 800) return;   // 触屏合成出来的鼠标事件不算
-      if (mouseMoved || Date.now() - mouseDownAt > 400) return;
-      if (ivAnimating || ivSwiping || ivSheetOpen()) return;
-      closeImageViewer();
-    });
-    stage.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (ivAnimating || ivSwiping || ivSheetOpen()) return;
-      openIvSheet();
-    });
+    waitAnim(a, 220);
+    axis = null; startDist = 0; pulling = false;
+    return;
+  }
+
+  if (pulling && ivPull >= 80) {
+    pulling = false; startDist = 0; axis = null;
+    closeImageViewer();      // 从手指当前的 transform 位置无缝飞回原气泡
+    return;
+  }
+  if (pulling) {
+    // 下拉不够：220ms 弹性回弹回全屏居中
+    const fromT = ivTransform(ivTx, ivTy, ivScale);
+    const fromBg = bg.style.opacity || '1';
+    ivScale = 1; ivTx = 0; ivTy = 0; ivPull = 0;
+    ivApplyTrack();
+    bg.style.opacity = '1';
+    img.animate([{ transform: fromT }, { transform: ivTransform(0, 0, 1) }],
+                { duration: 220, easing: IV_EASE });
+    bg.animate([{ opacity: fromBg }, { opacity: 1 }], { duration: 220, easing: IV_EASE });
+  } else if (ivScale < 1.02) {
+    ivScale = 1; ivTx = 0; ivTy = 0;
+    ivApplyTrack();
+  }
+  pulling = false;
+  startDist = 0;
+  axis = null;
+
+  // 轻点零延迟立即启动关闭；若 190ms 内再次轻点原位则由 touchstart 中止关闭并无缝切换 2x 放大/还原
+  if (!moved) {
+    lastTapAt = Date.now();
+    lastTapX = startX;
+    lastTapY = startY;
+    closeImageViewer({ abortable: true });
+  }
+
+  };
+  stage.addEventListener('touchend', end);
+  stage.addEventListener('touchcancel', end);
+
+  // 电脑端鼠标：点一下关闭，右键弹浮层，移动鼠标亮一下箭头
+  let mouseDownAt = 0, mouseMoved = false;
+  stage.addEventListener('mousedown', () => { mouseDownAt = Date.now(); mouseMoved = false; });
+  stage.addEventListener('mousemove', () => {
+  mouseMoved = true;
+  if (!ivClosing && !ivAnimating && ivViewer().classList.contains('open')) ivShowArrows();
+  });
+  // 鼠标停在左右箭头上时保持可见，避免正要点的时候淡出
+  ['ivArrowPrev', 'ivArrowNext'].forEach(id => {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.addEventListener('mouseenter', () => {
+  if (!ivClosing && ivViewer().classList.contains('open')) clearTimeout(ivArrowTimer);
+  });
+  btn.addEventListener('mouseleave', () => {
+  if (!ivClosing && ivViewer().classList.contains('open')) ivShowArrows();
+  });
+  });
+  stage.addEventListener('mouseup', () => {
+  if (Date.now() - lastTouchAt < 800) return;   // 触屏合成出来的鼠标事件不算
+  if (mouseMoved || Date.now() - mouseDownAt > 400) return;
+  if (ivAnimating || ivSwiping || ivSheetOpen()) return;
+  closeImageViewer();
+  });
+  stage.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (ivAnimating || ivSwiping || ivSheetOpen()) return;
+  openIvSheet();
+  });
   })();
 
   // 电脑端键盘 ← / → 切图

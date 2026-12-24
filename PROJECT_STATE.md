@@ -546,3 +546,38 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - 打开动画（4× CPU 节流 + 图片延迟，1264×2736 截图）：首帧即缩略图矩形（cx 358.5、w 115、比例 0.462），9ms 时进度仍 0，随后 39ms 0.06 → 83ms 0.48 → 157ms 0.80 → 225ms 0.95 → 291ms 1.0，全程比例 0.462 不变、无半路跳变；页码动画期间隐藏、黑底单调淡入。
 - 退出动画：33 帧，w 430→115 平滑回缩，t=66ms w=357 bg=0.73、t=99ms w=269 bg=0.42、t=133ms w=196 bg=0.20；末帧 w=115/cx=358.5 与缩略图完全一致，预览层收起、缩略图恢复可见、页码隐藏、比例恒定。桌面 460×740 回归同样首帧匹配缩略图、末帧精确落回、无 × 按钮、contain 完整显示。
 - 未做真机复测：安装 `LinkDrop_v1.6.2_Android.apk` 后彻底重开 LinkDrop，验证重新进入聊天默认就在最底部且不跳动、打开/退出预览是否顺滑；电脑端直接使用已运行的 `LinkDrop_v1.6.2_Windows.exe`。
+
+## 第十九轮改动（v1.6.3，2026-12-24，网页版 Gemini 主导重做看图动画）
+
+### 委派方式
+- 用户反馈「动画还是不太行，交给 gemini 试试」；通过 `bridge_cli.py ask` 将 `app.py` 的 11 段**连续原文切片CSS/HTML/JS（58.8KB）** + 真机录屏 4 张关键帧（开图飞行、黑底透出顶栏、退出悬空、落地输入栏压盖）发给网页版 Gemini（新对话 `https://gemini.google.com/app/9faf31978950d1df`，耗时 356s，模型输出 8 段替换补丁）。
+- Gemini 网页输出剥掉了行首缩进、把 NEW 结束标记误写成 `OLD_END`、手势片段混入 ``` 围栏、两处 `${...}px` 丢了模板反引号；本地用 `repair_patch.py` 按去空白行精确对齐 `app.py` 恢复 OLD 原文（8/8 逐字唯一命中）、恢复基础缩进、剔除围栏并改成字符串拼接，再通过 `parse_and_apply.py` 校验 `count(old)==1`、区间不重叠、无 `"""`、py_compile、内嵌 JS `node --check`、必需全局函数与版本串保留，全部通过后落盘。
+
+### Gemini 诊断（在既有真实反馈之外新增的关键根因）
+- 开图静默等待：`openImageViewer` 对已解码的缩略图仍走 25ms 轮询 + `img.decode()`，且在开图前同步加载 `#ivPrev/#ivNext` 抢占解码与纹理上传带宽。
+- 退出 220ms 死等：`setupViewerGestures` 的 `end()` 为区分双击硬编码 `setTimeout(closeImageViewer, 220)`，手指抬起后画面先静止 220ms，叠加慢起曲线，主观是"先卡住再飘走"。
+- 黑底与底层 UI 冲突：开图黑底升得慢，`.header`/`.input-area` 透过半透明黑底形成双层 UI；退图黑底比主图更早淡完导致图片悬在明亮聊天页上。
+- 末帧换层跳变：飞行图直角、z-index 320，落回缩略图（10px 圆角、被 z-index 20 输入栏 / 19 回底按钮压住）瞬间 Z-order 与圆角突变。
+
+### 新方案（Gemini 设计，本地验收）
+- **临界阻尼弹簧曲线 `ivMakeSpring(omega, v0)`**：归一化无超调 `f(t)=(1-(1+(ω-v0)t)e^(-ωt))/(1-(1+ω-v0)e^(-ω))`；开图 `IV_OPEN_MS=300, ω=4.8, v0=1.6`（10%→0.190、50%→0.791、90%→0.982）；退图 `IV_EXIT_MS=270, ω=4.5, v0=2.0`（10%→0.211、50%→0.794、80%→0.955），下拉/侧滑中途退出按 `bgFrom/ratio` 自适应 210~270ms。
+- **黑底解耦**：开图 `IV_OPEN_BG_MS=180` 走 `1-(1-p)^2.6`（90ms 已达 83.5% 黑，快速压暗底层 UI）；退图与回缩同长 270ms 走 Cosine S `0.5-0.5cos(πp)`（20% 时仍保留 0.90 黑度防悬空、50% 0.50、85% 0.05 落地归零）。
+- **零延迟开图**：`thumbReady`（缩略图已解码）时同步跳过 decode 轮询与相邻图加载，同帧把飞行图摆在缩略图原位并起播，相邻图延后到开图 `finally` 再预加载；无缩略图入口仍先探尺寸 + 短解码，绝不出现 1×1 方形帧。
+- **单击零延迟 + 双击无缝中止**：`setupViewerGestures` 去掉 220ms 延时，轻点立刻 `closeImageViewer({abortable:true})`；190ms 窗口内原位第二击调用 `ivCloseAbortFn()` → `ivFlyAbort()` 中止飞行，从当前 `getBoundingClientRect()` 与 `ivBg` 不透明度无缝切入 2x 放大/还原（以点击点为中心）。实测单击响应 **17ms**（原来 220ms）。
+- **悬浮 UI 隐退与圆角交接**：新增 `body.viewer-chrome-hidden` / `viewer-chrome-restoring`（`setViewerChromeHidden()`），开图同帧 100ms 淡出 `.header`/`.top-fade`/`.input-area`/`.jump-bottom.show`，退出落地同帧恢复缩略图后 105ms 柔和浮现；`ivFly` 按 `vr / scale` 插值飞行圆角，入图 10px→0、退图 0→10px，消除直角↔圆角突变；`#ivPrev/#ivNext` 在动画期间隐藏以让出 GPU 带宽。
+- 手势细节：下拉 `ivFlush` 背景透明度下限改为 `max(0.15, 1-dy/460)`，回弹分支显式 `bg.style.opacity='1'`，`onNativeBackCancelled` 显式恢复 `bg.style.opacity='1'` + `ivCancelAllAnims()`，避免下拉/侧滑取消后黑底淡灰残留。
+
+### 版本与产物
+- 版本 `v1.6.3`；Android `versionCode=36`、`versionName=1.6.3`。
+- Windows：`dist/LinkDrop_v1.6.3_Windows.exe`，19,864,088 字节，SHA-256 `60509A671734BFEB867B71FFD11404BC431751096432FBD7A2E8E019D83328AB`。
+- Android：`dist/LinkDrop_v1.6.3_Android.apk`，423,541 字节，SHA-256 `65F2E7D7B805F31171656D458DA8A6E7FABD84F209C2626203780D231C550C22`。
+
+### 验证
+- 8 段 OLD 全部逐字唯一匹配、无重叠、无 `"""`；`py_compile` 与内嵌 JS `node --check` 通过；APK javac/d8 编译、v2/v3 签名通过，`aapt2` 确认 versionCode 36 / 1.6.3；PyInstaller EXE 构建成功。
+- Playwright 逐帧回归（手机 430×932 + 桌面 460×740，真实 66 条 / 28 图历史）：
+  - 进入贴底：底部间距全程 0、回底箭头未出现、scrollHeight 恒定。
+  - 手机单击开图：首帧宽 210/中心与缩略图重合（`firstMatchesThumb=true`），全程比例 1.6 恒定，动画期间页码隐藏，黑底 0→1 单调；桌面首帧同样重合、结束 contain 460×287.5。
+  - 手机单击退出：**首帧响应 17ms**（旧 220ms），35 帧弹簧回缩至 w=210/cx=311 与缩略图重合（`lastMatchThumb=true`），全程比例恒定，动画期间黑底 1→0 单调，关闭后缩略图可见、页码隐藏、预览层收起；桌面同样末帧精确落回。
+  - 双击放大：90ms 内第二击成功中止关闭并切到 `ivScale=2`、预览保持打开、黑底恢复 1。
+  - 收藏夹无缩略图打开：46 帧比例恒 0.462 无方形帧；缩略图离屏退出：`scrollTop` 0→0 不变、预览正常关闭；`pageerror` 均为空、无 × 按钮。
+- 未做真机复测：安装 `LinkDrop_v1.6.3_Android.apk` 后彻底重开 LinkDrop，验证开图零延迟、单击退出零延迟、双击放大与微信式手感；电脑端使用已运行的 `LinkDrop_v1.6.3_Windows.exe`。
