@@ -386,3 +386,43 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - `py_compile`、内嵌 JS `node --check` 通过；APK javac/d8 编译、v2/v3 签名通过，`aapt2` 确认 versionCode 30 / 1.5.7；PyInstaller 构建 EXE 成功。
 - Playwright 460×995 手机视口回归：顶栏图标手机端只显示扫一扫、桌面端只显示二维码；输入框聚焦后视口压矮模拟软键盘，发送文本后 `distFromBottom=0` 且最后气泡在可视区；离底 150px 回底箭头显示、回底后隐藏；收藏页无数字标，点图片收藏直接开看图（收藏页保持打开，关闭看图回收藏页），点文字收藏直接复制（toast 已复制）；搜索选「文字」后筛选栏吸顶（top=56）、结果在下方、无清除筛选、胶囊无 × 且 placeholder 为空；再选日期 23 日后面板保持可见、结果接在下方、滚动结果时筛选栏吸在 top=56；右侧 × 第一次清空并留在搜索页、第二次关闭；手机文字选择态无 textarea、有首尾浮标，拖动尾浮标后选区变为局部 `Hello world partial `，「全选」恢复全文，退出后浮标层移除；Android 桥桩下长按文件菜单含「打开文件地址」且卡片下方无按钮；桌面端长按文件菜单含复制文件/打开所在文件夹/另存为；双客户端背景同步：POST 后手机端和桌面端均出现 `has-bg`，DELETE 后两端同时恢复默认。
 - 未做真机复测：需安装桌面 `LinkDrop_v1.5.7_Android.apk` 后检查扫码页沉浸样式与手电筒、发消息滚底、收藏直开、搜索筛选栏、文字浮标拖选、手机换背景电脑同步、退出顶栏页面是否仍有遮罩残留。
+
+## 第十四轮改动（v1.5.8，2026-12-24）
+
+### 滚底逻辑与动画
+- 移除「点输入框聚焦 / 视口 resize / ResizeObserver 就自动贴底」的逻辑：现在点输入框、弹软键盘都不会跳底。
+- 发送文本后仅置 `forceFollowNext`，等 WS 回显新消息时平滑（`behavior: smooth`）滚到底部，带滚动动画；发文件仍平滑滚到底；离底 > 80px 才显示回底箭头。
+
+### 搜索页与收藏页顶栏
+- `.search-head` 提升 `z-index: 20` 盖在吸顶分类栏之上，阴影平滑过渡、消除分割线；分类栏 `padding-top: 12px` 留出与搜索框的间距，标签 `line-height: 1` + `inline-flex` 居中（选中「安装包」实测图标、文字与按钮中心偏差 0px）。
+- 收藏页顶栏改为与搜索页完全一致的搜索框：左放大镜 + `搜索` 输入框 + 右 ×（无星标）；输入关键词实时筛选收藏（文件名/内容/设备名），× 先清空搜索词、无词时关闭收藏页；返回键同样先清词再关页。
+
+### 顶栏图标残留灰圆（「遮罩」根因）
+- 真机触屏点击后 `:hover` 粘在 `.ibtn` 等元素上，留下灰色圆形背景。把所有 `:hover` 规则收进 `@media (hover: hover) and (pointer: fine)`，触屏不再出现粘滞高亮。
+
+### 手机端长按横栏与文字直接选区
+- 新增 `#ctxBar` / `.ctx-bar`（浅色液态玻璃、图标在上文字在下的一排横栏）：手机端长按图片弹「转发/收藏/删除/多选」，长按文件弹「打开文件地址/转发/收藏/删除/多选」；手机端长按文字**不再弹菜单**，直接进入带蓝色水滴浮标的选区，同时上方出现「复制 / 全选 / 转发 / 收藏 / 删除」横栏（参考系统/微信样式）。
+- 选区浮标改为系统蓝色 `#2F7CF6` 水滴造型（圆头 + 三角尖尾）、蓝色选区高亮；选区横栏优先浮在气泡上方，拖动浮标实时更新选区与「复制」按钮，点「复制」只复制选中片段，点外部退出。
+- 桌面端右键仍用竖排菜单。
+
+### 闪屏修复
+- `.viewer:not(.open) #ivImg, .viewer:not(.open) .iv-side { visibility: hidden !important; }`：防止关闭态下子元素穿透父级 `visibility:hidden` 提前显形，消除开图闪烁。
+- `finalizePending()` 改为**原地升级**临时消息对象与 DOM（复用已解码的 `<img>` / 卡片节点，只移除 pending 进度条、补 `data-drag` 与正式 ID），不再整颗替换消息节点并重播入场动画；本机图片 `loading` 用 `eager`。测试确认 `sameWrap/sameImg` 均为 true、无重新解码。
+
+### 电脑端图片复制 / 打开文件地址 / 看图全屏
+- 桌面右键菜单：图片增加「复制图片」（`DesktopApi.copy_image` 通过 WinForms `Clipboard.SetImage` 在 GUI 线程把位图写进系统剪贴板，可直接粘进微信/Word）与「打开文件地址」「复制文件」「另存为…」；文件菜单的「打开所在文件夹」统一改为「打开文件地址」。
+- 桌面端 `DesktopApi.set_fullscreen(on)`：点开图片时 `webview.windows[0].toggle_fullscreen()` 把窗口切全屏，关闭看图恢复原窗口；`setViewerMode()` 统一调手机状态栏与电脑全屏，动画结束后按最新舞台尺寸重新对齐。
+
+### 看图长按浮层
+- `.iv-sheet` / `.iv-glass` / `.iv-sheet-cancel` 由深色改为浅色液态玻璃（与全局菜单同款：白色圆角卡片、深色文字、独立取消胶囊），保留「转发 / 保存到相册 / 取消」微信式分组布局。
+
+### 版本与产物
+- 版本 `v1.5.8`；Android `versionCode=31`、`versionName=1.5.8`。
+- Windows：`dist/LinkDrop_v1.5.8_Windows.exe`，19,852,475 字节，SHA-256 `027614FAD97D11D1651BD779600C74300F99FE8C88800780183D6FA063CB3EBC`。
+- Android：`dist/LinkDrop_v1.5.8_Android.apk`，423,541 字节，SHA-256 `C702C8A68C30F29A50A311E90E84FA3BC01C3FB8BC9DDD7F7D0DFE59F1EF0C43`。
+
+### 验证
+- `py_compile`、内嵌 JS `node --check` 通过；APK javac/d8 编译、v2/v3 签名通过，`aapt2` 确认 versionCode 31 / 1.5.8；PyInstaller EXE 构建成功。
+- Playwright 460×995 手机视口回归：触屏 `(hover: hover)` 为 false、顶栏图标背景透明；搜索页无硬分割线、选中「安装包」胶囊文字与按钮中心偏差 0px；聚焦输入框不跳底（`focusJump=0`）、发文本后 `dist=0` 且最后气泡可见；收藏页顶栏放大镜+搜索框+×、关键词筛选 3→1 条、× 先清词再关页；长按文字直接出现蓝色水滴浮标与横栏（复制/全选/转发/取消收藏/删除），拖尾浮标选区变为局部 `Hello world long `，点复制 toast「已复制选中文字」并退出；长按图片出现横栏（转发/收藏/删除/多选）浮在气泡上方；看图关闭态 `#ivImg` 为 `hidden`、iv-sheet 为浅色；桌面右键图片菜单含「复制图片/复制文件/打开文件地址/另存为…」且 `copy_image` 被调用、文件菜单含「打开文件地址」；桌面开图 `set_fullscreen(true)`、关图 `set_fullscreen(false)`；发送图片原地升级 `sameWrap/sameImg=true`、无 pending 残留。
+- Python 3.13 + pythonnet `Clipboard.SetImage` 单测通过（写入 JPEG 后由 `read_clipboard_image_png` 读回 PNG 2233854 字节）。
+- 未做真机复测：需安装桌面 `LinkDrop_v1.5.8_Android.apk` 验证长按横栏、文字直接蓝浮标、收藏搜索框、顶栏灰圆消失、发消息动画、图片闪屏、电脑复制图片与看图全屏。

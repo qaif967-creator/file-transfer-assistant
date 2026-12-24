@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.5.7"
+APP_VERSION = "1.5.8"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -956,7 +956,9 @@ HTML_CONTENT = r"""
   .ibtn .qr-ico-code { display: none; }
   .is-desktop .ibtn .qr-ico-code { display: inline; }
   .is-desktop .ibtn .qr-ico-scan { display: none; }
-  .ibtn:hover { background: rgba(0, 0, 0, 0.06); }
+  @media (hover: hover) and (pointer: fine) {
+    .ibtn:hover { background: rgba(0, 0, 0, 0.06); }
+  }
   .ibtn:active { transform: scale(0.92); background: rgba(0, 0, 0, 0.09); }
   .ibtn.on { color: var(--green); }
   @media (max-width: 600px) {
@@ -1088,7 +1090,9 @@ HTML_CONTENT = r"""
     transition: background .15s;
     pointer-events: none;
   }
-  .text-bubble:hover::after { background: rgba(0, 0, 0, 0.03); }
+  @media (hover: hover) and (pointer: fine) {
+    .text-bubble:hover::after { background: rgba(0, 0, 0, 0.03); }
+  }
   .text-bubble:active::after { background: rgba(0, 0, 0, 0.07); }
 
   /* 图片消息：不要白边，直接圆角展示图片本身 */
@@ -1172,7 +1176,9 @@ HTML_CONTENT = r"""
     cursor: pointer;
     transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), background .15s;
   }
-  .card-btn:hover { background: #F3F4F6; }
+  @media (hover: hover) and (pointer: fine) {
+    .card-btn:hover { background: #F3F4F6; }
+  }
   .card-btn:active { transform: scale(0.92); background: #E9EBEE; }
 
   /* 禁止选中文字，避免和原生拖拽抢鼠标 */
@@ -1483,6 +1489,9 @@ HTML_CONTENT = r"""
     pointer-events: none;
   }
   .viewer.open { visibility: visible; pointer-events: auto; }
+  /* 关闭状态绝不让内部图片“穿透”父级 visibility:hidden 提前显形，否则开图会闪一下 */
+  .viewer:not(.open) #ivImg,
+  .viewer:not(.open) .iv-side { visibility: hidden !important; }
   .viewer-bg {
     position: absolute;
     inset: 0;
@@ -1535,20 +1544,20 @@ HTML_CONTENT = r"""
   .iv-spin.show { display: block; }
   @keyframes ivSpin { to { transform: rotate(360deg); } }
 
-  /* ===== 看图长按浮层：深色液态玻璃悬空分组面板 ===== */
+  /* ===== 看图长按浮层：浅色液态玻璃（与全局菜单同款，布局仿微信：功能组 + 独立取消） ===== */
   .iv-scrim {
     position: fixed;
     inset: 0;
     z-index: 335;
-    background: rgba(0, 0, 0, 0.32);
+    background: rgba(0, 0, 0, 0.28);
     visibility: hidden;
     pointer-events: none;
   }
   .iv-scrim.open { visibility: visible; pointer-events: auto; }
   .iv-sheet {
     position: fixed;
-    left: 14px;
-    right: 14px;
+    left: 12px;
+    right: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     z-index: 340;
     visibility: hidden;
@@ -1556,10 +1565,12 @@ HTML_CONTENT = r"""
   }
   .iv-sheet.open { visibility: visible; pointer-events: auto; }
   .iv-glass {
-    background: #2C2C2E;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
-    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.94);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+    border-radius: 18px;
     overflow: hidden;
     will-change: transform, opacity;
   }
@@ -1569,19 +1580,20 @@ HTML_CONTENT = r"""
     justify-content: center;
     gap: 10px;
     width: 100%;
-    height: 52px;
+    height: 54px;
     border: none;
     background: transparent;
-    color: #FFFFFF;
-    font-size: 15px;
+    color: #1C1C1E;
+    font-size: 16px;
+    font-weight: 500;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition: background .14s;
   }
-  .iv-sheet-btn:active { background: rgba(255, 255, 255, 0.12); }
-  .iv-sheet-btn + .iv-sheet-btn { border-top: 0.5px solid rgba(255, 255, 255, 0.12); }
+  .iv-sheet-btn:active { background: rgba(0, 0, 0, 0.05); }
+  .iv-sheet-btn + .iv-sheet-btn { border-top: 0.5px solid rgba(0, 0, 0, 0.07); }
   .iv-sheet-btn svg {
-    width: 18px; height: 18px;
+    width: 19px; height: 19px;
     stroke: currentColor; fill: none;
     stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
     flex-shrink: 0;
@@ -1589,18 +1601,18 @@ HTML_CONTENT = r"""
   .iv-sheet-cancel {
     display: block;
     width: 100%;
-    height: 52px;
+    height: 54px;
     margin-top: 10px;
     border: none;
-    background: transparent;
-    color: #FFFFFF;
-    font-size: 15px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #1C1C1E;
+    font-size: 16px;
     font-weight: 600;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition: background .14s;
   }
-  .iv-sheet-cancel:active { background: rgba(255, 255, 255, 0.12); }
+  .iv-sheet-cancel:active { background: rgba(0, 0, 0, 0.05); }
 
   /* 接收进度：只在传输过程中出现，传完自动消失，不留任何常驻文案 */
   .recv-bar {
@@ -1643,7 +1655,9 @@ HTML_CONTENT = r"""
     -webkit-tap-highlight-color: transparent;
     transition: background .14s;
   }
-  .ctx-item:hover { background: rgba(0, 0, 0, 0.05); }
+  @media (hover: hover) and (pointer: fine) {
+    .ctx-item:hover { background: rgba(0, 0, 0, 0.05); }
+  }
   .ctx-item:active { background: rgba(0, 0, 0, 0.08); }
   .ctx-item svg {
     width: 18px; height: 18px;
@@ -1653,6 +1667,56 @@ HTML_CONTENT = r"""
   }
   .ctx-item.danger { color: var(--danger); }
   .ctx-sep { height: 0.5px; background: rgba(0, 0, 0, 0.09); margin: 4px 8px; }
+
+  /* 手机端长按横栏：与浅色液态玻璃菜单同款材质，图标在上、文字在下，更省纵向空间 */
+  .ctx-bar {
+    display: none;
+    position: fixed;
+    z-index: 310;
+    align-items: stretch;
+    gap: 2px;
+    padding: 6px;
+    background: #FFFFFF;
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.14);
+    border-radius: 18px;
+    color: #1C1C1E;
+    will-change: transform, opacity;
+  }
+  .ctx-bar.show { display: flex; animation: ctxBarIn .16s cubic-bezier(.22, 1, .36, 1); }
+  @keyframes ctxBarIn {
+    from { opacity: 0; transform: scale(.9); }
+    to { opacity: 1; transform: none; }
+  }
+  .ctx-bar-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 56px;
+    padding: 6px 4px 5px;
+    border: none;
+    background: transparent;
+    border-radius: 12px;
+    color: #1C1C1E;
+    font: inherit;
+    font-size: 11px;
+    line-height: 1.1;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background .14s;
+  }
+  .ctx-bar-item:active { background: rgba(0, 0, 0, 0.06); }
+  .ctx-bar-item:disabled { opacity: .38; }
+  .ctx-bar-item.danger { color: var(--danger); }
+  .ctx-bar-ico { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; }
+  .ctx-bar-ico svg {
+    width: 19px; height: 19px;
+    stroke: currentColor; fill: none;
+    stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+  }
 
   /* ===== 自定义聊天背景：固定铺底 + 极轻柔光遮罩 ===== */
   .chat-bg {
@@ -1756,7 +1820,7 @@ HTML_CONTENT = r"""
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
-    z-index: 4;
+    z-index: 20;
     transition: background .25s ease, border-color .25s ease, box-shadow .25s ease;
   }
   /* 桌面宽屏跟主页一样留 12px */
@@ -1885,7 +1949,7 @@ HTML_CONTENT = r"""
     z-index: 6;
     display: flex;
     gap: 8px;
-    padding: 8px 14px 6px;
+    padding: 12px 14px 6px;
     margin: -8px -14px 0;
     overflow-x: auto;
     overflow-y: hidden;
@@ -1916,7 +1980,15 @@ HTML_CONTENT = r"""
     transition: background .16s ease, color .16s ease;
     -webkit-tap-highlight-color: transparent;
   }
+  .search-grid-item > span {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    position: relative;
+    top: 0;
+  }
   .search-grid-item svg {
+    display: block;
     width: 15px;
     height: 15px;
     flex-shrink: 0;
@@ -1998,9 +2070,11 @@ HTML_CONTENT = r"""
     touch-action: manipulation;
   }
 
-  .cal-nav-btn:hover,
   .cal-nav-btn:active {
     background: #F2F3F5;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .cal-nav-btn:hover { background: #F2F3F5; }
   }
 
   .cal-weekdays,
@@ -2046,8 +2120,9 @@ HTML_CONTENT = r"""
     touch-action: manipulation;
   }
 
-  .cal-day:hover {
-    background: #F2F3F5;
+  @media (hover: hover) and (pointer: fine) {
+    .cal-day:hover { background: #F2F3F5; }
+    .cal-day.is-selected:hover { background: #1C1C1E; }
   }
 
   /* 今天：中性灰描边 */
@@ -2057,8 +2132,7 @@ HTML_CONTENT = r"""
   }
 
   /* 选中态：深色实心圆底 + 白字 */
-  .cal-day.is-selected,
-  .cal-day.is-selected:hover {
+  .cal-day.is-selected {
     background: #1C1C1E;
     color: #FFFFFF;
     box-shadow: none;
@@ -2115,9 +2189,9 @@ HTML_CONTENT = r"""
   }
   .text-bubble.selectable::selection,
   .text-bubble.selectable *::selection {
-    background: rgba(7, 193, 96, 0.28);
+    background: rgba(47, 124, 246, 0.32);
   }
-  /* 手机端自绘选区浮标：可拖动调整起点 / 终点，不依赖 WebView 原生选区手柄 */
+  /* 手机端自绘选区浮标：模仿系统蓝色水滴手柄（上方的尖端朝下、下方的尖端朝上） */
   .tsel-layer {
     position: fixed;
     inset: 0;
@@ -2137,34 +2211,37 @@ HTML_CONTENT = r"""
   }
   .tsel-knob {
     position: relative;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
-    background: var(--green);
-    border: 2px solid #FFFFFF;
+    background: #2F7CF6;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30);
   }
   .tsel-handle.start .tsel-knob::after {
     content: '';
     position: absolute;
     left: 50%;
-    top: 100%;
-    width: 2.5px;
-    height: 10px;
-    margin-left: -1.25px;
-    background: var(--green);
-    border-radius: 0 0 2px 2px;
+    top: 82%;
+    width: 13px;
+    height: 13px;
+    margin-left: -6.5px;
+    background: #2F7CF6;
+    border-radius: 0 0 3px 0;
+    transform: rotate(45deg);
+    z-index: -1;
   }
   .tsel-handle.end .tsel-knob::after {
     content: '';
     position: absolute;
     left: 50%;
-    bottom: 100%;
-    width: 2.5px;
-    height: 10px;
-    margin-left: -1.25px;
-    background: var(--green);
-    border-radius: 2px 2px 0 0;
+    bottom: 82%;
+    width: 13px;
+    height: 13px;
+    margin-left: -6.5px;
+    background: #2F7CF6;
+    border-radius: 3px 0 0 0;
+    transform: rotate(45deg);
+    z-index: -1;
   }
 
   /* 气泡下方浮动操作胶囊 */
@@ -2521,13 +2598,14 @@ HTML_CONTENT = r"""
     </div>
   </div>
 
-  <!-- 收藏夹：顶栏只留一颗星，条数用小圆点数字，不配任何文字说明 -->
+  <!-- 收藏夹：顶栏与搜索页同款液态玻璃搜索框（左放大镜 + 右 ×），支持在本机收藏里搜索 -->
   <div class="search-page" id="favPage" aria-hidden="true">
     <div class="search-head">
-      <div class="fav-head-title">
-        <svg viewBox="0 0 24 24" aria-label="收藏" role="img"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>
+      <svg class="search-lead" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5L20 20"/></svg>
+      <div class="search-input-wrap">
+        <input class="search-input" id="favSearchInput" type="search" maxlength="200" placeholder="搜索" aria-label="搜索收藏">
       </div>
-      <button class="search-icon-btn" type="button" onclick="closeFavPage()" title="关闭" aria-label="关闭">
+      <button class="search-icon-btn" type="button" onclick="onFavHeaderClose()" title="关闭" aria-label="关闭">
         <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
       </button>
     </div>
@@ -2655,6 +2733,8 @@ HTML_CONTENT = r"""
 <div class="ctx-menu" id="ctxMenu"></div>
 <!-- 输入框右键编辑菜单（电脑端） -->
 <div class="ctx-menu" id="editMenu"></div>
+<!-- 手机端长按横栏 -->
+<div class="ctx-bar" id="ctxBar"></div>
 
 <!-- 轻提示 -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -2686,7 +2766,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.5.7';
+  const PAGE_VERSION = '1.5.8';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3150,6 +3230,15 @@ HTML_CONTENT = r"""
     });
   }
 
+  // 电脑端：把图片内容（位图）复制到系统剪贴板，可直接粘进微信/Word/画图
+  function copyImage(msg) {
+    if (!msg || !msg.saved_name) return;
+    if (!hasDesktopApi() || !window.pywebview.api.copy_image) { toast('当前环境不支持复制图片'); return; }
+    window.pywebview.api.copy_image(msg.saved_name).then(r => {
+      toast(r && r.ok ? '已复制图片' : '复制图片失败');
+    }).catch(() => toast('复制图片失败'));
+  }
+
   function openFolder(savedName) {
     if (!hasDesktopApi()) { toast('文件保存在电脑端 ReceivedFiles 文件夹'); return; }
     window.pywebview.api.open_folder(savedName);
@@ -3356,6 +3445,10 @@ HTML_CONTENT = r"""
   function setViewerMode(on) {
     if (hasAndroidBridge() && typeof window.Android.setViewerMode === 'function') {
       try { window.Android.setViewerMode(on); } catch (err) {}
+    }
+    // 电脑端：点开图片时整个窗口切全屏，退出看图恢复原窗口大小
+    if (hasDesktopApi() && window.pywebview.api.set_fullscreen) {
+      try { window.pywebview.api.set_fullscreen(!!on); } catch (err) {}
     }
   }
 
@@ -3795,6 +3888,8 @@ HTML_CONTENT = r"""
       img.style.opacity = '1';
       img.style.visibility = 'visible';
       ivAnimating = false;
+      // 电脑端开图会切全屏、窗口尺寸变化可能发生在动画期间；动画收尾后按最新舞台尺寸重新对齐
+      if (viewer.classList.contains('open')) { ivLayoutSlots(); ivApplyTrack(); }
     }
   }
 
@@ -5144,14 +5239,22 @@ HTML_CONTENT = r"""
     }, { passive: true });
   })();
 
-  // ===== 收藏夹（手机端整页从右滑入，桌面端整页淡入；行样式跟搜索页一套皮）=====
+  // ===== 收藏夹（手机端整页从右滑入，桌面端整页淡入；顶栏与搜索页同款搜索框）=====
   const favState = { open: false };
   const favPageEl = document.getElementById('favPage');
   const favListEl = document.getElementById('favList');
+  const favSearchInputEl = document.getElementById('favSearchInput');
+  let favKeyword = '';
 
   function favItems() {
+    const kw = favKeyword.trim().toLocaleLowerCase();
     return allMessages
       .filter(m => m && m.starred)
+      .filter(m => {
+        if (!kw) return true;
+        return [m.filename, m.saved_name, m.content, m.device_name].some(v =>
+          String(v || '').toLocaleLowerCase().includes(kw));
+      })
       .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   }
 
@@ -5175,10 +5278,15 @@ HTML_CONTENT = r"""
     favListEl.innerHTML = '';
     const items = favItems();
     if (!items.length) {
-      // 空态只给一颗灰星，不配任何文字说明
       const empty = document.createElement('div');
-      empty.className = 'search-empty fav-empty';
-      empty.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>';
+      if (favKeyword.trim()) {
+        empty.className = 'search-empty';
+        empty.textContent = '未找到相关内容';
+      } else {
+        // 空态只给一颗灰星，不配任何文字说明
+        empty.className = 'search-empty fav-empty';
+        empty.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>';
+      }
       favListEl.appendChild(empty);
       return;
     }
@@ -5202,6 +5310,8 @@ HTML_CONTENT = r"""
     if (favState.open) return;
     if (searchState.open) closeSearchPage();
     favState.open = true;
+    favKeyword = '';
+    if (favSearchInputEl) favSearchInputEl.value = '';
     renderFavList();
     if (favPageEl) {
       favPageEl.classList.add('open');
@@ -5212,10 +5322,39 @@ HTML_CONTENT = r"""
   function closeFavPage() {
     if (!favState.open) return;
     favState.open = false;
+    favKeyword = '';
+    if (favSearchInputEl) {
+      favSearchInputEl.value = '';
+      try { favSearchInputEl.blur(); } catch (err) {}
+    }
     if (favPageEl) {
       favPageEl.classList.remove('open');
       favPageEl.setAttribute('aria-hidden', 'true');
     }
+  }
+
+  // 收藏页右上角 ×：有搜索词先清空搜索，没有就关闭收藏页
+  function onFavHeaderClose() {
+    if (favKeyword.trim()) {
+      favKeyword = '';
+      if (favSearchInputEl) {
+        favSearchInputEl.value = '';
+        try { favSearchInputEl.blur(); } catch (err) {}
+      }
+      renderFavList();
+      return;
+    }
+    closeFavPage();
+  }
+
+  if (favSearchInputEl) {
+    favSearchInputEl.addEventListener('input', () => {
+      favKeyword = favSearchInputEl.value;
+      renderFavList();
+    });
+    favSearchInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { onFavHeaderClose(); e.preventDefault(); }
+    });
   }
 
   function locateMessage(id) {
@@ -5376,6 +5515,7 @@ HTML_CONTENT = r"""
   const ctxMenu = document.getElementById('ctxMenu');
   const editMenu = document.getElementById('editMenu');
   const moreMenu = document.getElementById('moreMenu');
+  const ctxBar = document.getElementById('ctxBar');
   const GLASS_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
   // 与顶栏同一套线性图标：18px、stroke-width 1.75
@@ -5405,6 +5545,67 @@ HTML_CONTENT = r"""
                             { duration: 150, easing: GLASS_EASE }), 150)
         .then(() => { menu.style.display = 'none'; menu._busy = false; });
     });
+    if (ctxBar && ctxBar.classList.contains('show')) {
+      ctxBar.classList.remove('show');
+      ctxBar.innerHTML = '';
+    }
+  }
+
+  // ===== 手机端长按横栏：图标在上、文字在下，一排搞定更省空间 =====
+  function showCtxBar(items, anchorRect) {
+    if (!ctxBar) return;
+    const list = (items || []).filter(it => it && !it.sep);
+    if (!list.length) return;
+    closeCtx();
+    ctxBar.innerHTML = '';
+    list.forEach(it => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ctx-bar-item' + (it.danger ? ' danger' : '');
+      const ico = document.createElement('span');
+      ico.className = 'ctx-bar-ico';
+      ico.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (MENU_ICONS[it.icon] || '') + '</svg>';
+      const lb = document.createElement('span');
+      lb.textContent = it.label;
+      b.appendChild(ico);
+      b.appendChild(lb);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeCtx();
+        try { if (it.act) it.act(); } catch (err) {}
+      });
+      ctxBar.appendChild(b);
+    });
+    ctxBar.classList.add('show');
+    const M = 10;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const w = ctxBar.offsetWidth, h = ctxBar.offsetHeight;
+    const ar = anchorRect || { top: vh / 2, bottom: vh / 2, left: 0, width: vw };
+    let top = ar.top - h - 10;
+    if (top < 8) top = Math.min(vh - h - 8, ar.bottom + 10);
+    let left = ar.left + (ar.width - w) / 2;
+    left = Math.max(M, Math.min(left, vw - w - M));
+    ctxBar.style.top = Math.round(top) + 'px';
+    ctxBar.style.left = Math.round(left) + 'px';
+    haptic();
+  }
+
+  // 手机端长按图片 / 文件时的横栏按钮
+  function mobileBarItems(msg) {
+    const items = [];
+    if (msg.type === 'image') {
+      items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+      items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: 'star', act: () => toggleStar(msg.id) });
+      items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+      items.push({ label: '多选', icon: 'select', act: () => { toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
+      return items;
+    }
+    items.push({ label: '打开文件地址', icon: 'folder', act: () => openFileLocation(msg) });
+    items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+    items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: 'star', act: () => toggleStar(msg.id) });
+    items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
+    items.push({ label: '多选', icon: 'select', act: () => { toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
+    return items;
   }
 
   function fillMenu(menu, items, x, y, anchorRect) {
@@ -5468,7 +5669,9 @@ HTML_CONTENT = r"""
     let activeBubble = null;
     let pillEl = null;
     let copyBtnEl = null;
+    let copyItemEl = null;
     let allBtnEl = null;
+    let barActions = null;
     let cachedText = '';
     let onToastCb = function() {};
 
@@ -5748,19 +5951,66 @@ HTML_CONTENT = r"""
       if (!activeBubble || !pillEl) return;
       const rect = activeBubble.getBoundingClientRect();
       const pillRect = pillEl.getBoundingClientRect();
-      const margin = 8;
+      const margin = 10;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
 
-      let top = rect.bottom + margin;
-      if (top + pillRect.height + margin > vh) {
-        top = Math.max(margin, rect.top - pillRect.height - margin);
+      let top;
+      if (mobileMode) {
+        // 手机端横栏优先浮在气泡上方（像系统/微信的选择工具条），上方不够再放下面
+        top = rect.top - pillRect.height - margin;
+        if (top < 8) top = Math.min(vh - pillRect.height - 8, rect.bottom + margin);
+      } else {
+        top = rect.bottom + margin;
+        if (top + pillRect.height + margin > vh) {
+          top = Math.max(margin, rect.top - pillRect.height - margin);
+        }
       }
       let left = rect.left + (rect.width - pillRect.width) / 2;
       left = Math.max(margin, Math.min(left, vw - pillRect.width - margin));
 
       pillEl.style.top = `${Math.round(top)}px`;
       pillEl.style.left = `${Math.round(left)}px`;
+    }
+
+    // 手机端选择态横栏：复制 / 全选 / 转发 / 收藏 / 删除（图标在上、文字在下）
+    function buildMobileBar(actions) {
+      if (!pillEl) {
+        pillEl = document.createElement('div');
+        document.body.appendChild(pillEl);
+      }
+      pillEl.className = 'ctx-bar select-bar';
+      pillEl.innerHTML = '';
+      copyBtnEl = null;
+      copyItemEl = null;
+      const mk = (label, icon, fn, danger) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ctx-bar-item' + (danger ? ' danger' : '');
+        const ico = document.createElement('span');
+        ico.className = 'ctx-bar-ico';
+        ico.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (MENU_ICONS[icon] || '') + '</svg>';
+        const lb = document.createElement('span');
+        lb.textContent = label;
+        b.appendChild(ico);
+        b.appendChild(lb);
+        b.addEventListener('click', function(e) {
+          e.stopPropagation();
+          try { fn(); } catch (err) {}
+        });
+        pillEl.appendChild(b);
+        return b;
+      };
+      copyItemEl = mk('复制', 'copy', () => copySelected());
+      mk('全选', 'all', () => {
+        tselStart = 0;
+        tselEnd = tselFullText.length;
+        updateMobileSelection();
+      });
+      mk('转发', 'forward', () => { const a = barActions || {}; exit(); if (a.forward) a.forward(); });
+      mk((actions && actions.starred) ? '取消收藏' : '收藏', 'star', () => { const a = barActions || {}; exit(); if (a.star) a.star(); });
+      mk('删除', 'trash', () => { const a = barActions || {}; exit(); if (a.del) a.del(); }, true);
+      pillEl.style.display = 'flex';
     }
 
     // 创建气泡下方浮动胶囊
@@ -5818,9 +6068,10 @@ HTML_CONTENT = r"""
     }
 
     function syncCopyBtn() {
-      if (!copyBtnEl) return;
+      const btn = mobileMode ? copyItemEl : copyBtnEl;
+      if (!btn) return;
       const txt = getSelectedText(activeBubble) || cachedText;
-      copyBtnEl.disabled = !txt;
+      btn.disabled = !txt;
     }
 
     function handleSelectionChange() {
@@ -5880,7 +6131,7 @@ HTML_CONTENT = r"""
       return ok;
     }
 
-    function enter(bubbleEl, toastFn) {
+    function enter(bubbleEl, toastFn, actions) {
       if (!bubbleEl) return;
       if (activeBubble && activeBubble !== bubbleEl) {
         exit();
@@ -5888,20 +6139,25 @@ HTML_CONTENT = r"""
       if (typeof toastFn === 'function') {
         onToastCb = toastFn;
       }
+      barActions = actions || null;
 
       activeBubble = bubbleEl;
       cachedText = '';
       activeBubble.classList.add('selectable');
       activeBubble.addEventListener('click', handleBubbleClick);
 
-      ensurePill();
-      pillEl.style.display = 'flex';
-      positionPill();
-
       if (!isDesktop) {
-        // 手机端：不替换气泡内容，自绘首尾浮标拖动选字
+        // 手机端：不替换气泡内容，自绘首尾蓝色水滴浮标 + 横栏（复制/全选/转发/收藏/删除）
+        buildMobileBar(barActions);
+        positionPill();
         enterMobile(bubbleEl);
+        requestAnimationFrame(function() {
+          if (mobileMode && activeBubble) positionPill();
+        });
       } else {
+        ensurePill();
+        pillEl.style.display = 'flex';
+        positionPill();
         // 下一帧落初始选区，避免刚关掉自定义菜单时焦点冲突
         requestAnimationFrame(function() {
           if (!activeBubble) return;
@@ -5949,12 +6205,17 @@ HTML_CONTENT = r"""
     };
   })();
 
-  // 进入某条文字气泡的局部选择态（顶部长按菜单里的「选择文字」走这里）
+  // 进入某条文字气泡的局部选择态（手机端长按文字直接进入；桌面端从右键菜单「选择文字」进入）
   function enterTextSelect(msg) {
     const wrapEl = chatBox.querySelector(`.msg-wrap[data-id="${msg.id}"]`);
     const bubbleEl = wrapEl ? wrapEl.querySelector('.text-bubble') : null;
     if (!bubbleEl) { toast('这条消息已不在当前视图'); return; }
-    textSelector.enter(bubbleEl, toast);
+    textSelector.enter(bubbleEl, toast, {
+      forward: () => forwardMsg(msg),
+      star: () => toggleStar(msg.id),
+      del: () => deleteMsg(msg, false),
+      starred: !!msg.starred
+    });
   }
 
   function showCtx(x, y, msg, anchorRect) {
@@ -5965,17 +6226,19 @@ HTML_CONTENT = r"""
       items.push({ label: '选择文字', icon: 'select', act: () => enterTextSelect(msg) });
       items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
     } else if (msg.type === 'image') {
-      // 图片：像微信一样突出「转发」，桌面端再补复制文件 / 另存为
+      // 图片：像微信一样突出「转发」，桌面端再补复制图片 / 复制文件 / 打开文件地址 / 另存为
       items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
       if (isDesktop) {
+        items.push({ label: '复制图片', icon: 'copy', act: () => copyImage(msg) });
         items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
+        items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
         items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
       }
     } else {
       // 非图片文件：所有文件操作都收进长按/右键菜单（卡片下方不再挂小按钮）
       if (isDesktop) {
         items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
-        items.push({ label: '打开所在文件夹', icon: 'folder', act: () => openFolder(msg.saved_name) });
+        items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
         items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
       } else if (hasAndroidBridge()) {
         items.push({ label: '打开文件地址', icon: 'folder', act: () => openFileLocation(msg) });
@@ -6018,12 +6281,20 @@ HTML_CONTENT = r"""
     const msg = msgMap.get(wrap.dataset.id);
     if (!msg) return;
     const bubble = wrap.querySelector('.bubble') || wrap;
+    if (!isDesktop) {
+      if (selectMode) return;
+      // 手机端长按文字：直接进入带蓝色水滴浮标的选区（复制/全选/转发/收藏/删除都在横栏里）
+      if (msg.type === 'text') { enterTextSelect(msg); return; }
+      // 图片 / 文件：长按横栏，比竖排菜单更省空间
+      showCtxBar(mobileBarItems(msg), bubble.getBoundingClientRect());
+      return;
+    }
     showCtx(e.clientX, e.clientY, msg, bubble.getBoundingClientRect());
   });
 
   document.addEventListener('click', (e) => {
     if (!ctxMenu.contains(e.target) && !editMenu.contains(e.target)
-        && !moreMenu.contains(e.target)) closeCtx();
+        && !moreMenu.contains(e.target) && !(ctxBar && ctxBar.contains(e.target))) closeCtx();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') handleBack();
@@ -6053,19 +6324,6 @@ HTML_CONTENT = r"""
       scrollToBottom(true);
     });
   }
-
-  // 软键盘弹出/收起、旋屏导致聊天区高度变化：输入中或原本在底部时保持贴底，新消息不被键盘挡住
-  const keepPinnedToBottom = () => {
-    if (document.activeElement === msgInput || stickBottom) scrollToBottom(false);
-  };
-  window.addEventListener('resize', keepPinnedToBottom);
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', keepPinnedToBottom);
-  if (window.ResizeObserver) {
-    try { new ResizeObserver(keepPinnedToBottom).observe(chatBox); } catch (err) {}
-  }
-  msgInput.addEventListener('focus', () => {
-    setTimeout(() => { if (document.activeElement === msgInput) scrollToBottom(false); }, 260);
-  });
 
   // ===== 输入框右键（电脑端）：轻量编辑菜单，粘贴能直接读剪贴板 =====
   function insertAtCursor(text) {
@@ -6267,7 +6525,7 @@ HTML_CONTENT = r"""
       bubble.className = 'bubble img-bubble' + (msg._pending ? ' pending' : '');
       bubble.title = '点击查看大图，按住可拖到微信/桌面';
       const img = document.createElement('img');
-      img.loading = host === chatBox ? 'lazy' : 'eager';
+      img.loading = (host === chatBox && !msg._pending && !msg._localUrl) ? 'lazy' : 'eager';
       img.alt = '';
       // 本机自己发的图片优先复用本地 Blob，发送完成后不闪烁、也不重新向电脑拉原图
       img.src = msg._localUrl
@@ -6532,9 +6790,9 @@ HTML_CONTENT = r"""
     }));
     msgInput.value = '';
     autoGrow();
+    // 发送后等消息回显再平滑滚到底；点输入框/弹键盘时不再自动跳底
     forceFollowNext = true;
     stickBottom = true;
-    scrollToBottom(true);
   }
 
   // 输入框：随内容自动增高（最多 4 行），并切换发送按钮亮度
@@ -6620,7 +6878,8 @@ HTML_CONTENT = r"""
   function finalizePending(tempId, msg) {
     const wrap = chatBox.querySelector(`.msg-wrap[data-id="${tempId}"]`);
     const tmp = allMessages.find(m => m.id === tempId);
-    if (tmp && tmp._localUrl) msg._localUrl = tmp._localUrl;
+    const localUrl = tmp && tmp._localUrl ? tmp._localUrl : '';
+    if (localUrl) msg._localUrl = localUrl;
     if (hasMessage(msg.id)) {            // WebSocket 已经先记录过，去重
       const existing = msgMap.get(msg.id);
       if (existing && msg._localUrl && !existing._localUrl) {
@@ -6634,17 +6893,48 @@ HTML_CONTENT = r"""
       allMessages = allMessages.filter(m => m.id !== tempId);
       return;
     }
+    // 原地升级临时消息：复用已经在页面里解码好的图片 / 卡片 DOM，不再整颗替换，避免发送图片时闪一下
+    let liveMsg = msg;
     const idx = allMessages.findIndex(m => m.id === tempId);
-    if (idx >= 0) allMessages[idx] = msg; else allMessages.push(msg);
+    if (tmp) {
+      Object.assign(tmp, msg);
+      if (localUrl) tmp._localUrl = localUrl;
+      delete tmp._pending;
+      liveMsg = tmp;
+    } else if (idx >= 0) {
+      allMessages[idx] = msg;
+    } else {
+      allMessages.push(msg);
+    }
     msgMap.delete(tempId);
     knownMessageIds.delete(tempId);
     knownMessageIds.add(msg.id);
     if (searchState.open) scheduleRenderSearchResults();
-    const node = createMessageNode(msg, chatBox);
-    node.classList.add('anim');
-    if (wrap) wrap.replaceWith(node); else chatBox.appendChild(node);
-    maybeAutoReceive(msg);
-    scrollToBottom(true);
+    if (wrap) {
+      wrap.dataset.id = msg.id;
+      if (msg.date) wrap.dataset.date = msg.date;
+      if (msg.ts) wrap.dataset.ts = String(msg.ts);
+      if (msg.timestamp) wrap.dataset.time = msg.timestamp;
+      msgMap.set(msg.id, liveMsg);
+      const bubble = wrap.querySelector('.bubble');
+      if (bubble) {
+        bubble.classList.remove('pending');
+        if (msg.saved_name && (bubble.classList.contains('img-bubble') || bubble.classList.contains('file-card'))) {
+          bubble.dataset.drag = JSON.stringify([msg.saved_name]);
+        }
+      }
+      const bar = wrap.querySelector('.pending-bar');
+      if (bar) bar.remove();
+      const ptext = wrap.querySelector('.pending-text');
+      if (ptext) ptext.remove();
+      wrap._fill = null;
+      wrap._txt = null;
+    } else {
+      const node = createMessageNode(liveMsg, chatBox);
+      chatBox.appendChild(node);
+    }
+    maybeAutoReceive(liveMsg);
+    if (stickBottom) scrollToBottom(true);
   }
 
   function failPending(tempId, file, node, reason) {
@@ -7006,7 +7296,7 @@ HTML_CONTENT = r"""
   // ===== 系统返回键：先关浮层，主界面要连滑两次才退出 =====
   function handleBack() {
     if ((ctxMenu.style.display === 'block') || (editMenu.style.display === 'block')
-        || (moreMenu.style.display === 'block')) { closeCtx(); return true; }
+        || (moreMenu.style.display === 'block') || (ctxBar && ctxBar.classList.contains('show'))) { closeCtx(); return true; }
     if (ivSheetOpen()) { closeIvSheet(); return true; }
     if (document.getElementById('imgViewer').classList.contains('open')) { closeImageViewer(); return true; }
     if (document.getElementById('confirmModal').classList.contains('open')) { closeConfirm(false); return true; }
@@ -7015,7 +7305,12 @@ HTML_CONTENT = r"""
     const qr = document.getElementById('qrModal');
     if (qr.classList.contains('open')) { closeModal(qr); return true; }
     if (selectMode) { toggleSelectMode(false); return true; }
-    if (favState.open) { closeFavPage(); return true; }
+    if (favState.open) {
+      // 收藏搜索有内容时返回先清空搜索词，再按一次才关闭收藏页
+      if (favKeyword.trim()) { onFavHeaderClose(); return true; }
+      closeFavPage();
+      return true;
+    }
     if (searchState.open) {
       // 返回键与右侧 × 一致：先清空关键词/筛选并收起日历，已经干干净净再关闭搜索页
       exitSearchToCategory();
@@ -7583,6 +7878,70 @@ class DesktopApi:
             return {"ok": True, "url": f"/api/clipboard_image/{token}", "name": name, "size": len(png)}
         except Exception as e:
             log(f"读取剪贴板图片失败: {e}")
+            return {"ok": False, "error": str(e)}
+
+    def copy_image(self, saved_name: str):
+        """把图片内容（位图）放进 Windows 剪贴板，可直接粘进微信 / Word / 画图"""
+        try:
+            paths = self._resolve([saved_name])
+            if not paths:
+                return {"ok": False, "error": "文件不存在"}
+            path = paths[0]
+            form = _get_window_form()
+            if form is None:
+                return {"ok": False, "error": "窗口未就绪"}
+            state = {"ok": False, "error": ""}
+
+            def do_copy():
+                try:
+                    import clr
+
+                    clr.AddReference("System.Drawing")
+                    clr.AddReference("System.Windows.Forms")
+                    from System.Drawing import Image
+                    import System.Windows.Forms as WinForms
+
+                    img = Image.FromFile(path)
+                    try:
+                        WinForms.Clipboard.SetImage(img)
+                    finally:
+                        img.Dispose()
+                    state["ok"] = True
+                except Exception as exc:
+                    state["error"] = str(exc)
+
+            try:
+                from System import Action
+
+                form.Invoke(Action(do_copy))
+            except Exception as exc:
+                log(f"复制图片失败: {exc}")
+                return {"ok": False, "error": str(exc)}
+            if state["error"]:
+                log(f"复制图片失败: {state['error']}")
+            else:
+                log(f"复制图片到剪贴板: {path}")
+            return {"ok": state["ok"], "error": state["error"]}
+        except Exception as e:
+            log(f"复制图片失败: {e}")
+            return {"ok": False, "error": str(e)}
+
+    def set_fullscreen(self, on):
+        """电脑端看图时切全屏窗口，退出看图恢复原来的窗口状态"""
+        try:
+            import webview
+
+            wins = getattr(webview, "windows", None) or []
+            if not wins:
+                return {"ok": False}
+            want = bool(on)
+            cur = bool(getattr(self, "_fullscreen", False))
+            if want != cur:
+                wins[0].toggle_fullscreen()
+                self._fullscreen = want
+            return {"ok": True, "fullscreen": self._fullscreen}
+        except Exception as e:
+            log(f"切换全屏失败: {e}")
             return {"ok": False, "error": str(e)}
 
     def copy_text(self, text):
