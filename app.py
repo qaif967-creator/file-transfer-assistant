@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.6.5"
+APP_VERSION = "1.6.6"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -2986,7 +2986,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.6.5';
+  const PAGE_VERSION = '1.6.6';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -5271,24 +5271,12 @@ HTML_CONTENT = r"""
     }
   }
 
-  // 一行结果 = 图标/真实等比缩略图 + 标题 +（时间 · 设备 · 大小），搜索页与收藏夹完全共用
   // 搜索与收藏列表 1:1 复刻主界面气泡渲染（直接复用 createMessageNode，保留原函数名兼容）
   function buildResultRow(m, kw, scope) {
-  const host = scope || searchResultListEl;
-  const node = createMessageNode(m, host);
-  if (m && m.type === 'image') {
-  // 若点击气泡外侧留白区域，直接触发大图气泡本体点击以复用共享元素看图
-  node.addEventListener('click', (e) => {
-  if (selectMode) return;
-  if (e.target.closest && e.target.closest('.bubble')) return;
-  const ib = node.querySelector('.img-bubble');
-  if (ib) {
-  e.stopImmediatePropagation();
-  ib.click();
-  }
-  });
-  }
-  return node;
+    const host = scope || searchResultListEl;
+    // 只返回主界面同款气泡节点：点击打开大图/复制/打开文件全由气泡本体 createMessageNode 处理，
+    // 行内左侧空白不绑定任何点击动作，滑动浏览时不会误触进大图
+    return createMessageNode(m, host);
   }
 
   function renderSearchResults() {
@@ -6053,13 +6041,13 @@ HTML_CONTENT = r"""
   return;
   }
   const wrap = e.target.closest && e.target.closest('.msg-wrap');
-  if (!wrap) return;
+  const bubble = e.target.closest && e.target.closest('.bubble');
+  if (!wrap || !bubble || !wrap.contains(bubble)) return;
   const id = wrap.dataset.id;
   const msg = msgMap.get(id) || allMessages.find(m => m && String(m.id) === String(id));
   if (!msg) return;
   e.preventDefault();
   e.stopPropagation();
-  const bubble = wrap.querySelector('.bubble') || wrap;
   const onLocate = mode === 'search'
   ? () => leaveSearchPageTo(() => locateMessage(msg.id))
   : () => { closeFavPage(); locateMessage(msg.id); };

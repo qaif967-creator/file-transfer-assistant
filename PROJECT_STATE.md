@@ -647,3 +647,22 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
   - 收藏：显示主界面同款大图气泡（115×250），长按含「定位原文位置 / 取消收藏」，取消收藏后列表立即移除该条。
   - 全程无 `pageerror`、无 `ivCloseBtn`。
 - 未做真机复测：安装 `LinkDrop_v1.6.5_Android.apk` 后彻底重开 LinkDrop，验证进入无白屏卡顿、搜索/收藏大图复刻、搜索筛选下拉栏滑收停出；电脑端使用已运行的 `LinkDrop_v1.6.5_Windows.exe`。
+
+## 第二十二轮改动（v1.6.6，2026-12-25，误触修复 + GitHub 发布）
+
+### 问题与修复
+- 用户反馈：「搜索界面点左边也能进去图片，无法下滑非常容易误触」，截图显示图片气泡靠右但左侧大片空白处点击也会进大图。
+- 根因：v1.6.5 的 `buildResultRow` 给整行 `.msg-wrap`（`width:100%`）额外绑了 `click` 监听：只要点击目标不在 `.bubble` 内（即气泡左侧的大片空白区域）就手动触发 `ib.click()` 打开看图；同时 `bindListBubbleContextMenu` 的 `contextmenu` 也按整行 `.msg-wrap` 匹配，长按左侧空白同样弹菜单。手指在左侧空白滑动浏览时松手触发 click，极易误触打开大图。
+- 本地精确修复（不再走 Gemini）：
+  - `buildResultRow` 去掉行级 `click` 转发监听，直接返回 `createMessageNode(m, host)`（点击只绑定在 `.bubble` 气泡本体上）。
+  - `bindListBubbleContextMenu` 的 `contextmenu` 要求 `e.target.closest('.bubble')` 存在且在所属 `.msg-wrap` 内，左侧空白不再弹横栏/右键菜单。
+- 版本 `v1.6.6`；Android `versionCode=39`、`versionName=1.6.6`。
+
+### 验证与产物
+- `py_compile`、内嵌 JS `node --check`、APK v2/v3 签名、PyInstaller EXE 构建通过。
+- Playwright 回归（手机带 Android UA + 桌面）：左侧空白点击 `openedByLeft=false`、左侧长按/右键均不弹菜单、滑动滚动正常（`scrolled=true`）；点击气泡本体正常打开看图且首帧与气泡重合（`firstMatch=true`）、关闭干净、气泡本体长按/右键正常；无 `pageerror`。
+- Windows：`dist/LinkDrop_v1.6.6_Windows.exe`，19,864,976 字节，SHA-256 `27FF74D9EBCEE6373D8563B6E5B09447E05F994D6B531CBCAC66D08A49FF6097`。
+- Android：`dist/LinkDrop_v1.6.6_Android.apk`，423,541 字节，SHA-256 `FB41CAB5457FC9D1D79D8CCADC4A031E696480D3C58C91EA2EBF6CA439F6C9FD`。
+
+### 发布
+- 用户授权「修完这个可以打包上传 GitHub」：本地提交后推送到 `origin/main`（github.com/qaif967-creator/file-transfer-assistant），并通过 `gh` 创建 GitHub Release `v1.6.6`，上传 Windows EXE 与 Android APK 安装包作为 Release Assets（二进制不进 git 仓库，避免仓库膨胀）。
