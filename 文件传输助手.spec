@@ -4,6 +4,10 @@ from PyInstaller.utils.hooks import collect_all
 datas = []
 binaries = []
 hiddenimports = []
+# python-multipart 必须显式收集：FastAPI 的 File / Form 参数是按需导入它的，打包工具静态扫描扫不到。
+# v1.5.0 的安装包就是漏了它，双击后直接打不开。
+tmp_ret = collect_all('python_multipart')
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('uvicorn')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('websockets')
@@ -43,7 +47,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='LinkDrop_v1.5.0_Windows',
+    name='LinkDrop_v1.5.5_Windows',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

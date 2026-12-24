@@ -666,7 +666,7 @@ public class MainActivity extends Activity {
         connectScreen.addView(statusText);
 
         Button scanBtn = new Button(this);
-        scanBtn.setText("扫一扫电脑上的二维码");
+        scanBtn.setText("扫一扫");
         scanBtn.setTextSize(17);
         scanBtn.setTextColor(0xFFFFFFFF);
         scanBtn.setBackgroundColor(0xFF07C160);
@@ -2674,10 +2674,20 @@ public class MainActivity extends Activity {
         try {
             Intent it = new Intent(this, QrScanActivity.class);
             startActivityForResult(it, REQ_SCAN_QR);
+            applyQrOpenTransition();
         } catch (Exception e) {
             pendingQrScan = false;
             Toast.makeText(this, "无法启动相机扫码", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void applyQrOpenTransition() {
+        // 全版本统一用最稳妥的 overridePendingTransition，避免 API 34 的 overrideActivityTransition
+        // 与预测性返回手势冲突导致扫码页白屏/卡死。
+        overridePendingTransition(
+                R.anim.linkdrop_slide_in_right,
+                R.anim.linkdrop_slide_out_left
+        );
     }
 
     /** 扫码结果没拿到时的提示：网页开着就交给网页弹，否则用系统 Toast */

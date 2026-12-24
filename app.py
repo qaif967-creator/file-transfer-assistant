@@ -1097,6 +1097,13 @@ HTML_CONTENT = r"""
   /* 禁止选中文字，避免和原生拖拽抢鼠标 */
   .file-card, .img-bubble, .text-bubble { user-select: none; -webkit-user-select: none; }
 
+  /* 桌面端文字气泡放开选择：左键直接拖选 + Ctrl+C 复制，右键仍走自定义菜单 */
+  .is-desktop .text-bubble {
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
+
   /* 输入框必须能选中、能长按：优先级压过上面任何禁选规则，
      否则电脑端右键 / 手机端长按都弹不出系统的「粘贴 / 复制 / 全选」 */
   textarea, input {
@@ -1639,6 +1646,67 @@ HTML_CONTENT = r"""
     transform: translateY(6px);
     pointer-events: none;
   }
+  /* ===== 手机端收藏 = 右侧滑出抽屉：右缘右滑先露浮标，滑到位进收藏界面 =====
+     桌面端（>=860px）保持整页淡入，不走抽屉。 */
+  #favPage {
+    left: auto;
+    width: 88%;
+    max-width: 360px;
+    border-radius: 22px 0 0 22px;
+    box-shadow: 0 0 44px rgba(30, 50, 90, 0.24);
+    transform: translateX(100%);
+  }
+  /* 覆盖 .search-page.open 的 transform:none，让抽屉真正滑入 */
+  #favPage.open { transform: translateX(0); }
+  @media (min-width: 860px) {
+    #favPage {
+      left: 0;
+      width: auto;
+      max-width: none;
+      border-radius: 14px;
+      box-shadow: none;
+      transform: none;
+    }
+    #favPage.open { transform: none; }
+  }
+  /* 抽屉底下的暗色遮罩（点在抽屉外即关闭） */
+  .fav-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 259;
+    background: rgba(12, 22, 44, 0.34);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .22s ease, visibility .22s;
+  }
+  .fav-scrim.show { opacity: 1; visibility: visible; }
+  @media (min-width: 860px) { .fav-scrim { display: none; } }
+  /* 右缘浮标：平时只露一角，右滑时被拉出来，展开成星形胶囊 */
+  .fav-grip {
+    position: fixed;
+    z-index: 258;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%) translateX(62%);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 11px 14px 11px 12px;
+    border-radius: 20px 0 0 20px;
+    background: var(--glass-bg, rgba(255, 255, 255, 0.92));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.6));
+    box-shadow: -4px 0 18px rgba(40, 60, 110, 0.16);
+    color: #576B95;
+    font-size: 13px;
+    font-weight: 600;
+    transition: transform .14s ease;
+  }
+  .fav-grip.peeking { transition: none; }
+  .fav-grip.hidden { transform: translateY(-50%) translateX(125%); }
+  .fav-grip svg { width: 19px; height: 19px; fill: currentColor; flex-shrink: 0; }
+  @media (min-width: 860px) { .fav-grip { display: none; } }
   /* 与主页 .header 完全同款：同样位置、同样 48px 高、同样 26px 圆角与液态玻璃 */
   .search-head {
     position: absolute;
@@ -2177,6 +2245,19 @@ HTML_CONTENT = r"""
     padding: 8px 18px;
     cursor: pointer;
   }
+  /* 结果顶部常驻的「清除筛选」：和「加载更早内容」同款轻按钮，随时一键回分类格子 */
+  .search-clear-bar {
+    align-self: center;
+    margin: 6px auto 12px;
+    border: none;
+    border-radius: 15px;
+    background: #FFFFFF;
+    color: #576B95;
+    font: inherit;
+    font-size: 13px;
+    padding: 8px 18px;
+    cursor: pointer;
+  }
   /* 回到底部小箭头：滚动超出一屏时自动出现在输入框上方一点点 */
   .jump-bottom {
     position: absolute;
@@ -2357,6 +2438,9 @@ HTML_CONTENT = r"""
         <div class="search-chips" id="searchChips"></div>
         <input class="search-input" id="searchInput" type="search" maxlength="200" placeholder="搜索" aria-label="搜索">
       </div>
+      <button class="search-icon-btn" id="searchCloseBtn" type="button" onclick="exitSearchToCategory()" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
+      </button>
     </div>
     <div class="search-body" id="searchBody">
       <div id="searchIntro">
@@ -2390,6 +2474,15 @@ HTML_CONTENT = r"""
     <div class="search-body" id="favBody">
       <div class="search-result-list show" id="favList"></div>
     </div>
+  </div>
+
+  <!-- 手机端收藏抽屉遮罩：抽屉打开时淡入，点击关闭 -->
+  <div class="fav-scrim" id="favScrim" onclick="closeFavPage()"></div>
+
+  <!-- 右缘收藏浮标：贴屏幕右缘只露一角，右滑时被拉出，滑到位打开收藏抽屉 -->
+  <div class="fav-grip" id="favGrip" aria-hidden="true">
+    <svg viewBox="0 0 24 24"><path d="M12 3.6l2.62 5.31 5.86.85-4.24 4.13 1 5.84L12 16.98l-5.24 2.75 1-5.84L3.52 9.76l5.86-.85z"/></svg>
+    <span>收藏</span>
   </div>
 
   <button class="jump-bottom" id="jumpBottom" type="button" aria-label="回到底部" title="回到底部">
@@ -2540,6 +2633,8 @@ HTML_CONTENT = r"""
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
              || (/Macintosh/i.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
   if (isIOS) document.body.classList.add('ios');
+  // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
+  if (deviceType === 'desktop') document.body.classList.add('is-desktop');
 
   // iOS Safari 弹出软键盘时动态贴紧键盘顶部，防止底部输入胶囊错位
   if (isIOS && window.visualViewport) {
@@ -4434,17 +4529,24 @@ HTML_CONTENT = r"""
     if (!active) return;
     const kw = searchState.kw.trim();
     const filtered = searchFiltered();
+    // 只要有结果，顶部就常驻「清除筛选」，随手一键回到分类格子（不再只在无结果时才给）
+    if (filtered.length) {
+      const clearBar = document.createElement('button');
+      clearBar.type = 'button';
+      clearBar.className = 'search-clear-bar';
+      clearBar.textContent = '清除筛选';
+      clearBar.addEventListener('click', clearSearchFilters);
+      searchResultListEl.appendChild(clearBar);
+    }
     if (!filtered.length) {
       const empty = document.createElement('div');
       empty.className = 'search-empty';
       empty.textContent = '未找到相关内容';
-      if (searchState.cat || searchState.dateStart) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = '清除筛选';
-        btn.addEventListener('click', clearSearchFilters);
-        empty.appendChild(btn);
-      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '清除筛选';
+      btn.addEventListener('click', clearSearchFilters);
+      empty.appendChild(btn);
       searchResultListEl.appendChild(empty);
       return;
     }
@@ -4785,6 +4887,19 @@ HTML_CONTENT = r"""
     renderSearchResults();
   }
 
+  // 头部右侧叉号 / 手机返回：把关键词、分类、日期一次性清空，回到「选择图片/视频/文档」分类格子
+  function exitSearchToCategory() {
+    searchState.kw = '';
+    searchState.cat = '';
+    clearSearchDate();
+    searchState.batch = SEARCH_PAGE_SIZE;
+    if (searchInputEl) searchInputEl.value = '';
+    setDatePanelOpen(false);
+    renderDateQuick();
+    refreshSearchGridActive();
+    renderSearchResults();
+  }
+
   function refreshSearchGridActive() {
     if (!searchGridEl) return;
     const dateOpen = isDatePanelOpen();
@@ -4948,10 +5063,12 @@ HTML_CONTENT = r"""
     }, { passive: true });
   })();
 
-  // ===== 收藏夹（悬浮白卡 + 长方形行，跟搜索页一套皮）=====
+  // ===== 收藏夹（手机上是右侧滑出抽屉，桌面是整页；行样式跟搜索页一套皮）=====
   const favState = { open: false };
   const favPageEl = document.getElementById('favPage');
   const favListEl = document.getElementById('favList');
+  const favScrimEl = document.getElementById('favScrim');
+  const favGripEl = document.getElementById('favGrip');
 
   function favItems() {
     return allMessages
@@ -5001,6 +5118,8 @@ HTML_CONTENT = r"""
       favPageEl.classList.add('open');
       favPageEl.setAttribute('aria-hidden', 'false');
     }
+    if (favScrimEl && !isDesktop) favScrimEl.classList.add('show');
+    if (favGripEl) favGripEl.classList.add('hidden');   // 抽屉打开后浮标让位
   }
 
   function closeFavPage() {
@@ -5010,6 +5129,8 @@ HTML_CONTENT = r"""
       favPageEl.classList.remove('open');
       favPageEl.setAttribute('aria-hidden', 'true');
     }
+    if (favScrimEl) favScrimEl.classList.remove('show');
+    if (favGripEl) favGripEl.classList.remove('hidden');
   }
 
   function locateMessage(id) {
@@ -5513,17 +5634,26 @@ HTML_CONTENT = r"""
   function showCtx(x, y, msg, anchorRect) {
     const items = [];
     if (msg.type === 'text') {
+      // 文字：像微信一样突出「复制」，桌面端再补局部选择
       items.push({ label: '复制文字', icon: 'copy', act: () => copyText(msg.content) });
       items.push({ label: '选择文字', icon: 'select', act: () => enterTextSelect(msg) });
+      items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+    } else if (msg.type === 'image') {
+      // 图片：像微信一样突出「转发」，桌面端再补复制文件 / 另存为
+      items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
+      if (isDesktop) {
+        items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
+        items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
+      }
     } else {
-      // 非图片文件一律点击即用系统程序打开，不再有应用内预览
+      // 非图片文件：桌面端点击即用系统程序打开，菜单给复制 / 打开文件夹 / 另存为 / 转发
       if (isDesktop) {
         items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
         items.push({ label: '打开所在文件夹', icon: 'folder', act: () => openFolder(msg.saved_name) });
         items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
       }
+      items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
     }
-    items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
     items.push({
       label: msg.starred ? '取消收藏' : '收藏',
       icon: 'star',
@@ -6434,6 +6564,53 @@ HTML_CONTENT = r"""
   // 启动时把上次选的背景读回来；无论主背景是否存在，都正确初始化收藏夹跟随态。
   bgGet().then(blob => applyChatBg(blob || null)).catch(() => applyChatBg(null));
 
+  // ===== 右缘右滑收藏（仅手机）：先拉出浮标，滑过阈值松手进入收藏抽屉 =====
+  const FAV_EDGE_PX = 26;                 // 只有从屏幕最右缘起手才认这个手势
+  let favSwipe = null;                    // { x0, y0, active, dx }
+  function favThreshold() {
+    return Math.max(84, Math.min(170, Math.round(window.innerWidth * 0.3)));
+  }
+  document.addEventListener('touchstart', (e) => {
+    if (isDesktop) return;
+    if (favSwipe) return;
+    if (favState.open || searchState.open || selectMode) return;
+    const t = e.touches[0];
+    if (!t || t.clientX < window.innerWidth - FAV_EDGE_PX) return;
+    favSwipe = { x0: t.clientX, y0: t.clientY, active: false, dx: 0 };
+  }, { passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!favSwipe) return;
+    const t = e.touches[0];
+    const dx = favSwipe.x0 - t.clientX;      // 向左滑为正
+    const dy = t.clientY - favSwipe.y0;
+    if (!favSwipe.active) {
+      if (dx > 8 && dx > Math.abs(dy)) favSwipe.active = true;   // 明显横滑才接管
+      else if (Math.abs(dy) > 14) { favSwipe = null; return; }   // 纵向滑动不抢
+    }
+    if (!favSwipe) return;
+    e.preventDefault();                       // 接管的横滑不再交给页面滚动
+    favSwipe.dx = Math.max(0, dx);
+    const p = Math.min(1, favSwipe.dx / favThreshold());
+    if (favGripEl) {                          // 浮标被「拉」出来，未到位松手会弹回
+      favGripEl.classList.add('peeking');
+      favGripEl.style.transform = 'translateY(-50%) translateX(' + (62 * (1 - p)) + '%)';
+    }
+  }, { passive: false });
+
+  function endFavSwipe() {
+    if (!favSwipe) return;
+    const done = favSwipe.active && favSwipe.dx >= favThreshold();
+    if (favGripEl) {
+      favGripEl.classList.remove('peeking');
+      favGripEl.style.transform = '';
+    }
+    favSwipe = null;
+    if (done) { haptic(); openFavPage(); }
+  }
+  document.addEventListener('touchend', endFavSwipe, { passive: true });
+  document.addEventListener('touchcancel', endFavSwipe, { passive: true });
+
   // ===== 系统返回键：先关浮层，主界面要连滑两次才退出 =====
   function handleBack() {
     if ((ctxMenu.style.display === 'block') || (editMenu.style.display === 'block')
@@ -6447,7 +6624,12 @@ HTML_CONTENT = r"""
     if (qr.classList.contains('open')) { closeModal(qr); return true; }
     if (selectMode) { toggleSelectMode(false); return true; }
     if (favState.open) { closeFavPage(); return true; }
-    if (searchState.open) { closeSearchPage(); return true; }
+    if (searchState.open) {
+      // 有筛选/关键词时，返回先回到分类格子（避免误点分类后直接被打回主界面）
+      if (searchActive()) { exitSearchToCategory(); return true; }
+      closeSearchPage();
+      return true;
+    }
     return false;
   }
   window.__handleBack = handleBack;
