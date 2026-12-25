@@ -666,3 +666,41 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 
 ### 发布
 - 用户授权「修完这个可以打包上传 GitHub」：本地提交后推送到 `origin/main`（github.com/qaif967-creator/file-transfer-assistant），并通过 `gh` 创建 GitHub Release `v1.6.6`，上传 Windows EXE 与 Android APK 安装包作为 Release Assets（二进制不进 git 仓库，避免仓库膨胀）。
+
+## 第二十三轮改动（v1.6.7，2026-12-25，传输无感修复 + 看图顶栏割裂修复）
+
+### 问题与根因
+- 用户反馈：「传输速度太慢，根本就不是无感传输，之前都是电脑拖进去手机就能点，现在还需要手机进行下载」「点进图片预览，最上面的悬浮栏会从上到小出现一个动画非常割裂」。
+- **传输慢**（只读排查结论）：
+  1. `renderCurrentView()` 每渲染一条消息都以 `receive=true` 调用 `renderMessage`，导致**每次打开/重绘聊天都把全量历史里未在手机公共目录找到的图片和文件全部自动排队下载**；聊天里已有 28 张截图和几十个文件，下载通道又只有 2 个并发，新文件只能排在历史下载后面。
+  2. 手机停在**搜索页/收藏页**时，WebSocket 新消息分支只 `scheduleRenderSearchResults()`，不进入 `renderMessage`，因此不会触发 `maybeAutoReceive`；`pullMissed()` 同样只在 `!searchState.open` 时渲染并自动接收——必须回到聊天或手动点才会下载。
+  3. 同一文件在自动接收途中被用户点击会重复排一次下载；图片还同时被 WebView 显示下载和原生保存到相册下载，双倍流量。
+- **顶栏割裂**：`MainActivity.setViewerMode()` 打开/关闭大图时调用 `animateStatusBar(..., 240L)`，用 `WindowInsetsController.controlWindowInsetsAnimation` + `DecelerateInterpolator` 做 240ms 状态栏淡出/淡入；荣耀顶部状态栏/灵动胶囊在这段系统动画里会呈现「从上到小」的缩放，与图片飞行叠加非常割裂；App 自身 `.header`/`.search-head` 还有 80ms 透明度过渡。
+
+### 修复内容
+1. **自动接收调度重做（app.py）**：
+   - 新增会话级 `autoRecvTried`：同一条消息每次会话只自动尝试一次，`renderCurrentView`/收藏/定位等重绘不再反复排队。
+   - `renderCurrentView()` 改为 `renderMessage(..., receive=false)`；历史加载完成后由 `autoReceiveRecent(AUTO_RECENT_COUNT=5)` 只自动接收**最近 5 条**非文字消息，更早历史按需点击下载。
+   - WebSocket 新消息：在分支前统一 `maybeAutoReceive(msg)`，无论手机停在聊天、搜索还是收藏页都立即后台接收；`pullMissed()` 在 `searchState.open` 时也显式 `maybeAutoReceive(m)`。
+   - `startReceive()` 遇到已在接收中的消息不再重复下载，只记录 `recvWantOpen`；`__onRecvDone` 成功后若用户中途点过它，延时 40ms 自动 `openWithSystem`，实现「点一下就去忙别的，下完自己打开」。
+   - `maybeAutoReceive` 跳过文字消息，并继续保留 200MB 以上手动接收提示。
+2. **Android 原生接收优先级与去重（MainActivity.java）**：
+   - 新增 `autoRecvExec`（单线程，历史/新消息后台自动接收串行，最多 1 个，不再占满带宽）与 `saveHighExec`（用户点击触发的接收优先通道）；`saveExec`（2 线程）继续用于手动保存/分享。
+   - 新增 `recvActive`/`recvWantOpen`：同一 `msgId` 不会重复排队；接收中用户点击会标记「下完自动打开」，任务完成在 `finally` 里统一清理并 `openPublic`。
+3. **看图顶栏不再做动画**：
+   - `MainActivity.setViewerMode()` 改用新增的 `setStatusBarInstant()`：取消进行中的 Insets 动画/兜底，直接 `show/hide(statusBars)`，系统状态栏/灵动胶囊瞬时切换，不再 240ms 缩放。
+   - `app.py` 中 `body.viewer-chrome-hidden` 的顶栏/搜索胶囊改为 `transition: none !important`（开图同帧立即消失，不参与图片飞行）；`closeImageViewer()` 不再在开头恢复状态栏，改为图片落回气泡、预览层收起后再 `setViewerMode(false)`，飞行全程状态栏保持隐藏。
+4. 版本 `v1.6.7`；Android `versionCode=40`、`versionName=1.6.7`。
+
+### 验证与产物
+- `py_compile`、内嵌 JS `node --check`、APK javac/d8 + v2/v3 签名（`aapt2` 确认 `versionCode 40` / `1.6.7`）、PyInstaller EXE 构建全部通过。
+- Playwright + 假 Android 桥接回归（真实历史）：
+  - 首屏自动接收只触发最近 5 条（另加一条测试补拉消息），`renderCurrentView()` / `renderAll()` 重绘后接收调用数不变。
+  - 搜索页打开时 `pullMissed()` 拉到新文件：`receiveFile` 立即新增 1 次调用（旧版为 0）。
+  - 点击正在自动接收中的文件：不重复下载（`tapAdded=0`），`__onRecvDone` 后自动再调 `openFile` 打开（`openCalls` 两次：点按时一次、下完自动打开一次）。
+  - 看图：`.header` 打开后 `opacity=0` 且 `transition-duration=0s`；`setViewerMode` 调用序列为打开 `[true]`、关闭过程中仍 `[true]`、关闭完成后 `[true,false]`；无 `pageerror`。
+  - 上一轮搜索/收藏大图与入场回归仍通过：入场外壳 `minChromeOpacity=1`、贴底 gap=0、搜索/收藏图片大图气泡与取消收藏正常。
+- Windows：`dist/LinkDrop_v1.6.7_Windows.exe`，19,866,493 字节，SHA-256 `CCE70D8710F3173443C10667F955935C88AEE5AAA4DBE3F914FB8B282E0D03E3`。
+- Android：`dist/LinkDrop_v1.6.7_Android.apk`，423,541 字节，SHA-256 `17E3AACA06B12EAFF849CB7D5C6DC8FACE19A702A59BC456EE482ACB2819CD79`。
+- 发布：本地提交后推送 `origin/main`，`gh release create v1.6.7` 上传 EXE/APK Assets。
+- 未做真机复测：安装 `LinkDrop_v1.6.7_Android.apk` 后重点验证电脑拖文件、手机停在搜索/收藏页也能几秒内自动接收并点击秒开，以及开图时顶部胶囊不再缩放。

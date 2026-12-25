@@ -24,7 +24,7 @@ from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketD
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 # ================= 配置区域 =================
-APP_VERSION = "1.6.6"
+APP_VERSION = "1.6.7"
 PORT = 8000
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -1710,7 +1710,7 @@ HTML_CONTENT = r"""
   body.viewer-chrome-hidden .search-head {
   opacity: 0 !important;
   pointer-events: none !important;
-  transition: opacity 80ms ease-out !important;
+  transition: none !important;   /* 开图同帧立刻收掉顶栏，绝不参与飞行/缩放动画 */
   }
   body.viewer-chrome-restoring .header,
   body.viewer-chrome-restoring .top-fade,
@@ -2986,7 +2986,7 @@ HTML_CONTENT = r"""
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.6.6';
+  const PAGE_VERSION = '1.6.7';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -3168,6 +3168,8 @@ HTML_CONTENT = r"""
       allMessages.push(msg);
       knownMessageIds.add(msg.id);
       allMessages.forEach(m => { if (m._pending) knownMessageIds.add(m.id); });
+      // 不管手机当前停在聊天、搜索还是收藏页，新文件都立刻后台接收，保持“拖进来就能点”的无感体验
+      maybeAutoReceive(msg);
       if (searchState.open) scheduleRenderSearchResults();
       else {
         // 自己发出的消息 / 刚点过发送：无论软键盘是否把聊天区压矮，都必须滚到底让人看到
@@ -3253,6 +3255,8 @@ HTML_CONTENT = r"""
   scrollToBottom(false);
   }
   }
+  // 历史不全量下载：只自动接收最近几条，避免几十张历史截图/文件把新文件带宽抢光
+  autoReceiveRecent(AUTO_RECENT_COUNT);
   if (!silent) playAppIntro();
   }
 
@@ -3273,6 +3277,8 @@ HTML_CONTENT = r"""
         knownMessageIds.add(m.id);
         if (allMessages.some(item => item.id === m.id)) return;
         allMessages.push(m);
+        // 搜索/收藏页打开时也要自动接收新文件（否则要等回到聊天才下载）
+        if (searchState.open) maybeAutoReceive(m);
         if (!searchState.open) renderMessage(m, false, follow, true);
         added++;
       });
@@ -3526,7 +3532,10 @@ HTML_CONTENT = r"""
   // ===== 手机端：收到即原名直存到系统公共目录 =====
   // 图片/视频 → 相册 Pictures/LinkDrop；其他 → Download/LinkDrop
   const AUTO_LIMIT = 200 * 1024 * 1024;   // 超过 200MB 不后台自动拉取
+  const AUTO_RECENT_COUNT = 5;            // 打开 App 时只自动接收最近几条，避免历史文件把带宽和下载通道占满
   const recvInFlight = new Set();
+  const recvWantOpen = new Set();         // 自动接收途中用户点了它：下完立刻打开
+  const autoRecvTried = new Set();        // 本次会话已尝试过自动接收的消息，防止重绘反复排队
 
   function mediaKind(msg) {
     if (msg.type === 'image') return 'image';
@@ -3591,7 +3600,11 @@ HTML_CONTENT = r"""
   function startReceive(msg, thenOpen) {
     if (!hasAndroidBridge() || typeof window.Android.receiveFile !== 'function') return;
     if (!msg || !msg.saved_name || msg._pending) return;
-    if (recvInFlight.has(msg.id)) return;
+    if (recvInFlight.has(msg.id)) {
+      // 已经在自动接收：用户这时点了它，就记下来，下完立即打开，不再重复下载
+      if (thenOpen) recvWantOpen.add(msg.id);
+      return;
+    }
     recvInFlight.add(msg.id);
     recvBarSet(msg.id, 0);
     try {
@@ -3599,6 +3612,7 @@ HTML_CONTENT = r"""
                                  mediaKind(msg), !!thenOpen);
     } catch (err) {
       recvInFlight.delete(msg.id);
+      recvWantOpen.delete(msg.id);
       recvClear(msg.id);
       recvHint(msg.id, '接收失败 · 点击重试', true);
     }
@@ -3608,7 +3622,10 @@ HTML_CONTENT = r"""
   function maybeAutoReceive(msg) {
     if (!hasAndroidBridge()) return;
     if (!msg || !msg.saved_name || msg._pending) return;
+    if (msg.type === 'text') return;
     if (msg.sender_id === senderId) return;             // 本机自己发的不用再存一遍
+    if (autoRecvTried.has(msg.id)) return;              // 本次会话只自动尝试一次，重绘不再重复排队
+    autoRecvTried.add(msg.id);
     if (publicUri(msg)) return;                         // 公共目录里已经有了
     if ((msg.size || 0) > AUTO_LIMIT) {
       recvHint(msg.id, '文件较大 · 点击接收', false);
@@ -3617,15 +3634,29 @@ HTML_CONTENT = r"""
     startReceive(msg, false);
   }
 
+  // 首次/重新加载历史时：只自动拉最近几条消息，历史里更早的文件按需点击下载，避免下载风暴
+  function autoReceiveRecent(limit) {
+    if (!hasAndroidBridge()) return;
+    const n = limit || AUTO_RECENT_COUNT;
+    const incoming = allMessages.filter(m =>
+      m && !m._pending && m.saved_name && m.type !== 'text' && m.sender_id !== senderId);
+    incoming.slice(-n).forEach(m => maybeAutoReceive(m));
+  }
+
   window.__onRecvProgress = function (id, pct) { recvBarSet(id, pct); };
 
   window.__onRecvDone = function (id, ok, uri) {
     recvInFlight.delete(id);
     recvClear(id);
-    const msg = msgMap.get(id);
+    const msg = msgMap.get(id) || allMessages.find(m => m && String(m.id) === String(id));
     if (ok) {
       if (msg) msg._localUri = uri;
+      if (recvWantOpen.delete(id) && msg) {
+        // 点它时还在自动接收 → 下完直接拉起系统打开，用户无感
+        setTimeout(() => { try { openWithSystem(msg); } catch (err) {} }, 40);
+      }
     } else {
+      recvWantOpen.delete(id);
       const reason = String(uri || '').trim();
       recvHint(id, (reason || '打开失败') + ' · 点击重试', true);
     }
@@ -4366,6 +4397,8 @@ HTML_CONTENT = r"""
 
   setViewerMode(true);          // 同帧淡出系统状态栏
   setViewerChromeHidden(true);  // 同帧隐去高对比度悬浮顶栏/输入栏，杜绝双层 UI 透出
+  // 注意：系统状态栏在 openImageViewer 里已经瞬时隐藏；关闭时等图片落回气泡后再恢复，
+  // 避免状态栏/灵动胶囊在飞行途中做“从上到小”的动画，看起来割裂。
 
   // 同一同步任务内将飞行图摆到缩略图精确位置 → 打开预览层 → 藏起原缩略图（零空窗帧、首帧严格重合）
   img.style.opacity = validFrom ? '1' : '0';
@@ -4488,7 +4521,7 @@ HTML_CONTENT = r"""
   const bgNow = parseFloat(getComputedStyle(bg).opacity);
   const bgFrom = isNaN(bgNow) ? 1 : bgNow;
   ivCancelAllAnims();
-  setViewerMode(false);       // 触发退出的同一帧，状态栏开始淡入
+  // 状态栏不跟着飞行做动画：等图片落回气泡后再瞬时恢复（见 finally）
 
   let srcEl = (ivSource && document.body.contains(ivSource)) ? ivSource : null;
   if (!srcEl) srcEl = ivThumbOf(ivMsg);
@@ -4579,6 +4612,7 @@ HTML_CONTENT = r"""
   // 同一帧：恢复缩略图 → 收起预览层 → 悬浮顶栏/输入栏 105ms 轻盈浮现（圆角与位置 0 跳变）
   if (srcEl) srcEl.style.visibility = '';
   viewer.classList.remove('open');
+  setViewerMode(false);       // 图片已落回气泡，再瞬时恢复系统状态栏，避免飞行中顶栏“缩一下”
   setViewerChromeHidden(false);
   ivHidePager();   // 收尾保险：页码胶囊绝不留在主界面
   // 释放左右预备图纹理内存，避免安卓 WebView 连续看大图后 GPU 显存不足黑屏
@@ -5198,7 +5232,7 @@ HTML_CONTENT = r"""
     const beforeTop = chatBox.scrollTop;
     chatBox.innerHTML = '';
     msgMap.clear();
-    allMessages.forEach(m => renderMessage(m, false, false, true));
+    allMessages.forEach(m => renderMessage(m, false, false, false));
     if (preserveReading === true) requestAnimationFrame(() => { chatBox.scrollTop = beforeTop + chatBox.scrollHeight - beforeHeight; });
     if (!allMessages.length) showChatState('暂无消息，发个文字或文件试试', false);
     refreshSelectUI();

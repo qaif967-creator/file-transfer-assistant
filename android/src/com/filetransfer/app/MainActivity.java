@@ -75,8 +75,11 @@ import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -151,8 +154,15 @@ public class MainActivity extends Activity {
     private final ExecutorService installExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean installWriting = new AtomicBoolean(false);
     private int activeInstallSessionId = -1;
-    // 接收文件用的后台线程池（最多同时下 2 个）
+    // 接收文件用的后台线程池（手动保存/分享用，最多同时 2 个）
     private final ExecutorService saveExec = Executors.newFixedThreadPool(2);
+    // 自动接收单独串行，最多 1 个：新文件不会把带宽和下载通道全占满
+    private final ExecutorService autoRecvExec = Executors.newSingleThreadExecutor();
+    // 用户点开触发的接收走优先通道，排到所有后台自动接收前面
+    private final ExecutorService saveHighExec = Executors.newSingleThreadExecutor();
+    // 正在下载 / 排队中的消息：防止同一文件重复下载；用户中途点开时下完自动打开
+    private final Set<String> recvActive = Collections.synchronizedSet(new HashSet<String>());
+    private final Set<String> recvWantOpen = Collections.synchronizedSet(new HashSet<String>());
 
     // 安全区：Edge-to-Edge 之后要把状态栏 / 导航栏高度注入给网页
     private int insetTop = 0;
@@ -459,15 +469,33 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 图片全屏预览：同一帧触发状态栏淡出 / 淡入 */
+    /** 图片全屏预览：状态栏瞬时隐藏 / 恢复，不做 240ms Insets 动画（避免顶部胶囊/状态栏“缩一下”） */
     private void setViewerMode(final boolean on) {
         previewOpen = on;
         ui.postAtFrontOfQueue(new Runnable() {
             @Override
             public void run() {
-                animateStatusBar(!on, 240L);
+                setStatusBarInstant(!on);
             }
         });
+    }
+
+    /** 瞬时切换状态栏：取消任何进行中的渐进动画，直接 show/hide */
+    private void setStatusBarInstant(final boolean show) {
+        barGen++;
+        if (barFallback != null) {
+            ui.removeCallbacks(barFallback);
+            barFallback = null;
+        }
+        if (barSignal != null) {
+            try {
+                barSignal.cancel();
+            } catch (Exception ignored) {
+            }
+            barSignal = null;
+        }
+        applyBarAppearance(true);
+        legacyStatusBar(show);
     }
 
     // ================= 预测式返回：侧滑实时跟手 =================
@@ -1484,30 +1512,50 @@ public class MainActivity extends Activity {
                 notifyRecv(msgId, false, "未连接电脑，请检查电脑是否已打开");
                 return;
             }
-            saveExec.execute(new Runnable() {
+            // 同一个消息已在下载/排队：不再重复下载；用户这时点了它，就记下来，下完立刻打开
+            if (recvActive.contains(msgId)) {
+                if (thenOpen) recvWantOpen.add(msgId);
+                return;
+            }
+            recvActive.add(msgId);
+            if (thenOpen) recvWantOpen.add(msgId);
+            final boolean priority = thenOpen;
+            Runnable task = new Runnable() {
                 @Override
                 public void run() {
+                    boolean ok = false;
+                    Uri uri = null;
                     try {
-                        Uri uri = fetchToPublic(server, safeSaved, display, mediaKind, msgId);
+                        uri = fetchToPublic(server, safeSaved, display, mediaKind, msgId);
                         if (uri == null) {
                             notifyRecv(msgId, false, "未获得可用文件，请重新接收");
                             return;
                         }
+                        ok = true;
                         notifyRecv(msgId, true, uri.toString());
-                        if (thenOpen) {
+                    } catch (Exception e) {
+                        notifyRecv(msgId, false, friendlyError(e));
+                    } finally {
+                        recvActive.remove(msgId);
+                        final boolean shouldOpen = recvWantOpen.remove(msgId);
+                        if (ok && uri != null && shouldOpen) {
                             final String u = uri.toString();
                             ui.post(new Runnable() {
                                 @Override
                                 public void run() {
-                                    openPublic(msgId, u, display);
+                                    try {
+                                        openPublic(msgId, u, display);
+                                    } catch (Exception ignored) {
+                                    }
                                 }
                             });
                         }
-                    } catch (Exception e) {
-                        notifyRecv(msgId, false, friendlyError(e));
                     }
                 }
-            });
+            };
+            // 用户点击/新文件优先，历史自动接收串行排后面，绝不占满带宽
+            if (priority) saveHighExec.execute(task);
+            else autoRecvExec.execute(task);
         }
 
         /** 网页问：公共目录里这份文件是否已经存在？返回 content:// URI，没有返回空串 */
@@ -3033,6 +3081,8 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopDiscovery();
         saveExec.shutdownNow();
+        autoRecvExec.shutdownNow();
+        saveHighExec.shutdownNow();
         installExecutor.shutdownNow();
         if (web != null) {
             web.destroy();
