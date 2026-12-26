@@ -1,7 +1,7 @@
 {
   "version": "1.7.0",
   "prd_version": "3.0.0",
-  "updated_at": 1798312734001,
+  "updated_at": 1798313971009,
   "tasks": [
     {
       "id": "T-001",
@@ -2036,7 +2036,19 @@
         "app.py",
         "文件传输助手.spec",
         "build_apk.sh",
-        "android/AndroidManifest.xml"
+        "android/AndroidManifest.xml",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/NodeService.java"
       ],
       "allowed_files": [
         "app.py",
@@ -2066,15 +2078,87 @@
           ]
         }
       ],
-      "status": "待开发",
+      "status": "待验收",
       "forbidden_files": [
         "docs/archive/**",
         "android/keystore.jks"
       ],
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
+      "change_summary": "版本号 APP_VERSION 与 PAGE_VERSION 统一 1.7.0（避免版本自检刷新循环），PyInstaller spec 输出 LinkDrop_v1.7.0_Windows 并打包 web/，build_apk.sh 默认输出 LinkDrop_v1.7.0_Android.apk；test_release_artifacts.py 真实 PyInstaller 打 EXE 与 bash 签名打 APK、核验 EXE 归档含 web 与隔离启动 HTTP/WS、桌面真实 history.json 只读副本迁移演练且原文件哈希不变、apksigner 证书指纹与线上 v1.6.7 一致、aapt2 版本号、APK 含 assets/web 且 DEX 含节点类，并校验16域与12需求全 covered（修正账本助手在每次保存时同步重算矩阵状态）",
+      "changed_files": [
+        "app.py",
+        "文件传输助手.spec",
+        "web/app.js",
+        "tests/test_release_artifacts.py"
+      ],
+      "impact_check": "关联模块影响检查：版本号前后端一致不触发刷新循环；release.yml 通配符兼容；签名口令仅从环境变量传入不入库；桌面真实 history.json 全程只读且 SHA-256 未变；手机签名证书与线上 v1.6.7 相同支持覆盖安装。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report>",
+          "at": 1798312998417,
+          "exit_code": 1,
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-010/task_1.json",
+          "report_sha256": "e35886b5de10d398f197c327ccea70730ecd5b5013446583a69e162b375f50af"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313250626,
+          "exit_code": 1,
+          "passed": 84,
+          "failed": 1,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/related_1.json",
+          "report_sha256": "8da2ac0db3bc9a1594ebbd6c7dae21075714990bbfbe666d57d00137b32b9618"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313476988,
+          "exit_code": 1,
+          "passed": 84,
+          "failed": 1,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/full_regression_1.json",
+          "report_sha256": "8da2ac0db3bc9a1594ebbd6c7dae21075714990bbfbe666d57d00137b32b9618"
+        },
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report>",
+          "at": 1798313527640,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-010/task_2.json",
+          "report_sha256": "72e36708e9814b7dfe796e91785574210e5b4dd81836376c95910b7cc7546adc"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313750439,
+          "exit_code": 0,
+          "passed": 85,
+          "failed": 0,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/related_2.json",
+          "report_sha256": "ad33ba578a602b1869938350345ad9743b5dc9cf66f35bae391de8cfeeb02357"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313970883,
+          "exit_code": 0,
+          "passed": 85,
+          "failed": 0,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/full_regression_2.json",
+          "report_sha256": "ad33ba578a602b1869938350345ad9743b5dc9cf66f35bae391de8cfeeb02357"
+        }
+      ],
       "evidence": [],
       "blocker_note": "",
       "user_approved": false,
@@ -2087,10 +2171,246 @@
           "at": 1798306865966,
           "by": "ai",
           "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798312779383,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 16 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798312989363,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "测试失败",
+          "at": 1798313476994,
+          "by": "ai",
+          "note": "自动化测试未全过，转入测试失败待修复"
+        },
+        {
+          "from": "测试失败",
+          "to": "开发中",
+          "at": 1798313518528,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 16 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798313518642,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798313971003,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
         }
       ],
       "created_at": 1798306865966,
-      "updated_at": 1798306865966
+      "updated_at": 1798313971003,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798312779376,
+          "chars": 65915,
+          "sha256": "ae1ebf8bc698c91d"
+        },
+        {
+          "file": "文件传输助手.spec",
+          "at": 1798312779376,
+          "chars": 1943,
+          "sha256": "80271dce0f7330a5"
+        },
+        {
+          "file": "build_apk.sh",
+          "at": 1798312779376,
+          "chars": 5081,
+          "sha256": "e1eb74ac03f97d71"
+        },
+        {
+          "file": "android/AndroidManifest.xml",
+          "at": 1798312779377,
+          "chars": 5452,
+          "sha256": "50a6f0386960963c"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798312779377,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798312779377,
+          "chars": 12627,
+          "sha256": "fdad4140f308f35f"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798312779378,
+          "chars": 204896,
+          "sha256": "5c64e464f1b9e477"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798312779380,
+          "chars": 53152,
+          "sha256": "2c0905a32155d546"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798312779380,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798312779381,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798312779381,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798312779381,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798312779381,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798312779383,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798312779383,
+          "chars": 9879,
+          "sha256": "9b76bc43687c5a30"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/NodeService.java",
+          "at": 1798312779383,
+          "chars": 3538,
+          "sha256": "37fe2cc3c9882e0e"
+        },
+        {
+          "file": "app.py",
+          "at": 1798313518521,
+          "chars": 65915,
+          "sha256": "68823ad9d13c8b46"
+        },
+        {
+          "file": "文件传输助手.spec",
+          "at": 1798313518521,
+          "chars": 1943,
+          "sha256": "c044b061a6daf637"
+        },
+        {
+          "file": "build_apk.sh",
+          "at": 1798313518521,
+          "chars": 5081,
+          "sha256": "e1eb74ac03f97d71"
+        },
+        {
+          "file": "android/AndroidManifest.xml",
+          "at": 1798313518521,
+          "chars": 5452,
+          "sha256": "50a6f0386960963c"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798313518522,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798313518522,
+          "chars": 12627,
+          "sha256": "fdad4140f308f35f"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798313518523,
+          "chars": 204896,
+          "sha256": "691f09f2c50be5e1"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798313518524,
+          "chars": 53152,
+          "sha256": "2c0905a32155d546"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798313518524,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798313518525,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798313518526,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798313518526,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798313518526,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798313518527,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798313518527,
+          "chars": 9879,
+          "sha256": "9b76bc43687c5a30"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/NodeService.java",
+          "at": 1798313518528,
+          "chars": 3538,
+          "sha256": "37fe2cc3c9882e0e"
+        }
+      ]
     }
   ]
 }

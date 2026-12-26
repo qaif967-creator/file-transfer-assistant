@@ -202,9 +202,10 @@
     {
       "id": "D-16",
       "name": "安全隐私与横切构建检查（密钥不进 UDP/日志、401 覆盖、路径穿越、EXE/APK 签名与资源）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
         "tests/test_cross_lang_cluster.py",
+        "tests/test_release_artifacts.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
@@ -216,8 +217,9 @@
   ],
   "requirement_coverage": {
     "R-01": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_release_artifacts.py",
         "tests/test_web_assets.py"
       ],
       "task_ids": [
@@ -331,9 +333,10 @@
       ]
     },
     "R-11": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
-        "tests/test_android_runtime.py"
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py"
       ],
       "task_ids": [
         "T-007",

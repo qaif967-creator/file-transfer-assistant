@@ -1,0 +1,42 @@
+{
+  "tests": [
+    {
+      "name": "T008_e2e_chat_page_loads_static_and_history",
+      "status": "passed",
+      "duration_s": 2.984
+    },
+    {
+      "name": "T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept",
+      "status": "passed",
+      "duration_s": 2.438
+    },
+    {
+      "name": "T008_e2e_invite_modal_shows_qr_and_6digit_code",
+      "status": "passed",
+      "duration_s": 2.328
+    },
+    {
+      "name": "T008_e2e_join_group_success_and_invalid_code_toast",
+      "status": "passed",
+      "duration_s": 4.953
+    },
+    {
+      "name": "T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows",
+      "status": "passed",
+      "duration_s": 2.516
+    },
+    {
+      "name": "T008_e2e_search_fav_and_image_viewer_entry_preserved",
+      "status": "passed",
+      "duration_s": 5.109
+    },
+    {
+      "name": "T008_e2e_file_status_hints_render_and_no_console_errors",
+      "status": "passed",
+      "duration_s": 5.609
+    }
+  ],
+  "passed": 7,
+  "failed": 0,
+  "total": 7
+}

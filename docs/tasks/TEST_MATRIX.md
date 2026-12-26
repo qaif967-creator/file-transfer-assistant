@@ -21,13 +21,13 @@
 | D-13 | 聊天背景同步与本地兜底（bg_v 比对、跨节点拉取、超限保护） | covered | tests/test_cross_lang_cluster.py, tests/test_win_sync.py | T-005, T-009 |
 | D-14 | 安卓原生壳与前台服务（本机自托管加载、NodeService 保活、扫码入圈路由） | covered | tests/test_android_runtime.py | T-007 |
 | D-15 | 看图预览、搜索与收藏体验（弹簧预览入口、气泡复刻、定位原文） | covered | tests/test_ui_e2e.py, tests/test_web_assets.py | T-001, T-008 |
-| D-16 | 安全隐私与横切构建检查（密钥不进 UDP/日志、401 覆盖、路径穿越、EXE/APK 签名与资源） | partial | tests/test_cross_lang_cluster.py, tests/test_win_sync.py | T-005, T-009, T-010 |
+| D-16 | 安全隐私与横切构建检查（密钥不进 UDP/日志、401 覆盖、路径穿越、EXE/APK 签名与资源） | covered | tests/test_cross_lang_cluster.py, tests/test_release_artifacts.py, tests/test_win_sync.py | T-005, T-009, T-010 |
 
 ## 二、P0/P1 需求覆盖现状
 
 | 需求 | 状态 | 自动化测试文件 | 负责 任务 |
 | :--- | :--- | :--- | :--- |
-| R-01 | partial | tests/test_web_assets.py | T-001, T-010 |
+| R-01 | covered | tests/test_release_artifacts.py, tests/test_web_assets.py | T-001, T-010 |
 | R-02 | covered | tests/test_android_runtime.py, tests/test_cross_lang_cluster.py, tests/test_java_server.py | T-004, T-007, T-009 |
 | R-03 | covered | tests/test_cross_lang_cluster.py, tests/test_java_server.py, tests/test_win_sync.py | T-004, T-005, T-009 |
 | R-04 | covered | tests/test_cross_lang_cluster.py, tests/test_win_sync.py | T-005, T-009 |
@@ -37,5 +37,5 @@
 | R-08 | covered | tests/test_android_runtime.py, tests/test_file_transfer.py | T-006, T-007 |
 | R-09 | covered | tests/test_cross_lang_cluster.py, tests/test_ui_e2e.py, tests/test_win_sync.py | T-005, T-008, T-009 |
 | R-10 | covered | tests/test_cross_lang_cluster.py, tests/test_java_core.py, tests/test_win_store.py | T-002, T-003, T-009 |
-| R-11 | partial | tests/test_android_runtime.py | T-007, T-010 |
+| R-11 | covered | tests/test_android_runtime.py, tests/test_release_artifacts.py | T-007, T-010 |
 | R-12 | covered | tests/test_cross_lang_cluster.py, tests/test_win_sync.py | T-005, T-009 |

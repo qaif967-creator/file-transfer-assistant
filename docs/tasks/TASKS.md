@@ -15,7 +15,7 @@
 | T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待验收 | T-006 | 6 个 | task:7/7(exit=0)；related:65/65(exit=0)；full_regression:65/65(exit=0) |
 | T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待验收 | T-007 | 5 个 | task:7/7(exit=0)；related:72/72(exit=0)；full_regression:72/72(exit=0) |
 | T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待验收 | T-008 | 3 个 | task:8/8(exit=0)；related:80/80(exit=0)；full_regression:80/80(exit=0) |
-| T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待开发 | T-009 | 0 个 | — |
+| T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待验收 | T-009 | 4 个 | task:5/5(exit=0)；related:85/85(exit=0)；full_regression:85/85(exit=0) |
 
 ## 任务详情（验收标准与绑定用例）
 
@@ -114,12 +114,12 @@
   - [e2e] `tests/test_cross_lang_cluster.py`：T009_cluster_1py_2java_all_converge_ids_and_order, T009_cluster_kill_origin_remaining_py_and_java_keep_sync, T009_cluster_java_offline_catchup_messages_and_tombstones, T009_cluster_java_sends_text_and_file_py_receives_and_downloads, T009_cluster_py_sends_file_java_downloads_bytes_exact, T009_cluster_multi_source_after_origin_leaves, T009_cluster_cross_key_isolation_and_nonloopback_401, T009_cluster_star_lww_and_background_converge
 
 ### T-010 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-01, R-11；AC：AC-02, AC-21
-- 改前必读：app.py, 文件传输助手.spec, build_apk.sh, android/AndroidManifest.xml
+- 改前必读：app.py, 文件传输助手.spec, build_apk.sh, android/AndroidManifest.xml, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/NodeService.java
 - 允许修改：app.py, 文件传输助手.spec, build_apk.sh, web/app.js, web/index.html, tests/test_release_artifacts.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 修改说明：版本号 APP_VERSION 与 PAGE_VERSION 统一 1.7.0（避免版本自检刷新循环），PyInstaller spec 输出 LinkDrop_v1.7.0_Windows 并打包 web/，build_apk.sh 默认输出 LinkDrop_v1.7.0_Android.apk；test_release_artifacts.py 真实 PyInstaller 打 EXE 与 bash 签名打 APK、核验 EXE 归档含 web 与隔离启动 HTTP/WS、桌面真实 history.json 只读副本迁移演练且原文件哈希不变、apksigner 证书指纹与线上 v1.6.7 一致、aapt2 版本号、APK 含 assets/web 且 DEX 含节点类，并校验16域与12需求全 covered（修正账本助手在每次保存时同步重算矩阵状态）
+- 关联影响检查：关联模块影响检查：版本号前后端一致不触发刷新循环；release.yml 通配符兼容；签名口令仅从环境变量传入不入库；桌面真实 history.json 全程只读且 SHA-256 未变；手机签名证书与线上 v1.6.7 相同支持覆盖安装。
+- 变更清单：app.py, 文件传输助手.spec, web/app.js, tests/test_release_artifacts.py
   - [static] `tests/test_release_artifacts.py`：T010_versions_aligned_1_7_0, T010_spec_hiddenimports_and_web_datas, T010_test_matrix_all_covered
   - [integration] `tests/test_release_artifacts.py`：T010_exe_built_contains_web_and_starts_serves_chat, T010_apk_built_signed_cert_match_version_41_contains_assets_web
