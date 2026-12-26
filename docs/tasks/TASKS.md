@@ -11,7 +11,7 @@
 | T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待验收 | T-002 | 4 个 | task:11/11(exit=0)；related:30/30(exit=0)；full_regression:30/30(exit=0) |
 | T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待验收 | T-002, T-003 | 8 个 | task:9/9(exit=0)；related:39/39(exit=0)；full_regression:39/39(exit=0) |
 | T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待验收 | T-003, T-004 | 4 个 | task:10/10(exit=0)；related:49/49(exit=0)；full_regression:49/49(exit=0) |
-| T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待开发 | T-004, T-005 | 0 个 | — |
+| T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待验收 | T-004, T-005 | 6 个 | task:9/9(exit=0)；related:58/58(exit=0)；full_regression:58/58(exit=0) |
 | T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待开发 | T-006 | 0 个 | — |
 | T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待开发 | T-007 | 0 个 | — |
 | T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待开发 | T-008 | 0 个 | — |
@@ -73,13 +73,13 @@
   - [integration] `tests/test_win_sync.py`：T005_three_node_push_pull_converge, T005_node_down_remaining_two_keep_syncing, T005_offline_30_msgs_2_deleted_catchup_exact, T005_duplicate_and_ring_push_no_loop_no_dup, T005_pair_by_ticket_and_6digit_code_and_cookie, T005_non_loopback_unauthorized_401_all_endpoints, T005_pair_wrong_code_cooldown_after_limit, T005_pair_expired_ticket_401, T005_udp_beacon_no_group_key_and_hmac_filter, T005_background_sync_between_nodes_and_oversize_rejected
 
 ### T-006 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现）
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-07, R-08；AC：AC-13, AC-14, AC-15, AC-16, AC-22
-- 改前必读：app.py
-- 允许修改：peer_sync.py, app.py, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/NodeFileAdapter.java, tests/java/NodeTransferTestMain.java, tests/test_file_transfer.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 改前必读：app.py, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java
+- 允许修改：peer_sync.py, app.py, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/NodeFileAdapter.java, tests/java/NodeTransferTestMain.java, tests/test_file_transfer.py, tests/_runner.py, tests/java/NodeServerTestMain.java
+- 修改说明：实现 Windows FileDownloadManager（独立手动优先通道+2后台线程、file_id 代次与执行锁去重、origin优先多源回退、.part Range 206续传与read1流式、大小校验后os.replace原子发布、五态强校验与waiting_peer/failed分流重试）并接入 app.py /api/file_fetch、/api/file_states 与按需拉取；Java PeerNodeEngine 同步升级为纯Socket精确Content-Length/Range下载与独立 fileHighExecutor 优先通道及file_id锁；MockPeer 测试覆盖双端真实网络行为
+- 关联影响检查：关联模块影响检查：上传接口同名防撞与已落盘映射 node_files.json 保持兼容；删除/清理记录不删本地文件；Range 206/416 与既有非Range 200/附件下载头兼容；手动点击下载不清除旧文件；节点离线不阻塞本地发消息。
+- 变更清单：peer_sync.py, app.py, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/PeerHttpServer.java, tests/java/NodeServerTestMain.java, tests/test_file_transfer.py
   - [integration] `tests/test_file_transfer.py`：T006_win_multi_source_fallback_when_origin_offline, T006_win_download_dedup_same_file_id_5_times, T006_win_range_resume_from_half_part, T006_win_atomic_part_no_partial_final_file, T006_win_priority_user_tap_first, T006_java_range_resume_from_half_part, T006_java_multi_source_fallback, T006_java_download_dedup_and_priority, T006_state_enum_all_valid_and_failed_after_retries
 
 ### T-007 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成

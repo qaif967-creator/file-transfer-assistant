@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -102,10 +103,16 @@ public class PeerNodeEngine {
     private final Set<String> pullInFlight = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private final Set<String> fileInFlight = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private final Map<String, Integer> downloadFailures = new ConcurrentHashMap<String, Integer>();
+    public static final List<String> FILE_STATES = Arrays.asList("local_ready", "queued", "downloading", "waiting_peer", "failed");
     private final Map<String, String> fileStates = new ConcurrentHashMap<String, String>();
+    private final Map<String, String> lastBcastFileState = new ConcurrentHashMap<String, String>();
+    private final Map<String, Long> waitingNextCheckMs = new ConcurrentHashMap<String, Long>();
+    private volatile long waitingRetryMs = WAITING_PEER_RETRY_MS;
+    private volatile long attemptBackoffMs = 1500L;
 
     private ExecutorService netExecutor;
     private ExecutorService fileExecutor;
+    private ExecutorService fileHighExecutor;
     private ScheduledExecutorService scheduler;
 
     public PeerNodeEngine(File dataDir, NodeFileAdapter adapter, String groupKey, String nodeName) {
@@ -201,6 +208,7 @@ public class PeerNodeEngine {
         running = true;
         netExecutor = Executors.newCachedThreadPool(daemonFactory("ld-net"));
         fileExecutor = Executors.newSingleThreadExecutor(daemonFactory("ld-file-dl"));
+        fileHighExecutor = Executors.newSingleThreadExecutor(daemonFactory("ld-file-urgent"));
         scheduler = Executors.newScheduledThreadPool(2, daemonFactory("ld-sched"));
 
         scheduler.scheduleWithFixedDelay(new Runnable() {
@@ -210,6 +218,9 @@ public class PeerNodeEngine {
             @Override public void run() { safeBeaconTick(); }
         }, 1, BEACON_INTERVAL_MS, TimeUnit.MILLISECONDS);
 
+        scheduler.scheduleWithFixedDelay(new Runnable() {
+            @Override public void run() { safeRetryWaitingTick(); }
+        }, 2, 1, TimeUnit.SECONDS);
         if (udpEnabled) startUdp();
         return boundPort;
     }
@@ -221,6 +232,7 @@ public class PeerNodeEngine {
         if (scheduler != null) scheduler.shutdownNow();
         if (netExecutor != null) netExecutor.shutdownNow();
         if (fileExecutor != null) fileExecutor.shutdownNow();
+        if (fileHighExecutor != null) fileHighExecutor.shutdownNow();
         httpServer = null;
     }
 
@@ -831,6 +843,25 @@ public class PeerNodeEngine {
     }
 
     // ================= 后台周期任务与 UDP 发现 =================
+    private void safeRetryWaitingTick() {
+        if (!running) return;
+        try { retryWaitingFiles(); } catch (Throwable ignored) { }
+    }
+
+    public void setFileRetryTimings(long waitingMs, long attemptMs) {
+        if (waitingMs > 0) this.waitingRetryMs = waitingMs;
+        if (attemptMs >= 0) this.attemptBackoffMs = attemptMs;
+    }
+
+    private void setFileState(String fid, String msgId, String state) {
+        if (!FILE_STATES.contains(state)) throw new IllegalArgumentException("invalid file state: " + state);
+        String prev = fileStates.put(fid, state);
+        if (!state.equals(lastBcastFileState.get(fid))) {
+            lastBcastFileState.put(fid, state);
+            broadcastUi(mapOf("type", "file_state", "id", msgId == null ? "" : msgId, "file_id", fid, "state", state));
+        }
+    }
+
     private void safeTickReconcile() {
         if (!running) return;
         try {
@@ -973,26 +1004,32 @@ public class PeerNodeEngine {
         return "127.0.0.1";
     }
 
-    // ================= 文件获取（Range 续传 + 多源回退基础） =================
+    // ================= 文件获取（多源回退 + Range 续传 + 原子落盘 + 优先级队列） =================
     public void scheduleAutoFetchForFiles(List<Map<String, Object>> msgs) {
         for (final Map<String, Object> m : msgs) {
             String type = LdJson.str(m, "type", "text");
             String sn = LdJson.str(m, "saved_name", "");
+            String mid = LdJson.str(m, "id", "");
             String fid = LdJson.str(m, "file_id", sn);
             if ("text".equals(type) || sn.length() == 0) continue;
             File local = adapter.localFile(sn);
             long expected = LdJson.lng(m, "size", 0L);
             if (local != null && local.isFile() && (expected <= 0 || local.length() == expected)) {
-                fileStates.put(fid, "local_ready");
+                setFileState(fid, mid, "local_ready");
                 store.putFileRecord(fid, local.getAbsolutePath(), local.length(), "local_ready");
                 continue;
             }
-            if (!fileInFlight.add(fid)) continue;
-            fileStates.put(fid, "queued");
+            String cur = fileStates.get(fid);
+            if ("failed".equals(cur)) continue; // RISK-03: paused until user tap
+            if (!fileInFlight.add(fid)) continue; // single-device dedup per file_id
+            setFileState(fid, mid, "queued");
             fileExecutor.execute(new Runnable() {
                 @Override public void run() {
                     try {
-                        fetchFileWithRetries(m);
+                        Object fl = lockForFile(fid);
+                        synchronized (fl) {
+                            fetchFileWithRetries(m, false);
+                        }
                     } finally {
                         fileInFlight.remove(fid);
                     }
@@ -1001,46 +1038,101 @@ public class PeerNodeEngine {
         }
     }
 
-    private void fetchFileWithRetries(Map<String, Object> msg) {
-        String sn = LdJson.str(msg, "saved_name", "");
-        String fid = LdJson.str(msg, "file_id", sn);
-        String mid = LdJson.str(msg, "id", "");
+    /** Manual user tap / retry: runs on high-priority executor (never blocked behind slow background queue). */
+    private final Map<String, Object> fileExecLocks = new ConcurrentHashMap<String, Object>();
+
+    private Object lockForFile(String fid) {
+        synchronized (fileExecLocks) {
+            Object l = fileExecLocks.get(fid);
+            if (l == null) { l = new Object(); fileExecLocks.put(fid, l); }
+            return l;
+        }
+    }
+
+    public String requestManualFetch(String msgId, String fileId) {
+        Map<String, Object> found = null;
+        for (Map<String, Object> m : store.listMessages()) {
+            if (msgId != null && msgId.length() > 0 && msgId.equals(LdJson.str(m, "id", ""))) { found = m; break; }
+            if (fileId != null && fileId.length() > 0 && fileId.equals(LdJson.str(m, "file_id", ""))) { found = m; break; }
+        }
+        if (found == null) return "not_found";
+        final Map<String, Object> msg = found;
+        final String fid = LdJson.str(msg, "file_id", LdJson.str(msg, "saved_name", ""));
+        final String mid = LdJson.str(msg, "id", "");
+        String cur = fileStates.get(fid);
+        if ("downloading".equals(cur)) {
+            return "downloading"; // actively transferring; UI tracks open-on-finish
+        }
+        File local = adapter.localFile(LdJson.str(msg, "saved_name", ""));
         long expected = LdJson.lng(msg, "size", 0L);
-        // Large file guard: >200MB not auto-downloaded; user click calls requestManualFile().
-        if (expected > 200L * 1024L * 1024L) {
-            fileStates.put(fid, "queued");
+        if (local != null && local.isFile() && (expected <= 0 || local.length() == expected)) {
+            setFileState(fid, mid, "local_ready");
+            return "local_ready";
+        }
+        downloadFailures.put(fid, 0);
+        store.setFileRetry(fid, 0);
+        setFileState(fid, mid, "queued");
+        fileHighExecutor.execute(new Runnable() {
+            @Override public void run() {
+                Object fl = lockForFile(fid);
+                synchronized (fl) {
+                    fetchFileWithRetries(msg, true);
+                }
+            }
+        });
+        return "queued";
+    }
+
+    private void fetchFileWithRetries(Map<String, Object> msg, boolean manual) {
+        String fid = LdJson.str(msg, "file_id", LdJson.str(msg, "saved_name", ""));
+        String mid = LdJson.str(msg, "id", "");
+        String snCheck = LdJson.str(msg, "saved_name", "");
+        long expCheck = LdJson.lng(msg, "size", 0L);
+        File existingLocal = adapter.localFile(snCheck);
+        if (existingLocal != null && existingLocal.isFile() && (expCheck <= 0 || existingLocal.length() == expCheck)) {
+            store.putFileRecord(fid, existingLocal.getAbsolutePath(), existingLocal.length(), "local_ready");
+            setFileState(fid, mid, "local_ready");
             return;
         }
-        for (int attempt = 0; attempt <= FILE_DOWNLOAD_MAX_RETRIES; attempt++) {
+        long expected = LdJson.lng(msg, "size", 0L);
+        if (!manual && expected > 200L * 1024L * 1024L) {
+            setFileState(fid, mid, "queued");
+            return;
+        }
+        for (int attempt = 0; attempt < FILE_DOWNLOAD_MAX_RETRIES; attempt++) {
             if (!running) return;
-            fileStates.put(fid, "downloading");
+            setFileState(fid, mid, "downloading");
             List<PeerInfo> ordered = orderedSourcesFor(msg);
+            int worst = 1;
             for (PeerInfo p : ordered) {
-                if (tryDownloadFromPeer(p, msg)) {
-                    fileStates.put(fid, "local_ready");
+                int code = downloadFromPeerCode(p, msg);
+                if (code == 0) {
+                    setFileState(fid, mid, "local_ready");
                     downloadFailures.put(fid, 0);
+                    store.setFileRetry(fid, 0);
+                    waitingNextCheckMs.remove(fid);
                     broadcastFileReady(msg);
                     return;
                 }
+                if (code == 2) worst = 2;
             }
-            // No source available right now
-            List<PeerInfo> online = onlinePeersSnapshot();
-            if (ordered.isEmpty() || online.isEmpty()) {
-                fileStates.put(fid, "waiting_peer");
-                broadcastUi(mapOf("type", "file_state", "id", mid, "file_id", fid, "state", "waiting_peer"));
+            if (worst == 1) {
+                setFileState(fid, mid, "waiting_peer");
+                waitingNextCheckMs.put(fid, System.currentTimeMillis() + waitingRetryMs);
                 return;
             }
-            fileStates.put(fid, "queued");
-            try { Thread.sleep(1500L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return; }
+            if (attempt + 1 < FILE_DOWNLOAD_MAX_RETRIES) {
+                setFileState(fid, mid, "queued");
+                try { Thread.sleep(attemptBackoffMs); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return; }
+            }
         }
-        downloadFailures.put(fid, downloadFailures.containsKey(fid) ? downloadFailures.get(fid) + 1 : 1);
-        fileStates.put(fid, "failed");
-        broadcastUi(mapOf("type", "file_state", "id", mid, "file_id", fid, "state", "failed"));
+        store.setFileRetry(fid, store.getFileRetry(fid) + 1);
+        downloadFailures.put(fid, (downloadFailures.containsKey(fid) ? downloadFailures.get(fid) : 0) + 1);
+        setFileState(fid, mid, "failed");
     }
 
     public List<PeerInfo> orderedSourcesFor(Map<String, Object> msg) {
         String originId = LdJson.str(msg, "origin_id", "");
-        String senderSaved = LdJson.str(msg, "saved_name", "");
         List<PeerInfo> all = activePeerTargets();
         List<PeerInfo> ordered = new ArrayList<PeerInfo>();
         for (PeerInfo p : all) if (p.nodeId != null && p.nodeId.equals(originId)) ordered.add(p);
@@ -1049,82 +1141,162 @@ public class PeerNodeEngine {
     }
 
     public boolean tryDownloadFromPeer(PeerInfo p, Map<String, Object> msg) {
+        return downloadFromPeerCode(p, msg) == 0;
+    }
+
+    /** Returns 0 success, 1 unavailable/offline/404, 2 transfer error (reachable but failed/truncated). */
+    private int downloadFromPeerCode(PeerInfo p, Map<String, Object> msg) {
         String sn = safeFileName(LdJson.str(msg, "saved_name", ""));
-        if (sn.length() == 0) return false;
+        String fid = LdJson.str(msg, "file_id", sn);
+        String msgId = LdJson.str(msg, "id", "");
+        if (sn.length() == 0 || sn.contains("..")) return 1;
         long expected = LdJson.lng(msg, "size", 0L);
         File dest = new File(adapter.filesDir(), sn);
         if (dest.isFile() && (expected <= 0 || dest.length() == expected)) {
-            store.putFileRecord(LdJson.str(msg, "file_id", sn), dest.getAbsolutePath(), dest.length(), "local_ready");
-            fileStates.put(LdJson.str(msg, "file_id", sn), "local_ready");
-            return true;
+            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+            setFileState(fid, msgId, "local_ready");
+            return 0;
         }
         File dir = adapter.filesDir();
         if (!dir.isDirectory()) dir.mkdirs();
-        File part = new File(dir, sn + ".part");
+        File part = new File(dir, sn + "." + fid.substring(0, Math.min(8, fid.length())) + ".part");
         long existing = part.isFile() ? part.length() : 0L;
-        HttpURLConnection conn = null;
-        InputStream in = null;
+        if (expected > 0 && existing > expected) { part.delete(); existing = 0L; }
+
+        java.net.Socket sock = null;
         OutputStream out = null;
         try {
-            URL u = new URL("http://" + p.host + ":" + p.port + "/files/" + NodeUtil.urlEncode(sn));
-            conn = (HttpURLConnection) u.openConnection();
-            conn.setConnectTimeout(SYNC_HTTP_TIMEOUT_MS);
-            conn.setReadTimeout(30000);
-            conn.setInstanceFollowRedirects(false);
-            conn.setUseCaches(false);
-            conn.setRequestProperty("X-Group-Key", groupKey);
-            conn.setRequestProperty("Connection", "close");
-            if (existing > 0) conn.setRequestProperty("Range", "bytes=" + existing + "-");
-            int code = conn.getResponseCode();
+            sock = new java.net.Socket();
+            try {
+                sock.connect(new InetSocketAddress(p.host, p.port), SYNC_HTTP_TIMEOUT_MS);
+            } catch (Exception connErr) {
+                return 1; // peer offline / unreachable
+            }
+            sock.setSoTimeout(60000);
+            sock.setTcpNoDelay(true);
+            StringBuilder req = new StringBuilder();
+            req.append("GET /files/").append(NodeUtil.urlEncode(sn)).append(" HTTP/1.1\r\n");
+            req.append("Host: ").append(p.host).append(':').append(p.port).append("\r\n");
+            req.append("X-Group-Key: ").append(groupKey).append("\r\n");
+            req.append("Connection: close\r\n");
+            if (existing > 0) req.append("Range: bytes=").append(existing).append("-\r\n");
+            req.append("\r\n");
+            OutputStream so = sock.getOutputStream();
+            so.write(req.toString().getBytes(StandardCharsets.ISO_8859_1));
+            so.flush();
+
+            InputStream raw = new BufferedInputStream(sock.getInputStream(), 32768);
+            String statusLine = readCrLfLine(raw);
+            if (statusLine == null || !statusLine.startsWith("HTTP/")) return 2;
+            int sp = statusLine.indexOf(' ');
+            int status = 0;
+            try { status = Integer.parseInt(statusLine.substring(sp + 1, Math.min(statusLine.length(), sp + 4)).trim()); } catch (Exception e) { return 2; }
+
+            Map<String, String> rh = new HashMap<String, String>();
+            String line;
+            while ((line = readCrLfLine(raw)) != null && line.length() > 0) {
+                int c = line.indexOf(':');
+                if (c > 0) rh.put(line.substring(0, c).trim().toLowerCase(Locale.ROOT), line.substring(c + 1).trim());
+            }
+            if (status == 404 || status == 401 || status == 403) return 1;
+            if (status != 200 && status != 206) return 2;
+
+            long bodyToRead = 0L;
             boolean append = false;
-            if (code == 206 && existing > 0) append = true;
-            else if (code == 200) existing = 0L;
-            else return false;
-            String msgId = LdJson.str(msg, "id", "");
-            long totalLen = parseTotalLength(conn.getHeaderField("Content-Range"));
-            if (totalLen <= 0) totalLen = expected > 0 ? expected : (existing + conn.getContentLengthLong());
-            in = new BufferedInputStream(conn.getInputStream());
+            if (status == 206) {
+                String cr = rh.get("content-range");
+                long crStart, crEnd;
+                try {
+                    String spec = cr.trim();
+                    if (spec.startsWith("bytes")) spec = spec.substring(5).trim();
+                    int slash = spec.indexOf('/');
+                    int dash = spec.indexOf('-');
+                    if (dash < 0 || slash < 0 || slash < dash) return 2;
+                    crStart = Long.parseLong(spec.substring(0, dash).trim());
+                    crEnd = Long.parseLong(spec.substring(dash + 1, slash).trim());
+                    long crTotal = Long.parseLong(spec.substring(slash + 1).trim());
+                    if (crTotal > 0 && crEnd >= crTotal) crEnd = crTotal - 1;
+                    bodyToRead = crEnd - crStart + 1;
+                } catch (Exception e) {
+                    return 2;
+                }
+                if (existing > 0 && crStart == existing) {
+                    append = true;
+                } else if (crStart == 0) {
+                    existing = 0L;
+                    append = false;
+                } else {
+                    return 2;
+                }
+            } else {
+                existing = 0L;
+                append = false;
+                String cl = rh.get("content-length");
+                try { bodyToRead = cl != null ? Long.parseLong(cl.trim()) : -1L; } catch (Exception e) { bodyToRead = -1L; }
+            }
+            long totalRef = expected > 0 ? expected : (existing + Math.max(0L, bodyToRead));
+
             out = new FileOutputStream(part, append);
-            byte[] buf = new byte[65536];
             long written = existing;
-            int lastPct = (int) (totalLen > 0 ? written * 100 / totalLen : 0);
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                if (!running) break;
+            long remaining = bodyToRead > 0 ? bodyToRead : -1L;
+            byte[] buf = new byte[65536];
+            int lastPct = totalRef > 0 ? (int) (written * 100L / totalRef) : 0;
+            boolean eofEarly = false;
+            while (remaining != 0) {
+                if (!running) { out.close(); out = null; return 2; }
+                int want = remaining < 0 ? buf.length : (int) Math.min((long) buf.length, remaining);
+                int n;
+                try {
+                    n = raw.read(buf, 0, want);
+                } catch (java.net.SocketException se) {
+                    out.close();
+                    out = null;
+                    return 2; // connection reset mid-transfer; .part bytes preserved for resume
+                }
+                if (n < 0) { eofEarly = true; break; }
                 out.write(buf, 0, n);
                 written += n;
-                if (totalLen > 0) {
-                    int pct = (int) Math.min(100L, written * 100L / totalLen);
+                if (remaining > 0) remaining -= n;
+                if (totalRef > 0) {
+                    int pct = (int) Math.min(100L, written * 100L / totalRef);
                     if (pct - lastPct >= 5 || pct == 100) {
                         lastPct = pct;
-                        Map<String, Object> pr = new LinkedHashMap<String, Object>();
-                        pr.put("type", "recv_progress");
-                        pr.put("id", msgId);
-                        pr.put("pct", (long) pct);
-                        broadcastUi(pr);
+                        broadcastUi(mapOf("type", "recv_progress", "id", msgId, "pct", (long) pct));
                     }
                 }
             }
             out.close();
             out = null;
-            in.close();
-            in = null;
-            if (!running) return false;
+            if (eofEarly) return 2; // peer closed before Content-Length complete; .part kept
             long finalLen = part.length();
-            if (expected > 0 && finalLen != expected) return false; // keep .part for resume on next attempt
-            if (dest.exists() && !dest.delete()) return false;
-            if (!part.renameTo(dest)) return false;
-            store.putFileRecord(LdJson.str(msg, "file_id", sn), dest.getAbsolutePath(), dest.length(), "local_ready");
-            fileStates.put(LdJson.str(msg, "file_id", sn), "local_ready");
-            adapter.onFileReady(LdJson.str(msg, "file_id", sn), sn, dest, dest.length());
-            return true;
+            if (expected > 0 && finalLen != expected) return 2;
+            if (dest.exists() && !dest.delete()) return 2;
+            if (!part.renameTo(dest)) return 2;
+            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+            setFileState(fid, msgId, "local_ready");
+            adapter.onFileReady(fid, sn, dest, dest.length());
+            return 0;
         } catch (Exception e) {
-            return false;
+            return 2;
         } finally {
             try { if (out != null) out.close(); } catch (Exception ignored) { }
-            try { if (in != null) in.close(); } catch (Exception ignored) { }
-            if (conn != null) conn.disconnect();
+            try { if (sock != null) sock.close(); } catch (Exception ignored) { }
         }
+    }
+
+    private static String readCrLfLine(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream(128);
+        int c;
+        while ((c = in.read()) != -1) {
+            if (c == '\n') {
+                byte[] a = b.toByteArray();
+                int len = a.length > 0 && a[a.length - 1] == '\r' ? a.length - 1 : a.length;
+                return new String(a, 0, len, StandardCharsets.ISO_8859_1);
+            }
+            b.write(c);
+            if (b.size() > 32768) break;
+        }
+        return b.size() == 0 ? null : b.toString("ISO-8859-1");
     }
 
     public File resolveFileBlocking(String savedName, long expectedSize) {
@@ -1140,7 +1312,7 @@ public class PeerNodeEngine {
         }
         List<PeerInfo> ordered = orderedSourcesFor(msg);
         for (PeerInfo p : ordered) {
-            if (tryDownloadFromPeer(p, msg)) {
+            if (downloadFromPeerCode(p, msg) == 0) {
                 File f = adapter.localFile(savedName);
                 if (f != null && f.isFile()) {
                     broadcastFileReady(msg);
@@ -1159,17 +1331,18 @@ public class PeerNodeEngine {
     }
 
     public void retryWaitingFiles() {
+        long now = System.currentTimeMillis();
         for (Map<String, Object> m : store.listMessages()) {
             String type = LdJson.str(m, "type", "text");
             String sn = LdJson.str(m, "saved_name", "");
             if ("text".equals(type) || sn.length() == 0) continue;
             String fid = LdJson.str(m, "file_id", sn);
-            String st = fileStates.get(fid);
-            if ("failed".equals(st) || "local_ready".equals(st)) continue;
-            File local = adapter.localFile(sn);
-            if (local != null && local.isFile()) continue;
-            if ("waiting_peer".equals(st) || st == null) {
-                scheduleAutoFetchForFiles(Collections.singletonList(m));
+            if ("waiting_peer".equals(fileStates.get(fid))) {
+                Long due = waitingNextCheckMs.get(fid);
+                if (due == null || now >= due) {
+                    waitingNextCheckMs.put(fid, now + waitingRetryMs);
+                    scheduleAutoFetchForFiles(Collections.singletonList(m));
+                }
             }
         }
     }

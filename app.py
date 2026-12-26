@@ -89,6 +89,11 @@ async def lifespan(_app: FastAPI):
         global SYNC_ENGINE
         if SYNC_ENGINE is not None:
             try:
+                if getattr(SYNC_ENGINE, "download_mgr", None) is not None:
+                    SYNC_ENGINE.download_mgr.stop()
+            except Exception:
+                pass
+            try:
                 SYNC_ENGINE.stop()
             except Exception:
                 pass
@@ -272,22 +277,32 @@ def _threadsafe_devices_changed() -> None:
         pass
 
 
+_ENGINE_INIT_LOCK = threading.Lock()
+
+
 def ensure_sync_engine():
     global SYNC_ENGINE
     if SYNC_ENGINE is None:
-        SYNC_ENGINE = peer_sync.SyncEngine(
-            store=STORE,
-            config=CONFIG,
-            port=PORT,
-            data_dir=BASE_DIR,
-            broadcast_fn=_threadsafe_broadcast,
-            devices_changed_fn=_threadsafe_devices_changed,
-            lan_ip_fn=lambda: get_lan_ip(force_refresh=False),
-            resolve_file_fn=lambda sn: resolve_saved(sn),
-            log_fn=log,
-            udp_enabled=(os.environ.get("LINKDROP_DISABLE_PEER_UDP") != "1"),
-            udp_port=int(os.environ.get("LINKDROP_PEER_UDP_PORT", str(peer_sync.PEER_DISCOVERY_PORT))),
-        )
+        with _ENGINE_INIT_LOCK:
+            if SYNC_ENGINE is None:
+                eng = peer_sync.SyncEngine(
+                    store=STORE,
+                    config=CONFIG,
+                    port=PORT,
+                    data_dir=BASE_DIR,
+                    broadcast_fn=_threadsafe_broadcast,
+                    devices_changed_fn=_threadsafe_devices_changed,
+                    lan_ip_fn=lambda: get_lan_ip(force_refresh=False),
+                    resolve_file_fn=lambda sn: resolve_saved(sn),
+                    log_fn=log,
+                    udp_enabled=(os.environ.get("LINKDROP_DISABLE_PEER_UDP") != "1"),
+                    udp_port=int(os.environ.get("LINKDROP_PEER_UDP_PORT", str(peer_sync.PEER_DISCOVERY_PORT))),
+                )
+                mgr = peer_sync.FileDownloadManager(STORE, eng, RECEIVED_DIR, log_fn=log)
+                eng.download_mgr = mgr
+                eng.on_new_files = mgr.on_new_files
+                eng.file_states_provider = mgr.get_states_map
+                SYNC_ENGINE = eng
     return SYNC_ENGINE
 
 
@@ -918,6 +933,23 @@ async def sync_reconcile_now():
     return {"ok": True, "targets": n}
 
 
+@app.post("/api/file_fetch")
+async def file_fetch_now(payload: dict = Body(...)):
+    ensure_sync_engine()
+    mgr = getattr(SYNC_ENGINE, "download_mgr", None)
+    if mgr is None:
+        return JSONResponse(status_code=400, content={"detail": "下载队列未就绪", "code": "INVALID_MESSAGE"})
+    res = await run_in_threadpool(mgr.request_manual, str(payload.get("msg_id") or ""), str(payload.get("file_id") or ""))
+    return res
+
+
+@app.get("/api/file_states")
+async def file_states_api():
+    ensure_sync_engine()
+    mgr = getattr(SYNC_ENGINE, "download_mgr", None)
+    return mgr.get_states_map() if mgr is not None else {}
+
+
 @app.middleware("http")
 async def group_key_auth_middleware(request: Request, call_next):
     """非回环访问一律校验群组密钥（Header X-Group-Key / Cookie ld_gk / Bearer），本机回环豁免；不信 X-Forwarded-For。"""
@@ -1068,6 +1100,9 @@ def _parse_range_value(range_header: str, total: int):
 @app.get("/files/{saved_name}")
 async def download_file(saved_name: str, request: Request, name: str = None, inline: int = 0):
     file_path = resolve_saved(saved_name)
+    if file_path is None and SYNC_ENGINE is not None and getattr(SYNC_ENGINE, "download_mgr", None) is not None:
+        clean_sn = Path(saved_name).name
+        file_path = await run_in_threadpool(SYNC_ENGINE.download_mgr.fetch_on_demand, clean_sn, 20.0)
     if file_path is None:
         return Response(content="文件不存在", status_code=404)
 

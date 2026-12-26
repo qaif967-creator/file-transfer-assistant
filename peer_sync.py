@@ -1019,6 +1019,12 @@ class SyncEngine:
             if self._devices_changed_fn:
                 self._safe_devices_changed()
             self.submit("pull", (host, port))
+            mgr = getattr(self, "download_mgr", None)
+            if mgr is not None:
+                try:
+                    mgr.notify_peer_online()
+                except Exception:
+                    pass
         return is_new
 
     def _safe_devices_changed(self) -> None:
@@ -1434,3 +1440,446 @@ class SyncEngine:
 
 def now_alive(p: Dict[str, Any], cutoff: float) -> bool:
     return p.get("last_seen", 0.0) >= cutoff
+
+
+# ================= 文件多源下载队列（Windows 节点） =================
+class FileDownloadManager:
+    """每台设备对同一 file_id 只下载一次：优先级队列 + 多源回退 + Range 断点续传 + .part 原子发布。
+
+    五态严格使用 FILE_STATES = local_ready / queued / downloading / waiting_peer / failed。
+    """
+
+    def __init__(self, store: HistoryStore, engine: SyncEngine, dest_dir: Path,
+                 max_workers: int = 2, auto_limit: int = AUTO_FILE_LIMIT,
+                 log_fn: Optional[Callable[[str], None]] = None):
+        self.store = store
+        self.engine = engine
+        self.dest_dir = Path(dest_dir)
+        self.dest_dir.mkdir(parents=True, exist_ok=True)
+        self.auto_limit = int(auto_limit)
+        self.attempt_backoff_sec = 0.8
+        self.waiting_retry_sec = WAITING_PEER_RETRY_SEC
+        self._log_fn = log_fn or (lambda _m: None)
+
+        self._lock = threading.RLock()
+        self._q: "queue.PriorityQueue" = queue.PriorityQueue()
+        self._urgent_q: "queue.Queue" = queue.Queue()
+        self._meta: Dict[str, Dict[str, Any]] = {}
+        self._gen: Dict[str, int] = {}
+        self._inflight: set = set()
+        self._seq = 0
+        self._flocks: Dict[str, threading.Lock] = {}
+        self._events: Dict[str, threading.Event] = {}
+        self._last_bcast_state: Dict[str, str] = {}
+        self._stop = threading.Event()
+
+        self._workers = []
+        for i in range(max(1, max_workers)):
+            t = threading.Thread(target=self._worker_loop, name=f"ld-dl-worker-{i}", daemon=True)
+            t.start()
+            self._workers.append(t)
+        # Dedicated priority lane for user taps (never blocked behind slow background downloads)
+        ut = threading.Thread(target=self._urgent_worker_loop, name="ld-dl-urgent", daemon=True)
+        ut.start()
+        self._workers.append(ut)
+        self._wt = threading.Thread(target=self._waiting_loop, name="ld-dl-waiting", daemon=True)
+        self._wt.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        for _ in self._workers:
+            try:
+                self._q.put_nowait((99, 0, 0, ""))
+                self._urgent_q.put_nowait(("", 0))
+            except Exception:
+                pass
+
+    def _set_state(self, fid: str, state: str, pct: Optional[int] = None, broadcast: bool = True) -> None:
+        assert state in FILE_STATES, f"invalid file_state enum: {state}"
+        with self._lock:
+            m = self._meta.setdefault(fid, {"msg_ids": []})
+            m["state"] = state
+            if pct is not None:
+                m["pct"] = int(pct)
+            elif "pct" not in m:
+                m["pct"] = 100 if state == "local_ready" else 0
+            msg_ids = list(m.get("msg_ids") or [])
+        if broadcast and self._last_bcast_state.get(fid) != state:
+            self._last_bcast_state[fid] = state
+            mid = msg_ids[0] if msg_ids else ""
+            self.engine._broadcast_fn({"type": "file_state", "id": mid, "file_id": fid, "state": state})
+
+    def get_states_map(self) -> Dict[str, str]:
+        with self._lock:
+            return {fid: str(m.get("state") or "queued") for fid, m in self._meta.items() if m.get("state")}
+
+    def _local_ready_path(self, fid: str, sn: str, expected: int) -> Optional[Path]:
+        rec = self.store.get_file_record(fid)
+        candidates = []
+        if rec and rec.get("path"):
+            candidates.append(Path(rec["path"]))
+        candidates.append(self.dest_dir / sn)
+        for p in candidates:
+            try:
+                if p.is_file() and (expected <= 0 or p.stat().st_size == expected):
+                    return p
+            except OSError:
+                pass
+        return None
+
+    def on_new_files(self, msgs: List[Dict[str, Any]]) -> None:
+        for m in msgs or []:
+            try:
+                self.enqueue_message(m, urgent=False)
+            except Exception as e:
+                self._log_fn(f"enqueue_message failed: {type(e).__name__}: {e}")
+
+    def enqueue_message(self, msg: Dict[str, Any], urgent: bool = False, force: bool = False) -> str:
+        if not msg or msg.get("type") == "text" or not msg.get("saved_name"):
+            return "local_ready"
+        fid = str(msg.get("file_id") or msg["saved_name"])
+        sn = safe_name(str(msg["saved_name"]))
+        expected = int(msg.get("size") or 0)
+        mid = str(msg.get("id") or "")
+
+        lp = self._local_ready_path(fid, sn, expected)
+        if lp is not None:
+            self.store.put_file_record(fid, str(lp), lp.stat().st_size, "local_ready")
+            with self._lock:
+                m = self._meta.setdefault(fid, {"msg_ids": []})
+                if mid and mid not in m["msg_ids"]:
+                    m["msg_ids"].append(mid)
+            self._set_state(fid, "local_ready", 100)
+            return "local_ready"
+
+        with self._lock:
+            m = self._meta.setdefault(fid, {"msg_ids": [], "retries": 0, "pct": 0})
+            if mid and mid not in m["msg_ids"]:
+                m["msg_ids"].append(mid)
+            m["saved_name"] = sn
+            m["size"] = expected
+            active = fid in self._inflight or bool(m.get("active_job"))
+            cur_state = m.get("state")
+
+            if active:
+                if urgent and cur_state == "queued" and fid not in self._inflight:
+                    # User tap promotes queued task to dedicated priority lane
+                    m["force"] = True
+                    self._urgent_q.put_nowait((fid, None))  # dedup via _inflight check on run
+                return str(cur_state if cur_state in FILE_STATES else "queued")
+
+            # Not currently running/queued as an active job
+            if not (urgent or force):
+                if cur_state == "failed":
+                    # RISK-03: stop auto-retrying after threshold until user clicks or peer returns after cooldown
+                    if time.time() - float(m.get("failed_at") or 0) < 60.0:
+                        return "failed"
+                if expected > self.auto_limit and cur_state != "waiting_peer":
+                    m["state"] = "queued"
+                    return "queued"
+
+            # Start a new job (user click clears failed counter immediately)
+            m["retries"] = 0 if (urgent or force) else int(m.get("retries") or 0)
+            m["force"] = bool(force or urgent)
+            m["active_job"] = True
+            self._gen[fid] = self._gen.get(fid, 0) + 1
+            self._seq += 1
+            m["state"] = "queued"
+            if urgent:
+                self._urgent_q.put_nowait((fid, self._gen[fid]))
+            else:
+                self._q.put_nowait((10, self._seq, self._gen[fid], fid))
+            return "queued"
+
+    def _requeue_waiting(self, fid: str) -> None:
+        with self._lock:
+            m = self._meta.get(fid)
+            if not m or fid in self._inflight or m.get("active_job") or m.get("state") != "waiting_peer":
+                return
+            m["active_job"] = True
+            self._gen[fid] = self._gen.get(fid, 0) + 1
+            self._seq += 1
+            self._q.put_nowait((10, self._seq, self._gen[fid], fid))
+
+    def _waiting_loop(self) -> None:
+        while not self._stop.is_set():
+            time.sleep(0.25)
+            now = time.time()
+            with self._lock:
+                due = [fid for fid, m in self._meta.items()
+                       if m.get("state") == "waiting_peer" and float(m.get("next_retry_ts") or 0) <= now and fid not in self._inflight and not m.get("active_job")]
+            for fid in due:
+                self._requeue_waiting(fid)
+
+    def notify_peer_online(self) -> None:
+        now = time.time()
+        with self._lock:
+            for m in self._meta.values():
+                if m.get("state") == "waiting_peer":
+                    m["next_retry_ts"] = now
+                elif m.get("state") == "failed" and now - float(m.get("failed_at") or 0) > 60.0:
+                    m["failed_at"] = 0.0
+
+    def request_manual(self, msg_id: str = "", file_id: str = "") -> Dict[str, Any]:
+        target = None
+        for m in self.store.list_messages():
+            if msg_id and m.get("id") == msg_id:
+                target = m
+                break
+            if file_id and str(m.get("file_id")) == file_id:
+                target = m
+                break
+        if target is None:
+            return {"ok": False, "detail": "消息不存在"}
+        st = self.enqueue_message(target, urgent=True, force=True)
+        return {"ok": True, "state": st}
+
+    def fetch_on_demand(self, saved_name: str, timeout: float = 20.0) -> Optional[Path]:
+        """当用户点击打开或 <img> 加载尚未落盘的文件时：触发高优先级拉取并最多等待 timeout 秒。"""
+        target = None
+        for m in self.store.list_messages():
+            if m.get("saved_name") == saved_name and m.get("type") != "text":
+                target = m
+                break
+        if target is None:
+            return None
+        fid = str(target.get("file_id") or saved_name)
+        ev = threading.Event()
+        with self._lock:
+            self._events[fid] = ev
+        try:
+            self.enqueue_message(target, urgent=True, force=True)
+            ev.wait(timeout=timeout)
+            lp = self._local_ready_path(fid, saved_name, int(target.get("size") or 0))
+            return lp
+        finally:
+            with self._lock:
+                self._events.pop(fid, None)
+
+    def _urgent_worker_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                fid, gen = self._urgent_q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if not fid:
+                continue
+            with self._lock:
+                m = self._meta.get(fid)
+                if m is None or fid in self._inflight or m.get("state") == "local_ready":
+                    continue
+                if gen is not None and gen != self._gen.get(fid):
+                    continue
+                m["active_job"] = False
+                self._inflight.add(fid)
+            try:
+                self._run_download(fid, m)
+            except Exception as e:
+                self._log_fn(f"urgent download {fid} error: {type(e).__name__}: {e}")
+            finally:
+                with self._lock:
+                    self._inflight.discard(fid)
+                    ev = self._events.get(fid)
+                if ev is not None:
+                    ev.set()
+
+    def _worker_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                _prio, _seq, gen, fid = self._q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if not fid:
+                continue
+            with self._lock:
+                m = self._meta.get(fid)
+                if m is None or gen != self._gen.get(fid) or not m.get("active_job") or fid in self._inflight:
+                    continue
+                m["active_job"] = False
+                self._inflight.add(fid)
+            try:
+                self._run_download(fid, m)
+            except Exception as e:
+                self._log_fn(f"download {fid} error: {type(e).__name__}: {e}")
+            finally:
+                with self._lock:
+                    self._inflight.discard(fid)
+                    ev = self._events.get(fid)
+                if ev is not None:
+                    ev.set()
+
+    def _ordered_sources(self, fid: str, msg_ids: List[str]) -> List[Dict[str, Any]]:
+        origin_id = ""
+        for mid in msg_ids:
+            m = self.store.get_message(mid)
+            if m and m.get("origin_id"):
+                origin_id = str(m["origin_id"])
+                break
+        targets = self.engine.active_targets()
+        ordered = []
+        for p in targets:
+            if origin_id and p.get("node_id") == origin_id:
+                ordered.append(p)
+        for p in targets:
+            if p not in ordered:
+                ordered.append(p)
+        return ordered
+
+    def _flock(self, fid: str) -> threading.Lock:
+        with self._lock:
+            l = self._flocks.get(fid)
+            if l is None:
+                l = threading.Lock()
+                self._flocks[fid] = l
+            return l
+
+    def _run_download(self, fid: str, meta: Dict[str, Any]) -> None:
+        with self._flock(fid):
+            # Recheck inside per-file lock: another lane may have already finished this file_id.
+            with self._lock:
+                sn_c = meta.get("saved_name") or ""
+                exp_c = int(meta.get("size") or 0)
+            if sn_c and self._local_ready_path(fid, sn_c, exp_c) is not None:
+                self._set_state(fid, "local_ready", 100)
+                return
+            self._run_download_inner(fid, meta)
+
+    def _run_download_inner(self, fid: str, meta: Dict[str, Any]) -> None:
+        with self._lock:
+            sn = meta["saved_name"]
+            expected = int(meta.get("size") or 0)
+            msg_ids = list(meta.get("msg_ids") or [])
+        for attempt in range(FILE_DOWNLOAD_MAX_RETRIES):
+            if self._stop.is_set():
+                return
+            self._set_state(fid, "downloading")
+            sources = self._ordered_sources(fid, msg_ids)
+            any_transfer_err = False
+            for src in sources:
+                ok, kind = self._try_fetch(src["host"], int(src["port"]), fid, sn, expected, msg_ids)
+                if ok:
+                    return
+                if kind == 2:
+                    any_transfer_err = True
+            if not any_transfer_err:
+                # All sources offline / 404 (nobody nearby holds the bytes yet) -> wait for peer
+                with self._lock:
+                    meta["next_retry_ts"] = time.time() + self.waiting_retry_sec
+                self._set_state(fid, "waiting_peer")
+                return
+            if attempt + 1 < FILE_DOWNLOAD_MAX_RETRIES:
+                time.sleep(self.attempt_backoff_sec)
+
+        # Exhausted retries on a reachable-but-failing source
+        with self._lock:
+            meta["retries"] = int(meta.get("retries") or 0) + 1
+            meta["failed_at"] = time.time()
+            cnt = meta["retries"]
+        self.store.set_file_retry(fid, cnt)
+        self._set_state(fid, "failed")
+
+    def _try_fetch(self, host: str, port: int, fid: str, sn: str, expected: int, msg_ids: List[str]):
+        final_path = self.dest_dir / sn
+        if final_path.exists() and expected > 0 and final_path.stat().st_size != expected:
+            final_path = unique_dest(self.dest_dir, sn)
+        part_path = self.dest_dir / f"{sn}.{fid[:8]}.part"
+        offset = part_path.stat().st_size if part_path.is_file() else 0
+        if expected > 0 and offset > expected:
+            # Leftover corrupt/oversized part -> restart clean
+            try:
+                part_path.unlink()
+            except OSError:
+                pass
+            offset = 0
+
+        conn = http.client.HTTPConnection(host, int(port), timeout=SYNC_HTTP_TIMEOUT)
+        out = None
+        try:
+            try:
+                conn.connect()
+            except OSError:
+                return False, 1  # peer offline / unreachable
+            try:
+                conn.sock.settimeout(60)
+            except Exception:
+                pass
+            headers = {"X-Group-Key": self.engine.config.group_key, "Connection": "close"}
+            if offset > 0:
+                headers["Range"] = f"bytes={offset}-"
+            conn.request("GET", "/files/" + urllib.parse.quote(sn), headers=headers)
+            resp = conn.getresponse()
+            status = resp.status
+            if status in (404, 401, 403):
+                resp.read()
+                return False, 1
+            if status not in (200, 206):
+                resp.read()
+                return False, 2
+
+            append = False
+            cr_total = 0
+            if status == 206:
+                cr = resp.getheader("Content-Range") or ""
+                # bytes start-end/total
+                try:
+                    rng = cr.split()[1]
+                    s_part = rng.split("-")[0]
+                    cr_start = int(s_part)
+                    cr_total = int(cr.rsplit("/", 1)[1])
+                except Exception:
+                    cr_start = 0
+                    cr_total = 0
+                if cr_start == offset and offset > 0:
+                    append = True
+                elif cr_start == 0:
+                    offset = 0
+                    append = False
+                else:
+                    return False, 2
+
+            mode = "ab" if append else "wb"
+            out = open(part_path, mode)
+            written = offset
+            last_pct = int(written * 100 / expected) if expected > 0 else 0
+            while True:
+                try:
+                    chunk = resp.read1(65536)
+                except (http.client.HTTPException, OSError):
+                    return False, 2
+                if not chunk:
+                    break
+                out.write(chunk)
+                written += len(chunk)
+                total_ref = expected if expected > 0 else cr_total
+                if total_ref > 0:
+                    pct = min(100, int(written * 100 / total_ref))
+                    if pct - last_pct >= 5 or pct == 100:
+                        last_pct = pct
+                        for mid in (msg_ids or [""]):
+                            self.engine._broadcast_fn({"type": "recv_progress", "id": mid, "pct": pct})
+            out.close()
+            out = None
+            conn.close()
+
+            actual = part_path.stat().st_size
+            if expected > 0 and actual != expected:
+                return False, 2  # keep .part for next resume
+            os.replace(part_path, final_path)
+            self.store.put_file_record(fid, str(final_path), actual, "local_ready")
+            self._set_state(fid, "local_ready", 100)
+            for mid in (msg_ids or [""]):
+                self.engine._broadcast_fn({"type": "file_ready", "id": mid, "file_id": fid, "size": actual})
+                self.engine._broadcast_fn({"type": "recv_progress", "id": mid, "pct": 100})
+            return True, 0
+        except (OSError, http.client.HTTPException):
+            return False, 2
+        finally:
+            if out is not None:
+                try:
+                    out.close()
+                except OSError:
+                    pass
+            try:
+                conn.close()
+            except Exception:
+                pass

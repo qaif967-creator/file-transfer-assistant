@@ -1,0 +1,504 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""T-006: File multi-source fetch, Range resume, atomic publish, priority queue & dedup tests (Windows + Java)."""
+import http.server
+import json
+import socket
+import sys
+import threading
+import time
+import urllib.parse
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import peer_sync
+from _runner import JavaNodeProc, NodeProc, free_port, run_cases
+
+
+class MockPeer:
+    """Configurable real HTTP peer for observing Range headers, download counts and failure modes."""
+
+    def __init__(self, files=None):
+        self.files = dict(files or {})
+        self.modes = {}          # name -> "ok" | "abort_first_half" | "always_500" | "hang_partial"
+        self.delays = {}         # name -> seconds before sending response headers
+        self.abort_pct = 0.5
+        self.hang_sec = 2.0
+        self.lock = threading.Lock()
+        self.log = []            # list of dict {name, range, gk, at}
+        self.served_full = {}    # name -> full-success response count
+        self.finished_at = {}    # name -> timestamp of last full response completion
+
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.0"
+
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_POST(self):
+                ln = int(self.headers.get("Content-Length") or 0)
+                if ln:
+                    self.rfile.read(min(ln, 1024 * 1024))
+                body = b'{"ok":true,"msgs":[],"tombstones":[],"has_more":false,"added":0}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                path = urllib.parse.unquote(self.path.split("?")[0])
+                if not path.startswith("/files/"):
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                name = path[len("/files/"):]
+                rng = self.headers.get("Range")
+                gk = self.headers.get("X-Group-Key")
+                with outer.lock:
+                    outer.log.append({"name": name, "range": rng, "gk": gk, "at": time.time()})
+                    attempt = sum(1 for x in outer.log if x["name"] == name)
+                    data = outer.files.get(name)
+                    mode = outer.modes.get(name, "ok")
+                    delay = outer.delays.get(name, 0.0)
+                    pct = outer.abort_pct
+                    hang = outer.hang_sec
+                if data is None:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if mode == "always_500":
+                    payload = b'{"detail":"mock server failure"}'
+                    self.send_response(500)
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+                if delay > 0:
+                    time.sleep(delay)
+
+                status = 200
+                slice_b = data
+                cr = None
+                if rng and rng.startswith("bytes="):
+                    try:
+                        start = int(rng[6:].split("-")[0] or 0)
+                    except ValueError:
+                        start = -1
+                    if start < 0 or start >= len(data):
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{len(data)}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    status = 206
+                    slice_b = data[start:]
+                    cr = f"bytes {start}-{len(data)-1}/{len(data)}"
+
+                self.send_response(status)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(slice_b)))
+                self.send_header("Accept-Ranges", "bytes")
+                if cr:
+                    self.send_header("Content-Range", cr)
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                try:
+                    if mode == "abort_first_half" and attempt == 1:
+                        cut = max(1, int(len(slice_b) * pct))
+                        self.wfile.write(slice_b[:cut])
+                        self.wfile.flush()
+                        try:
+                            self.connection.shutdown(socket.SHUT_WR)
+                        except OSError:
+                            pass
+                        self.close_connection = True
+                        return
+                    if mode == "hang_partial":
+                        cut = max(1, int(len(slice_b) * 0.3))
+                        self.wfile.write(slice_b[:cut])
+                        self.wfile.flush()
+                        time.sleep(hang)
+                        self.wfile.write(slice_b[cut:])
+                        self.wfile.flush()
+                    else:
+                        self.wfile.write(slice_b)
+                        self.wfile.flush()
+                    with outer.lock:
+                        outer.served_full[name] = outer.served_full.get(name, 0) + 1
+                        outer.finished_at[name] = time.time()
+                except OSError:
+                    pass
+
+        class QuietHTTPServer(http.server.ThreadingHTTPServer):
+            def handle_error(self, request, client_address):
+                pass  # intentional abort tests close sockets mid-transfer
+
+        self.httpd = QuietHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.daemon_threads = True
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def stop(self):
+        try:
+            self.httpd.shutdown()
+            self.httpd.server_close()
+        except Exception:
+            pass
+
+    def requests_for(self, name):
+        with self.lock:
+            return [dict(x) for x in self.log if x["name"] == name]
+
+    def count_get(self, name):
+        return len(self.requests_for(name))
+
+
+def wait_until(desc, pred, timeout=15, interval=0.1):
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        try:
+            v = pred()
+            if v:
+                return v
+            last = v
+        except Exception as e:
+            last = repr(e)
+        time.sleep(interval)
+    raise AssertionError(f"timeout waiting for {desc}; last={last}")
+
+
+def fmsg(mid, fid, sn, size, origin_id="originPeer"):
+    return {
+        "id": mid, "type": "file", "file_id": fid, "saved_name": sn,
+        "filename": sn, "size": size, "content": "", "sender_id": "src",
+        "origin_id": origin_id, "lamport": 1, "ts": int(time.time()),
+    }
+
+
+def register_peer_and_push(node, peer_id, peer_port, msgs, platform="windows"):
+    body = {
+        "proto": 1, "msgs": msgs, "tombstones": [], "stars": [],
+        "from": {"id": peer_id, "name": peer_id, "port": peer_port, "platform": platform},
+    }
+    st, _, res, raw = node.jreq("POST", "/api/sync/push", body=body)
+    assert st == 200, f"push to node failed {st}: {raw[:200]}"
+    return res
+
+
+# ================= Windows tests =================
+
+def T006_win_multi_source_fallback_when_origin_offline():
+    data = b"W-MULTI-SOURCE-BYTES" * 5000
+    sn = "w_multi_src.bin"
+    m2 = MockPeer({sn: data}).start()
+    dead_origin_port = free_port()  # nothing listening -> origin node offline
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as w:
+            # Register origin (offline) first, then peer B (online, has file)
+            register_peer_and_push(w, "winOriginDead", dead_origin_port, [], "windows")
+            m = fmsg("wmsg-multi", "wfid-multi", sn, len(data), origin_id="winOriginDead")
+            register_peer_and_push(w, "winPeerB", m2.port, [m], "windows")
+
+            def arrived():
+                p = w.dir / "ReceivedFiles" / sn
+                return p.is_file() and p.read_bytes() == data
+            wait_until("Windows receiver downloads from peer B when origin offline", arrived, timeout=20)
+            assert m2.count_get(sn) >= 1, "fallback source M2 never received GET"
+            reqs = m2.requests_for(sn)
+            assert all(r["gk"] == w.group_key for r in reqs), f"missing/wrong group key on file fetch: {reqs[:2]}"
+            st, _, fs, _ = w.jreq("GET", "/api/file_states")
+            assert st == 200 and fs.get("wfid-multi") == "local_ready", f"file state not local_ready: {fs}"
+            # Serving via /files works too
+            assert w.req("GET", f"/files/{sn}")[2] == data
+    finally:
+        m2.stop()
+
+
+def T006_win_download_dedup_same_file_id_5_times():
+    data = bytes((i * 3) % 251 for i in range(120000))
+    sn = "w_dedup_once.bin"
+    m = MockPeer({sn: data})
+    m.delays[sn] = 0.5  # slow stream so 5 pushes overlap in-flight
+    m.start()
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as w:
+            msg = fmsg("wmsg-dedup", "wfid-dedup-1", sn, len(data))
+            for _ in range(5):
+                register_peer_and_push(w, "peerDedup", m.port, [msg], "windows")
+            p = w.dir / "ReceivedFiles" / sn
+            wait_until("file downloaded to local_ready", lambda: p.is_file() and p.stat().st_size == len(data)
+                       and w.jreq("GET", "/api/file_states")[2].get("wfid-dedup-1") == "local_ready", timeout=20)
+            time.sleep(1.5)
+            # Also push again after completion
+            register_peer_and_push(w, "peerDedup", m.port, [msg], "windows")
+            time.sleep(0.8)
+            assert m.count_get(sn) == 1, f"file_id downloaded more than once ({m.count_get(sn)} times): {m.requests_for(sn)}"
+            rec = json.loads((w.dir / "node_files.json").read_text(encoding="utf-8"))
+            assert "wfid-dedup-1" in rec and rec["wfid-dedup-1"]["state"] == "local_ready" and rec["wfid-dedup-1"]["size"] == len(data)
+    finally:
+        m.stop()
+
+
+def T006_win_range_resume_from_half_part():
+    data = bytes((i * 13 + 7) % 251 for i in range(160000))
+    sn = "w_resume_half.bin"
+    m = MockPeer({sn: data})
+    m.modes[sn] = "abort_first_half"  # first GET sends 50% then closes socket cleanly
+    m.start()
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as w:
+            msg = fmsg("wmsg-resume", "wfid-resume-1", sn, len(data))
+            register_peer_and_push(w, "peerResume", m.port, [msg], "windows")
+            p = w.dir / "ReceivedFiles" / sn
+            wait_until("resumed download completes with exact bytes", lambda: p.is_file() and p.read_bytes() == data, timeout=25)
+            reqs = m.requests_for(sn)
+            assert len(reqs) >= 2, f"expected at least 2 GETs for resume, got {len(reqs)}"
+            assert reqs[0]["range"] is None, f"first request unexpectedly had Range {reqs[0]['range']}"
+            ranged = [r["range"] for r in reqs[1:] if r["range"]]
+            assert ranged and ranged[0].startswith("bytes="), f"no Range header sent on retry: {reqs}"
+            offset = int(ranged[0][6:].split("-")[0])
+            assert 0 < offset < len(data), f"resume offset should be within (0, size), got {offset}"
+            # After successful atomic rename no leftover .part for this file
+            assert not list((w.dir / "ReceivedFiles").glob(f"{sn}*.part")), "leftover .part after successful publish"
+    finally:
+        m.stop()
+
+
+def T006_win_atomic_part_no_partial_final_file():
+    data = bytes((i % 251) for i in range(200000))
+    sn = "w_atomic_partial.bin"
+    m = MockPeer({sn: data})
+    m.modes[sn] = "hang_partial"  # writes 30%, sleeps hang_sec, then sends remainder
+    m.hang_sec = 2.5
+    m.start()
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as w:
+            msg = fmsg("wmsg-atomic", "wfid-atomic-1", sn, len(data))
+            register_peer_and_push(w, "peerAtomic", m.port, [msg], "windows")
+            recv_dir = w.dir / "ReceivedFiles"
+            part_glob = f"{sn}*.part"
+            # Wait until .part has >0 bytes while still in hang phase
+            wait_until("part file receiving bytes mid-transfer", lambda: any(f.stat().st_size > 0 for f in recv_dir.glob(part_glob)), timeout=10)
+            final_path = recv_dir / sn
+            assert not final_path.exists(), f"official final file exposed before complete! {final_path}"
+            # Wait until complete -> atomic rename appears with full exact bytes and .part removed
+            wait_until("final file atomically published", lambda: final_path.is_file() and final_path.read_bytes() == data, timeout=15)
+            assert not list(recv_dir.glob(part_glob)), ".part not cleaned after atomic publish"
+    finally:
+        m.stop()
+
+
+def T006_win_priority_user_tap_first():
+    sn_a, sn_b, sn_u = "w_prio_slow_a.bin", "w_prio_slow_b.bin", "w_prio_urgent.bin"
+    m = MockPeer({sn_a: b"A" * 50000, sn_b: b"B" * 50000, sn_u: b"U" * 20000})
+    m.delays[sn_a] = 3.5
+    m.delays[sn_b] = 3.5
+    m.delays[sn_u] = 0.1
+    m.start()
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as w:
+            ma = fmsg("wmsg-pa", "wfid-pa", sn_a, 50000)
+            mb = fmsg("wmsg-pb", "wfid-pb", sn_b, 50000)
+            mu = fmsg("wmsg-pu", "wfid-pu", sn_u, 20000)
+            register_peer_and_push(w, "peerPrio", m.port, [ma], "windows")
+            register_peer_and_push(w, "peerPrio", m.port, [mb], "windows")
+            register_peer_and_push(w, "peerPrio", m.port, [mu], "windows")
+            # Ensure slow A and slow B are occupying background workers
+            wait_until("background slow A downloading", lambda: w.jreq("GET", "/api/file_states")[2].get("wfid-pa") == "downloading", timeout=10)
+            # Push U into background queue by tapping? U was already auto-enqueued behind A/B; user now taps U explicitly.
+            res = w.jreq("POST", "/api/file_fetch", body={"msg_id": "wmsg-pu"})
+            assert res[0] == 200 and res[2].get("ok"), f"file_fetch failed: {res}"
+
+            recv_dir = w.dir / "ReceivedFiles"
+            t0 = time.monotonic()
+            wait_until("urgent tapped file finishes ahead of slow background files",
+                       lambda: (recv_dir / sn_u).is_file() and (recv_dir / sn_u).read_bytes() == b"U" * 20000, timeout=2.5)
+            u_done_in = time.monotonic() - t0
+            fs = w.jreq("GET", "/api/file_states")[2]
+            assert fs.get("wfid-pb") != "local_ready", f"queued background file B should NOT have finished before urgent U: {fs}"
+            assert u_done_in < 2.5, f"urgent file took too long: {u_done_in:.2f}s"
+    finally:
+        m.stop()
+
+
+# ================= Java tests =================
+
+def _j_local_file(n, sn):
+    return n.dir / "files" / sn
+
+
+def T006_java_range_resume_from_half_part():
+    data = bytes((i * 17) % 251 for i in range(90000))
+    sn = "j_resume_half.bin"
+    m = MockPeer({sn: data})
+    m.modes[sn] = "abort_first_half"
+    m.abort_pct = 0.5
+    m.start()
+    try:
+        with JavaNodeProc(group_key="7" * 48, extra_args=["fastRetry"]) as j:
+            msg = fmsg("jmsg-resume", "jfid-resume-1", sn, len(data), origin_id="jPeerResume")
+            register_peer_and_push(j, "jPeerResume", m.port, [msg], "android")
+            p = _j_local_file(j, sn)
+            wait_until("Java file resumes and completes exact bytes", lambda: p.is_file() and p.read_bytes() == data, timeout=20)
+            reqs = m.requests_for(sn)
+            assert len(reqs) >= 2, f"expected resume retry GETs, got {len(reqs)}"
+            assert reqs[0]["range"] is None
+            ranged = [r["range"] for r in reqs[1:] if r["range"] and r["range"].startswith("bytes=")]
+            assert ranged, f"Java retry did not send Range header: {reqs}"
+            off = int(ranged[0][6:].split("-")[0])
+            assert 0 < off < len(data), f"Java resume offset invalid: {off}"
+            fs = j.jreq("GET", "/api/file_states")[2]
+            assert fs.get("jfid-resume-1") == "local_ready"
+    finally:
+        m.stop()
+
+
+def T006_java_multi_source_fallback():
+    data = b"JAVA-MULTI-SOURCE-PAYLOAD-" * 3000
+    sn = "j_multi_fallback.bin"
+    m2 = MockPeer({sn: data}).start()
+    dead_origin = free_port()  # origin offline
+    try:
+        with JavaNodeProc(group_key="8" * 48, extra_args=["fastRetry"]) as j:
+            register_peer_and_push(j, "jOriginOffline", dead_origin, [], "android")
+            msg = fmsg("jmsg-mf", "jfid-mf", sn, len(data), origin_id="jOriginOffline")
+            register_peer_and_push(j, "jPeerHolderB", m2.port, [msg], "android")
+            p = _j_local_file(j, sn)
+            wait_until("Java falls back to holder B when origin offline", lambda: p.is_file() and p.read_bytes() == data, timeout=20)
+            assert m2.count_get(sn) >= 1
+            assert all(r["gk"] == j.group_key for r in m2.requests_for(sn)), "Java file fetch missing X-Group-Key header"
+            assert j.jreq("GET", "/api/file_states")[2].get("jfid-mf") == "local_ready"
+            # Also served via Java node /files after cached locally
+            assert j.req("GET", "/files/" + sn)[2] == data
+    finally:
+        m2.stop()
+
+
+def T006_java_download_dedup_and_priority():
+    dedup_data = bytes((i * 5) % 251 for i in range(100000))
+    m = MockPeer({"j_dedup.bin": dedup_data, "j_s1.bin": b"S1" * 25000, "j_s2.bin": b"S2" * 25000, "j_u.bin": b"UU" * 10000})
+    m.delays["j_dedup.bin"] = 0.6
+    m.delays["j_s1.bin"] = 3.0
+    m.delays["j_s2.bin"] = 3.0
+    m.delays["j_u.bin"] = 0.1
+    m.start()
+    try:
+        with JavaNodeProc(group_key="6" * 48, extra_args=["fastRetry"]) as j:
+            # 1) Dedup: same file_id pushed 5 times while in flight
+            md = fmsg("jmsg-dedup", "jfid-dedup", "j_dedup.bin", len(dedup_data))
+            for _ in range(5):
+                register_peer_and_push(j, "jDedupPeer", m.port, [md], "android")
+            pd = _j_local_file(j, "j_dedup.bin")
+            wait_until("Java dedup download completes", lambda: pd.is_file() and pd.read_bytes() == dedup_data, timeout=20)
+            time.sleep(1.0)
+            assert m.count_get("j_dedup.bin") == 1, f"Java downloaded same file_id {m.count_get('j_dedup.bin')} times"
+
+            # 2) Priority: slow1 occupies Java background thread, slow2 queued behind it; user taps u
+            ms1 = fmsg("jmsg-s1", "jfid-s1", "j_s1.bin", len(m.files["j_s1.bin"]))
+            ms2 = fmsg("jmsg-s2", "jfid-s2", "j_s2.bin", len(m.files["j_s2.bin"]))
+            register_peer_and_push(j, "jSlowPeer", m.port, [ms1], "android")
+            register_peer_and_push(j, "jSlowPeer", m.port, [ms2], "android")
+            # Put u message into store (it auto-queues behind s1/s2 on background queue)
+            mu = fmsg("jmsg-u", "jfid-u", "j_u.bin", len(m.files["j_u.bin"]))
+            register_peer_and_push(j, "jSlowPeer", m.port, [mu], "android")
+            wait_until("Java slow1 downloading on background lane",
+                       lambda: j.jreq("GET", "/api/file_states")[2].get("jfid-s1") == "downloading", timeout=10)
+            st, _, rres, _ = j.jreq("POST", "/api/file_fetch", body={"msg_id": "jmsg-u"})
+            assert st == 200 and rres.get("ok"), f"Java manual fetch failed: {st} {rres}"
+
+            pu = _j_local_file(j, "j_u.bin")
+            t0 = time.monotonic()
+            wait_until("Java urgent user-tapped file downloads immediately on priority lane",
+                       lambda: pu.is_file() and pu.read_bytes() == m.files["j_u.bin"], timeout=2.5)
+            el = time.monotonic() - t0
+            fs = j.jreq("GET", "/api/file_states")[2]
+            assert fs.get("jfid-s2") != "local_ready", f"s2 queued behind slow1 should not be local_ready yet: {fs}"
+            assert el < 2.5
+            time.sleep(4.0)  # let background queue drain to verify promoted task not re-downloaded
+            assert m.count_get("j_u.bin") == 1, f"promoted file re-downloaded by background lane: {m.requests_for('j_u.bin')}"
+    finally:
+        m.stop()
+
+
+def T006_state_enum_all_valid_and_failed_after_retries():
+    valid = set(peer_sync.FILE_STATES)
+    assert valid == {"local_ready", "queued", "downloading", "waiting_peer", "failed"}
+    sn = "j_fail_500.bin"
+    m = MockPeer({sn: b"should-fail-until-fixed"})
+    m.modes[sn] = "always_500"  # reachable HTTP server returning 500 -> retries exhaust -> failed
+    m.start()
+    try:
+        with JavaNodeProc(group_key="5" * 48, extra_args=["fastRetry"]) as j:
+            msg = fmsg("jmsg-fail", "jfid-fail", sn, len(m.files[sn]))
+            register_peer_and_push(j, "jFailPeer", m.port, [msg], "android")
+            seen_states = set()
+
+            def reached_failed():
+                fs = j.jreq("GET", "/api/file_states")[2]
+                st = fs.get("jfid-fail")
+                if st:
+                    seen_states.add(st)
+                return st == "failed"
+            wait_until("Java reachable-but-500 source reaches failed after retries", reached_failed, timeout=20)
+            assert seen_states <= valid, f"illegal state enum emitted by Java: {seen_states - valid}"
+            # Must not create a partial official file on failure
+            assert not _j_local_file(j, sn).exists(), "failed download exposed partial official file"
+
+            # Manual retry click resets failed -> queued -> downloads once server fixed
+            m.modes[sn] = "ok"
+            st, _, rres, _ = j.jreq("POST", "/api/file_fetch", body={"msg_id": "jmsg-fail"})
+            assert st == 200 and rres.get("ok"), f"manual retry click failed: {st} {rres}"
+            p = _j_local_file(j, sn)
+            wait_until("manual retry after failed succeeds once server healthy",
+                       lambda: p.is_file() and p.read_bytes() == m.files[sn] and j.jreq("GET", "/api/file_states")[2].get("jfid-fail") == "local_ready",
+                       timeout=15)
+            fs_all = set(j.jreq("GET", "/api/file_states")[2].values())
+            assert fs_all <= valid, f"non-enum state present: {fs_all - valid}"
+    finally:
+        m.stop()
+
+    # Also verify Windows state enum values and failed transition on 500
+    m2 = MockPeer({"w_fail_500.bin": b"fail-data"})
+    m2.modes["w_fail_500.bin"] = "always_500"
+    m2.start()
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as w:
+            mmsg = fmsg("wmsg-fail", "wfid-fail", "w_fail_500.bin", len(m2.files["w_fail_500.bin"]))
+            register_peer_and_push(w, "wFailPeer", m2.port, [mmsg], "windows")
+            seen_w = set()
+
+            def w_failed():
+                fs = w.jreq("GET", "/api/file_states")[2]
+                st = fs.get("wfid-fail")
+                if st:
+                    seen_w.add(st)
+                return st == "failed"
+            wait_until("Windows reachable 500 source enters failed state", w_failed, timeout=20)
+            assert seen_w <= valid, f"illegal Windows file state: {seen_w}"
+            assert not (w.dir / "ReceivedFiles" / "w_fail_500.bin").exists()
+            # User click resets failed and fetches once healthy
+            m2.modes["w_fail_500.bin"] = "ok"
+            w.jreq("POST", "/api/file_fetch", body={"msg_id": "wmsg-fail"})
+            p = w.dir / "ReceivedFiles" / "w_fail_500.bin"
+            wait_until("Windows manual retry succeeds after failed",
+                       lambda: p.is_file() and p.read_bytes() == m2.files["w_fail_500.bin"], timeout=15)
+    finally:
+        m2.stop()
+
+
+CASES = {k: v for k, v in globals().items() if k.startswith("T006_")}
+
+if __name__ == "__main__":
+    run_cases(CASES)

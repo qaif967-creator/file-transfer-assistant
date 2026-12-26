@@ -94,6 +94,7 @@
       "name": "文件上传与多源下载队列（原名防撞、多源回退、单设备去重）",
       "status": "partial",
       "existing_tests": [
+        "tests/test_file_transfer.py",
         "tests/test_java_server.py"
       ],
       "task_ids": [
@@ -106,7 +107,9 @@
       "id": "D-09",
       "name": "断点续传与原子落盘（Range 206/416、.part 续传、MediaStore IS_PENDING）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_file_transfer.py"
+      ],
       "task_ids": [
         "T-006",
         "T-007"
@@ -116,7 +119,9 @@
       "id": "D-10",
       "name": "文件状态与进度反馈（五态枚举、recv_progress/file_ready、优先队列）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_file_transfer.py"
+      ],
       "task_ids": [
         "T-006",
         "T-008"
@@ -261,7 +266,9 @@
     },
     "R-07": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_file_transfer.py"
+      ],
       "task_ids": [
         "T-006",
         "T-009"
@@ -269,7 +276,9 @@
     },
     "R-08": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_file_transfer.py"
+      ],
       "task_ids": [
         "T-006",
         "T-007"

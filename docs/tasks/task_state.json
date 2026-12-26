@@ -1,7 +1,7 @@
 {
   "version": "1.7.0",
   "prd_version": "3.0.0",
-  "updated_at": 1798309500350,
+  "updated_at": 1798310501232,
   "tasks": [
     {
       "id": "T-001",
@@ -1131,7 +1131,17 @@
         "T-005"
       ],
       "read_first_files": [
-        "app.py"
+        "app.py",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java"
       ],
       "allowed_files": [
         "peer_sync.py",
@@ -1141,7 +1151,8 @@
         "android/src/com/filetransfer/node/NodeFileAdapter.java",
         "tests/java/NodeTransferTestMain.java",
         "tests/test_file_transfer.py",
-        "tests/_runner.py"
+        "tests/_runner.py",
+        "tests/java/NodeServerTestMain.java"
       ],
       "test_cases": [
         {
@@ -1160,15 +1171,56 @@
           ]
         }
       ],
-      "status": "待开发",
+      "status": "待验收",
       "forbidden_files": [
         "docs/archive/**",
         "android/keystore.jks"
       ],
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
+      "change_summary": "实现 Windows FileDownloadManager（独立手动优先通道+2后台线程、file_id 代次与执行锁去重、origin优先多源回退、.part Range 206续传与read1流式、大小校验后os.replace原子发布、五态强校验与waiting_peer/failed分流重试）并接入 app.py /api/file_fetch、/api/file_states 与按需拉取；Java PeerNodeEngine 同步升级为纯Socket精确Content-Length/Range下载与独立 fileHighExecutor 优先通道及file_id锁；MockPeer 测试覆盖双端真实网络行为",
+      "changed_files": [
+        "peer_sync.py",
+        "app.py",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "tests/java/NodeServerTestMain.java",
+        "tests/test_file_transfer.py"
+      ],
+      "impact_check": "关联模块影响检查：上传接口同名防撞与已落盘映射 node_files.json 保持兼容；删除/清理记录不删本地文件；Range 206/416 与既有非Range 200/附件下载头兼容；手动点击下载不清除旧文件；节点离线不阻塞本地发消息。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report>",
+          "at": 1798310219714,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-006/task_1.json",
+          "report_sha256": "cbe0652287259cffdd391003fc568cc8ac362e462f67eff0067466d67870a732"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798310359821,
+          "exit_code": 0,
+          "passed": 58,
+          "failed": 0,
+          "total": 58,
+          "report_path": "docs/tasks/reports/T-006/related_1.json",
+          "report_sha256": "7d178c8a44db886896e5a09a1c6acab7adf39054cf020f910d606bc3880a792f"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798310501120,
+          "exit_code": 0,
+          "passed": 58,
+          "failed": 0,
+          "total": 58,
+          "report_path": "docs/tasks/reports/T-006/full_regression_1.json",
+          "report_sha256": "7d178c8a44db886896e5a09a1c6acab7adf39054cf020f910d606bc3880a792f"
+        }
+      ],
       "evidence": [],
       "blocker_note": "",
       "user_approved": false,
@@ -1181,10 +1233,99 @@
           "at": 1798306865966,
           "by": "ai",
           "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798309596506,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 11 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798310178874,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798310501224,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
         }
       ],
       "created_at": 1798306865966,
-      "updated_at": 1798306865966
+      "updated_at": 1798310501224,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798309596501,
+          "chars": 64142,
+          "sha256": "ff8f5eb63b93f6e9"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798309596501,
+          "chars": 57970,
+          "sha256": "02c161a0935ef01a"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798309596501,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798309596503,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798309596504,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798309596504,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798309596504,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798309596504,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798309596504,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798309596505,
+          "chars": 55285,
+          "sha256": "08a58a08a21433e0"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798309596506,
+          "chars": 59250,
+          "sha256": "5615d6fdfb91e242"
+        }
+      ]
     },
     {
       "id": "T-007",

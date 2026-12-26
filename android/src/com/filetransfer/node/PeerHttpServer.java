@@ -630,6 +630,15 @@ public class PeerHttpServer {
             return HttpResult.json(200, engine.getFileStates());
         }
 
+        if (method.equals("POST") && path.equals("/api/file_fetch")) {
+            byte[] bb = readBodyBytes(in, headers, 65536L);
+            Map<String, Object> body = new HashMap<String, Object>();
+            try { body = LdJson.parseObj(new String(bb, StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+            String st = engine.requestManualFetch(LdJson.str(body, "msg_id", ""), LdJson.str(body, "file_id", ""));
+            if ("not_found".equals(st)) return HttpResult.json(200, mapOf("ok", false, "state", "not_found"));
+            return HttpResult.json(200, mapOf("ok", true, "state", st));
+        }
+
         if (path.equals("/api/background")) {
             if (method.equals("GET")) {
                 File bg = engine.getBgFile();

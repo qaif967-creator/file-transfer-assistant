@@ -79,6 +79,9 @@ public class NodeServerTestMain {
 
         final PeerNodeEngine engine = new PeerNodeEngine(dataDir, adapter, gk, nodeName);
         engine.setDiscoveryConfig(udpPort >= 0, udpPort);
+        if (args.length > 6 && "fastRetry".equals(args[6])) {
+            engine.setFileRetryTimings(800L, 200L);
+        }
         int bound = engine.start(preferredPort);
         System.out.println("READY|" + bound + "|" + engine.getNodeId() + "|" + engine.getGroupKey());
         System.out.flush();
