@@ -1,7 +1,7 @@
 {
   "version": "1.7.0",
   "prd_version": "3.0.0",
-  "updated_at": 1798306865971,
+  "updated_at": 1798307032009,
   "tasks": [
     {
       "id": "T-001",
@@ -61,15 +61,58 @@
           ]
         }
       ],
-      "status": "待开发",
+      "status": "待验收",
       "forbidden_files": [
         "docs/archive/**",
         "android/keystore.jks"
       ],
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
+      "change_summary": "从 app.py 抽离 index.html/app.css/app.js 到 web/ 并外链引用；FastAPI 提供 / 与 /static/{filename} 白名单静态服务（防路径穿越）；支持 LINKDROP_DATA_DIR/LINKDROP_PORT/LINKDROP_SERVER_ONLY 环境隔离；spec 与 build_apk.sh 纳入 web 资源打包",
+      "changed_files": [
+        "web/index.html",
+        "web/app.css",
+        "web/app.js",
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "tests/_runner.py",
+        "tests/test_web_assets.py"
+      ],
+      "impact_check": "关联模块影响检查：默认首页仍返回完整聊天 DOM（chatBox/msgInput 等 id 保留）；原 CSS/JS 内容逐字抽出未改逻辑，node --check 通过；/api/history 与 WS 未改动；新增环境变量不设时默认值与原行为完全一致。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307018306,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-001/task_1.json",
+          "report_sha256": "0d2cd959950e9ab4a08e5adf758c53d64a96c77f1676ff0d7873f20286e4e676"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307025102,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-001/related_1.json",
+          "report_sha256": "0d2cd959950e9ab4a08e5adf758c53d64a96c77f1676ff0d7873f20286e4e676"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307031897,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-001/full_regression_1.json",
+          "report_sha256": "0d2cd959950e9ab4a08e5adf758c53d64a96c77f1676ff0d7873f20286e4e676"
+        }
+      ],
       "evidence": [],
       "blocker_note": "",
       "user_approved": false,
@@ -82,10 +125,57 @@
           "at": 1798306865966,
           "by": "ai",
           "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798306881024,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 4 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798306991894,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798307032002,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
         }
       ],
       "created_at": 1798306865966,
-      "updated_at": 1798306865966
+      "updated_at": 1798307032002,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798306881022,
+          "chars": 307899,
+          "sha256": "090cd838b868c5f7"
+        },
+        {
+          "file": "文件传输助手.spec",
+          "at": 1798306881023,
+          "chars": 1821,
+          "sha256": "d1344a10d48968f0"
+        },
+        {
+          "file": "build_apk.sh",
+          "at": 1798306881023,
+          "chars": 4532,
+          "sha256": "25cd2d644e7dfb8d"
+        },
+        {
+          "file": "docs/prd/04_Tech_Architecture_Stack.md",
+          "at": 1798306881024,
+          "chars": 6414,
+          "sha256": "74009f6b020bfc50"
+        }
+      ]
     },
     {
       "id": "T-002",

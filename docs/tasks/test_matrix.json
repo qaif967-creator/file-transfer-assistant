@@ -6,7 +6,9 @@
       "id": "D-01",
       "name": "聊天主界面与导航入口（默认首页、搜索/收藏/更多/二维码入口、草稿与滚动保持）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_web_assets.py"
+      ],
       "task_ids": [
         "T-001",
         "T-008"
@@ -147,7 +149,9 @@
       "id": "D-15",
       "name": "看图预览、搜索与收藏体验（弹簧预览入口、气泡复刻、定位原文）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_web_assets.py"
+      ],
       "task_ids": [
         "T-001",
         "T-008"
@@ -168,7 +172,9 @@
   "requirement_coverage": {
     "R-01": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_web_assets.py"
+      ],
       "task_ids": [
         "T-001",
         "T-010"

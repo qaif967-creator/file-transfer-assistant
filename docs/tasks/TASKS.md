@@ -6,7 +6,7 @@
 
 | 任务 | 标题 | 里程碑 | 优先级 | 需求 | 状态 | 依赖 | 变更文件 | 测试证据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| T-001 | 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包 | M1 | P0 | R-01 | 待开发 | — | 0 个 | — |
+| T-001 | 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包 | M1 | P0 | R-01 | 待验收 | — | 8 个 | task:9/9(exit=0)；related:9/9(exit=0)；full_regression:9/9(exit=0) |
 | T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待开发 | T-001 | 0 个 | — |
 | T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待开发 | T-002 | 0 个 | — |
 | T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待开发 | T-002, T-003 | 0 个 | — |
@@ -20,13 +20,13 @@
 ## 任务详情（验收标准与绑定用例）
 
 ### T-001 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-01；AC：AC-01, AC-02
 - 改前必读：app.py, 文件传输助手.spec, build_apk.sh, docs/prd/04_Tech_Architecture_Stack.md
 - 允许修改：web/index.html, web/app.css, web/app.js, app.py, 文件传输助手.spec, build_apk.sh, tests/_runner.py, tests/test_web_assets.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 修改说明：从 app.py 抽离 index.html/app.css/app.js 到 web/ 并外链引用；FastAPI 提供 / 与 /static/{filename} 白名单静态服务（防路径穿越）；支持 LINKDROP_DATA_DIR/LINKDROP_PORT/LINKDROP_SERVER_ONLY 环境隔离；spec 与 build_apk.sh 纳入 web 资源打包
+- 关联影响检查：关联模块影响检查：默认首页仍返回完整聊天 DOM（chatBox/msgInput 等 id 保留）；原 CSS/JS 内容逐字抽出未改逻辑，node --check 通过；/api/history 与 WS 未改动；新增环境变量不设时默认值与原行为完全一致。
+- 变更清单：web/index.html, web/app.css, web/app.js, app.py, 文件传输助手.spec, build_apk.sh, tests/_runner.py, tests/test_web_assets.py
   - [unit] `tests/test_web_assets.py`：T001_extract_files_exist_non_empty, T001_css_js_split_complete, T001_node_syntax_check_ok
   - [integration] `tests/test_web_assets.py`：T001_index_html_served_200, T001_static_css_js_200_mime, T001_static_traversal_404, T001_missing_static_404
   - [static] `tests/test_web_assets.py`：T001_spec_and_apk_script_pack_web, T001_index_no_inline_megabyte_script

@@ -19,6 +19,10 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('pythonnet')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
+# 前端页面与静态资源目录（index.html / app.css / app.js），打包后位于 _MEIPASS/web
+datas += [('web', 'web')]
+hiddenimports += ['peer_sync']
+
 
 a = Analysis(
     ['app.py'],

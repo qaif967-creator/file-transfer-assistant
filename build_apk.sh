@@ -11,7 +11,7 @@ ANDROID_JAR=$SDK/platforms/android-34/android.jar
 OUT=$ROOT/android/build_out
 JAVA="$JDK/bin/java.exe"
 JAVAC="$JDK/bin/javac.exe"
-APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.6.7_Android.apk}"
+APK_OUT="${APK_OUT:-$ROOT/dist/LinkDrop_v1.7.0_Android.apk}"
 ZXING_AAR="$ROOT/android/libs/zxing-android-embedded.aar"
 ZXING_JAR="$ROOT/android/libs/zxing-core.jar"
 ZXING_DIR="$OUT/zxing-aar"
@@ -88,7 +88,18 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED
     for item in zin.infolist():
         zout.writestr(item, zin.read(item.filename))
     zout.write(dex, "classes.dex")
-print("[5/6] wrote", dst)
+    # 把共享前端 web/ 目录打进 APK assets/web/，供安卓本机节点通过 AssetManager 提供页面
+    web_root = os.path.join(root, "web")
+    web_count = 0
+    for dirpath, _, filenames in os.walk(web_root):
+        for fn in sorted(filenames):
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, web_root).replace(os.sep, "/")
+            zout.write(full, "assets/web/" + rel)
+            web_count += 1
+    if web_count == 0:
+        raise RuntimeError("web/ directory is empty; cannot package frontend into APK")
+print("[5/6] wrote", dst, "with web assets:", web_count)
 PY
 
 echo "[6/6] 对齐并签名"
