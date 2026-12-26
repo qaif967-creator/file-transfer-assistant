@@ -12,6 +12,10 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    # 自检脚本会打印中文：CI 控制台默认 cp1252，直接跑会 UnicodeEncodeError（v1.6.6~v1.6.7 四次全红的根因）
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: '1'
 
     steps:
       - name: Checkout
@@ -26,7 +30,7 @@ jobs:
       - name: Install Python deps
         run: |
           python -m pip install --upgrade pip
-          pip install fastapi uvicorn websockets pywebview pyinstaller python-multipart
+          pip install -r requirements.txt
 
       - name: Build EXE
         run: python -m PyInstaller --noconfirm 文件传输助手.spec
@@ -98,7 +102,7 @@ jobs:
               sys.exit(1)
 
           print('包内 Python 模块数: %d' % len(names))
-          required = ['python_multipart', 'python_multipart.exceptions', 'fastapi', 'uvicorn', 'websockets', 'webview']
+          required = ['python_multipart', 'python_multipart.exceptions', 'fastapi', 'uvicorn', 'websockets', 'webview', 'qrcode', 'pythonnet', 'clr']
           missing = []
           for m in required:
               ok = m in names
@@ -120,7 +124,13 @@ jobs:
         shell: pwsh
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
+          if (-not $env:KS_PASS -or -not $env:KEY_PASS) {
+            Write-Host "::error::未配置 ANDROID_KS_PASS / ANDROID_KEY_PASS，APK 无法签名"
+            exit 1
+          }
           $path = Join-Path $env:GITHUB_WORKSPACE 'android\keystore.jks'
           if ($env:KEYSTORE_B64) {
             [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:KEYSTORE_B64))
@@ -134,8 +144,8 @@ jobs:
         shell: bash
         env:
           ROOT: ${{ github.workspace }}
-          KS_PASS: ${{ secrets.ANDROID_KS_PASS || 'android' }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS || 'android' }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
           KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS || 'filetransfer' }}
           PYTHONIOENCODING: utf-8
         run: |

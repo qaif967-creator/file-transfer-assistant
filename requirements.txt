@@ -1,0 +1,12 @@
+# LinkDrop 电脑端依赖（Python 3.13，与 CI 一致）
+# 版本取自本地验证过的打包环境（build/ 内上一次成功 EXE 所装版本），升级前先本地打包回归
+fastapi==0.168.0
+uvicorn==0.56.0
+websockets==17.4
+pywebview==6.2.1
+python-multipart==0.0.34
+qrcode==8.2
+# Windows 桌面能力（拖拽出文件、复制图片到剪贴板）依赖 .NET 桥，非 Windows 不装
+pythonnet==3.2.1 ; sys_platform == "win32"
+# 打包工具（构建 EXE 用，CI 同样从这里安装）
+pyinstaller==6.22.3

@@ -93,9 +93,12 @@ PY
 
 echo "[6/6] 对齐并签名"
 KEYSTORE="${KEYSTORE:-$ROOT/android/keystore.jks}"
-KS_PASS="${KS_PASS:-android}"
-KEY_PASS="${KEY_PASS:-android}"
 KS_ALIAS="${KS_ALIAS:-filetransfer}"
+# 签名口令只从环境变量读取（本机构建）或 GitHub Secrets（云端构建），不写进任何入库文件
+if [ -z "${KS_PASS:-}" ] || [ -z "${KEY_PASS:-}" ]; then
+  echo "错误：缺少签名口令。请设置环境变量 KS_PASS 与 KEY_PASS 后再构建（alias 默认 $KS_ALIAS）" >&2
+  exit 1
+fi
 
 # apksigner(Java) 在 Windows 上遇到含中文的路径会报 Bad pathname：
 # 统一先签名到纯 ASCII 的临时文件，再用 shell 复制成中文名正式产物。

@@ -3,6 +3,11 @@ dist/
 build/
 uploads/
 history.json
+history.json.bak
+history.json.tmp
+chat_bg.jpg
+ReceivedFiles/
+*.part
 *.log
 启动日志.txt
 

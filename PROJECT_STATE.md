@@ -11,7 +11,7 @@ build_apk.sh               手工 APK 构建（aapt2 → javac → d8 → zipali
 app_icon.ico               EXE 图标
 android/
   AndroidManifest.xml      权限、Provider、enableOnBackInvokedCallback
-  keystore.jks             固定签名密钥（alias=filetransfer，密码 android）
+  keystore.jks             固定签名密钥（alias=filetransfer；口令不入库，只存环境变量 KS_PASS/KEY_PASS 与 GitHub Secrets）
   src/com/filetransfer/app/
     MainActivity.java      WebView 壳、UDP 发现、分享入口、公共目录直存、桥接口
     DownloadProvider.java  把本地/公共目录文件以 content:// 交给系统
@@ -704,3 +704,28 @@ python -m PyInstaller 文件传输助手.spec --noconfirm
 - Android：`dist/LinkDrop_v1.6.7_Android.apk`，423,541 字节，SHA-256 `17E3AACA06B12EAFF849CB7D5C6DC8FACE19A702A59BC456EE482ACB2819CD79`。
 - 发布：本地提交后推送 `origin/main`，`gh release create v1.6.7` 上传 EXE/APK Assets。
 - 未做真机复测：安装 `LinkDrop_v1.6.7_Android.apk` 后重点验证电脑拖文件、手机停在搜索/收藏页也能几秒内自动接收并点击秒开，以及开图时顶部胶囊不再缩放。
+
+## 第二十四轮改动（第一步加固：可靠性与安全止血，2026-12-26，未发版）
+
+### 背景
+- 全面代码评审后按"第一步：止血"执行；定位为家用场景，设备配对等第二步安全项暂不做。
+- 评审实测发现：历史记录读取失败一次（如文件被杀毒/同步盘占用抛 PermissionError）后，`append_message` 会把"空列表"写回，全部消息被清成 1 条——已用原函数复现。
+
+### 修复内容
+1. **历史记录保护（app.py）**：`load_history` 主文件读不了自动回退 `history.json.bak`；两者都读不了抛异常拒绝写入，绝不把"读不了"当空历史返回；`save_history` 替换前把可解析的主文件留成 `.bak`（坏文件不许毁掉好备份），写失败抛异常而不是静默丢消息；主文件损坏时下一次写入自动用备份内容自愈。
+2. **CI 修复（release.yml）**：v1.6.6 起 4 次运行全红，根因是自检脚本在 cp1252 控制台打印中文触发 `UnicodeEncodeError`（EXE 其实已打好，但 APK/上传/Release 全没跑）。作业级加 `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`；依赖安装改用 `requirements.txt`（此前 CI 从未装过 `qrcode`/`pythonnet`，云端打的 EXE 二维码和拖拽功能一直是坏的）；自检必需模块清单补 `qrcode`/`pythonnet`/`clr`。
+3. **签名口令不再入库**：`build_apk.sh` 删除默认口令（缺环境变量 `KS_PASS`/`KEY_PASS` 直接报错退出）；`release.yml` 删除 `'android'` 兜底并在 Restore keystore 步骤校验 Secrets；PROJECT_STATE 中的口令记录删除。keystore 口令已用 keytool 更换（PKCS12，密钥与证书不变，已装 APK 可覆盖升级），新口令写入 GitHub Secrets `ANDROID_KS_PASS`/`ANDROID_KEY_PASS`，本机备份在 `D:\Files\00_收件箱\LinkDrop_签名密钥口令_2026-12-26.txt`；旧口令随 git 历史已公开视为作废，旧口令密钥备份在 `D:\Files\90_归档\LinkDrop_keystore_旧口令备份_20261226\`。
+4. **get_lan_ip 缓存 10 秒（app.py）**：发现线程不再每秒起一个 ipconfig 子进程（实测单次约 50-70ms）；`/api/info`、`/api/qrcode` 传 `force_refresh=True` 拿实时值，换 Wi-Fi 后广播最多延迟一个 TTL 自动跟上。
+5. **端口被占快速失败（app.py）**：先关掉 TCP 探测连接再发 HTTP 探测（否则单线程占用者会被空连接卡死）；`_describe_port_occupier` 探测 `127.0.0.1:PORT/api/info` 区分"另一个 LinkDrop"与"其他程序"，均立即置 `SERVER_FAILED` 弹窗，不再干等 20 秒；探测失败写日志不静默。
+6. **杂项**：`.gitignore` 补 `history.json.bak/.tmp`、`chat_bg.jpg`、`ReceivedFiles/`、`*.part`；README 构建/签名说明同步。
+
+### 验证
+- `py_compile` 通过；release.yml YAML 解析通过；`bash -n build_apk.sh` 通过。
+- 验证脚本 33 项全部通过（Playwright 未用，直接 import app + 真实 uvicorn + WebSocket 客户端）：
+  - 历史保护 9 项：正常追加/备份滚动/损坏且无备份拒绝写入且文件未动/损坏有备份自动回退/下一次写入自愈/目录模拟占用回退/备份也没了抛异常。
+  - IP 缓存 5 项：冷启动 53-68ms 走探测、热路径 <0.01ms、force_refresh 与 TTL 过期重算。
+  - 端口占用 4 项：非 LinkDrop 占用 <3s 失败且提示"被其他程序占用"、LinkDrop 占用提示"已有实例在运行"。
+  - 真实服务端到端 15 项：GET /、/api/info、/api/qrcode（SVG）、/api/text→/api/history、multipart 上传原名保存→/files 原样下载→删除含文件、after_seq 增量、/api/clear、WebSocket 注册收设备表/文字广播/入历史。
+- requirements.txt 的 dry-run 解析因本时段代理与直连均不可达 PyPI 未跑成；锁定版本全部取自上次成功打包环境的 dist-info（即"已共存在 3.13 并打出可用 EXE"的实证），网络恢复后可补跑，CI 安装步骤兜底。
+- 新口令试签 `android/build_out/app-aligned.apk` 成功，`apksigner verify` 证书 SHA-256 与原密钥一致（b2dc7816…）。
+

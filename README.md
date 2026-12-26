@@ -41,10 +41,12 @@ android/
     MainActivity.java      WebView 壳、UDP 发现、分享入口、公共目录直存、桥接口
     DownloadProvider.java  把本地/公共目录文件以 content:// 交给系统
 PROJECT_STATE.md           详细项目状态与历次改动记录
+requirements.txt           Python 依赖清单（CI 与本地构建共用，版本与验证过的打包环境一致）
 ```
 
 > 签名密钥 `android/keystore.jks`、构建产物 `dist/`、运行数据 `uploads/`、`history.json`
-> 等已在 `.gitignore` 中排除，不进入仓库。
+> 及其备份（`.bak`/`.tmp`）、聊天背景 `chat_bg.jpg`、`ReceivedFiles/` 等已在 `.gitignore`
+> 中排除，不进入仓库。签名口令只存环境变量（本机）与 GitHub Secrets（云端），不写入任何文件。
 
 ---
 
@@ -78,7 +80,7 @@ PROJECT_STATE.md           详细项目状态与历次改动记录
 ### Windows EXE（PyInstaller onefile）
 
 ```bash
-pip install fastapi uvicorn websockets pywebview pyinstaller
+pip install -r requirements.txt
 python -m PyInstaller --noconfirm 文件传输助手.spec
 # 产物：dist/LinkDrop_v1.6.7_Windows.exe
 ```
@@ -89,6 +91,7 @@ python -m PyInstaller --noconfirm 文件传输助手.spec
 bash build_apk.sh
 # 需要 aapt2 / javac / d8 / zipalign / apksigner（Android SDK 34 + JDK 17）
 # 扫码依赖已内置在 android/libs/，无需 Gradle
+# 签名口令通过环境变量 KS_PASS / KEY_PASS 提供（GitHub Actions 用同名 Secrets），脚本不再内置默认口令
 # 产物：dist/LinkDrop_v1.6.7_Android.apk
 ```
 

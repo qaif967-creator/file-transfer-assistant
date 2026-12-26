@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import uuid
 import webbrowser
 import zlib
@@ -65,6 +66,7 @@ def log(msg):
 
 
 SERVER_READY = threading.Event()
+SERVER_FAILED = threading.Event()   # 服务起不来（端口被占等）时置位，界面线程不必干等超时
 SERVER_ERROR = []
 
 
@@ -135,8 +137,12 @@ def _ip_score(section: str, ip: str) -> int:
     return score
 
 
-def get_lan_ip() -> str:
-    """选择手机能访问的真实局域网地址，不再被代理 fake-ip 网卡误导。"""
+_LAN_IP_TTL = 10.0          # 缓存时长（秒）：发现线程每秒都要 IP，不能每次都起 ipconfig 子进程
+_lan_ip_cache = {"ip": None, "ts": 0.0}
+_lan_ip_lock = threading.Lock()
+
+
+def _get_lan_ip_uncached() -> str:
     candidates = _interface_ipv4()
     if candidates:
         section, ip = max(candidates, key=lambda item: _ip_score(*item))
@@ -153,6 +159,25 @@ def get_lan_ip() -> str:
     except Exception:
         pass
     return "127.0.0.1"
+
+
+def get_lan_ip(force_refresh: bool = False) -> str:
+    """选择手机能访问的真实局域网地址，不再被代理 fake-ip 网卡误导。
+
+    结果缓存 _LAN_IP_TTL 秒：实测 Windows 上一次 ipconfig 子进程约 70ms，
+    发现线程每秒轮询一次太浪费。换 Wi-Fi 后广播最多延迟一个 TTL 自动跟上；
+    二维码、/api/info 这类用户主动触发的调用传 force_refresh=True 拿实时值。
+    """
+    now = time.monotonic()
+    if not force_refresh:
+        with _lan_ip_lock:
+            if _lan_ip_cache["ip"] and now - _lan_ip_cache["ts"] < _LAN_IP_TTL:
+                return _lan_ip_cache["ip"]
+    ip = _get_lan_ip_uncached()
+    with _lan_ip_lock:
+        _lan_ip_cache["ip"] = ip
+        _lan_ip_cache["ts"] = time.monotonic()
+    return ip
 
 
 def _broadcast_targets(ip: str):
@@ -185,32 +210,72 @@ def discovery_beacon():
 _history_lock = threading.Lock()
 
 
+def _load_history_file(path: Path):
+    """读单个历史文件并校验；不存在或损坏返回 None，原因写日志。"""
+    if not path.exists():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        log(f"历史文件读取失败 ({path.name}): {type(e).__name__}: {e}")
+        return None
+    try:
+        messages = json.loads(text)
+        if not isinstance(messages, list):
+            raise ValueError("顶层不是数组")
+        return messages
+    except Exception as e:
+        log(f"历史文件解析失败 ({path.name}): {type(e).__name__}: {e}")
+        return None
+
+
 def load_history() -> List[dict]:
-    """读取历史；解析失败要留下可诊断信息，不能把坏文件当成空历史。"""
-    if HISTORY_FILE.exists():
-        try:
-            messages = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
-            if not isinstance(messages, list):
-                raise ValueError("history.json 顶层不是数组")
-            return messages
-        except Exception as e:
-            log(f"历史记录读取失败: {type(e).__name__}: {e}")
-            return []
+    """读取历史：主文件读不了时自动回退 .bak 备份。
+
+    绝不把"读不了"当成空历史返回——调用方拿到空列表会写回，一次文件占用
+    （杀毒/同步盘/编辑器）就能把全部消息清掉，此前实测复现过。主文件和
+    备份都读不了时抛异常，让接口返回错误，等占用解除后自动恢复。
+    """
+    messages = _load_history_file(HISTORY_FILE)
+    if messages is not None:
+        return messages
+    bak = HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak")
+    messages = _load_history_file(bak)
+    if messages is not None:
+        if HISTORY_FILE.exists():
+            log("主历史文件读取失败，本次改从 history.json.bak 备份读取")
+        return messages
+    if HISTORY_FILE.exists() or bak.exists():
+        raise RuntimeError("history.json 与备份均无法读取，拒绝继续写历史以免覆盖数据")
     return []
 
 
 def save_history(messages: List[dict]):
-    """临时文件 + 原子替换，避免进程中断留下半截 JSON。调用方须持锁。"""
+    """临时文件 + 原子替换，避免进程中断留下半截 JSON。调用方须持锁。
+
+    替换前先把主文件留成 .bak，但仅当它当前能正常解析——坏文件不许毁掉好备份。
+    任何一步失败都抛异常，让接口层把错误返回给设备，而不是悄悄丢掉这条消息。
+    """
     tmp = HISTORY_FILE.with_name(HISTORY_FILE.name + ".tmp")
+    bak = HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak")
     try:
         tmp.write_text(
             json.dumps(messages, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        try:
+            if HISTORY_FILE.exists():
+                text = HISTORY_FILE.read_text(encoding="utf-8")
+                json.loads(text)  # 校验是完整 JSON 才配当备份
+                bak.write_text(text, encoding="utf-8")
+        except OSError as e:
+            log(f"历史备份写入失败（继续本次保存）: {type(e).__name__}: {e}")
+        except Exception:
+            pass  # 主文件本身损坏：保留现有备份不动
         os.replace(tmp, HISTORY_FILE)
     finally:
         if tmp.exists():
             try:
-                tmp.unlink()
+                tmp.unlink(missing_ok=True)
             except OSError:
                 pass
 
@@ -579,7 +644,7 @@ async def get_history(after_seq: int = 0):
 
 @app.get("/api/info")
 async def get_info(page: str = ""):
-    ip = get_lan_ip()
+    ip = get_lan_ip(force_refresh=True)  # 手机连的是这里的地址，必须拿实时 IP，不能吃缓存
     if page and page != APP_VERSION:
         log(f"页面版本不一致：手机页面={page}，电脑端={APP_VERSION}（将自动刷新）")
     return {
@@ -648,7 +713,7 @@ async def clear_background(sender_id: str = ""):
 
 @app.get("/api/qrcode")
 async def get_qrcode():
-    url = f"http://{get_lan_ip()}:{PORT}"
+    url = f"http://{get_lan_ip(force_refresh=True)}:{PORT}"
     try:
         import qrcode
         import qrcode.image.svg
@@ -8369,16 +8434,38 @@ return wrap;
 </html>
 """
 
+def _describe_port_occupier() -> str:
+    """端口被占时区分占用者：是另一个 LinkDrop 返回约定短语，否则给通用提示。
+
+    用空 ProxyHandler 绕开系统代理，保证探测的一定是本机端口。
+    """
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://127.0.0.1:{PORT}/api/info", timeout=2) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        if isinstance(data, dict) and data.get("service") == "file-transfer-assistant":
+            return "已有实例在运行"
+    except Exception as e:
+        log(f"探测端口占用者失败: {type(e).__name__}: {e}")
+    return f"端口 {PORT} 被其他程序占用，请关闭占用该端口的程序后重试"
+
+
 def run_server():
     """在后台线程中启动 Web 服务"""
-    # 先检查是否已有实例在运行，避免两个实例同时占用端口
+    # 先检查是否已有实例在运行，避免两个实例同时占用端口。
+    # TCP 探测的连接要在 HTTP 探测之前关掉：单线程式的占用者（以及测试桩）
+    # 会被这条不发数据的连接卡住，导致后面的 /api/info 探测超时。
     try:
         with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
-            SERVER_ERROR.append("已有实例在运行")
-            log(f"端口 {PORT} 已被占用，可能已有一个LinkDrop在运行")
-            return
+            pass
     except OSError:
-        pass
+        pass  # 端口没人监听，继续绑定
+    else:
+        detail = _describe_port_occupier()
+        SERVER_ERROR.append(detail)
+        log(f"端口 {PORT} 已被占用：{detail}")
+        SERVER_FAILED.set()
+        return
 
     sock = None
     # 绑定失败时重试几次（应对端口短暂残留的情况）
@@ -8396,7 +8483,8 @@ def run_server():
                 sock.close()
                 sock = None
             if attempt == 10:
-                SERVER_ERROR.append(str(e))
+                SERVER_ERROR.append(f"端口 {PORT} 绑定失败：{e}")
+                SERVER_FAILED.set()
                 return
             time.sleep(1.5)
 
@@ -8408,11 +8496,19 @@ def run_server():
     except Exception as e:
         log(f"服务运行异常: {type(e).__name__}: {e}")
         SERVER_ERROR.append(str(e))
+        SERVER_FAILED.set()
 
 
 def wait_for_server(timeout: float = 20.0) -> bool:
-    """等待服务就绪信号"""
-    return SERVER_READY.wait(timeout)
+    """等服务就绪信号；收到失败信号立刻返回，不让用户干等满超时。"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if SERVER_READY.is_set():
+            return True
+        if SERVER_FAILED.is_set():
+            return False
+        time.sleep(0.05)
+    return SERVER_READY.is_set()
 
 
 def show_error(text: str):
