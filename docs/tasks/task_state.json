@@ -1,7 +1,7 @@
 {
   "version": "1.7.0",
   "prd_version": "3.0.0",
-  "updated_at": 1798307681718,
+  "updated_at": 1798308815546,
   "tasks": [
     {
       "id": "T-001",
@@ -588,7 +588,9 @@
         "android/src/com/filetransfer/node/LdJson.java",
         "android/src/com/filetransfer/node/PeerStore.java",
         "android/src/com/filetransfer/node/NodeFileAdapter.java",
-        "android/src/com/filetransfer/node/NodeUtil.java"
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java"
       ],
       "allowed_files": [
         "android/src/com/filetransfer/node/PeerHttpServer.java",
@@ -597,7 +599,8 @@
         "android/src/com/filetransfer/node/NodeUtil.java",
         "tests/java/NodeServerTestMain.java",
         "tests/test_java_server.py",
-        "tests/_runner.py"
+        "tests/_runner.py",
+        "tests/test_java_core.py"
       ],
       "test_cases": [
         {
@@ -616,15 +619,91 @@
           ]
         }
       ],
-      "status": "开发中",
+      "status": "待验收",
       "forbidden_files": [
         "docs/archive/**",
         "android/keystore.jks"
       ],
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
+      "change_summary": "实现纯 Java 节点 HTTP+WebSocket 服务器 PeerHttpServer（自定义非贪婪 RewindInputStream 流式 multipart、Range 206/416、RFC6455 WS、群组密钥/回环鉴权、配对限流冷却、zxing SVG 二维码、背景接口）与 PeerNodeEngine（节点配置、票据/6位码、push/pull 双向收敛、15s对账、UDP HMAC 心跳、多源文件拉取与续传、背景同步）；同步修正 test_java_core.py 编译类路径加入 zxing-core.jar",
+      "changed_files": [
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "tests/java/NodeServerTestMain.java",
+        "tests/test_java_server.py",
+        "tests/test_java_core.py",
+        "tests/_runner.py"
+      ],
+      "impact_check": "关联模块影响检查：首次全量回归捕获到 node/ 新增 ZXing 依赖导致 T-002 编译失败（已如实记录测试失败后回开发中修复）；修正 test_java_core 类路径后重跑全套测试。代码均在 node 包与 tests/ 下，不影响 Windows 运行。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report>",
+          "at": 1798308556624,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-004/task_1.json",
+          "report_sha256": "f7368e8a27510f29f815e6613ed173003ef0c5ac078602f35dfb2ded0489fd96"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308593627,
+          "exit_code": 1,
+          "passed": 29,
+          "failed": 10,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/related_1.json",
+          "report_sha256": "3fc8b6c93205bc646d24ce631729de76627aa29512b5ec1afed769c3d4310456"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308631255,
+          "exit_code": 1,
+          "passed": 29,
+          "failed": 10,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/full_regression_1.json",
+          "report_sha256": "3fc8b6c93205bc646d24ce631729de76627aa29512b5ec1afed769c3d4310456"
+        },
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report>",
+          "at": 1798308702450,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-004/task_2.json",
+          "report_sha256": "f7368e8a27510f29f815e6613ed173003ef0c5ac078602f35dfb2ded0489fd96"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308760066,
+          "exit_code": 0,
+          "passed": 39,
+          "failed": 0,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/related_2.json",
+          "report_sha256": "3aa9bb6a50925114b82b1ff80aea08403390198a6c09a08bea0ea627d5e51633"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308815413,
+          "exit_code": 0,
+          "passed": 39,
+          "failed": 0,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/full_regression_2.json",
+          "report_sha256": "3aa9bb6a50925114b82b1ff80aea08403390198a6c09a08bea0ea627d5e51633"
+        }
+      ],
       "evidence": [],
       "blocker_note": "",
       "user_approved": false,
@@ -644,10 +723,45 @@
           "at": 1798307681718,
           "by": "ai",
           "note": "领取任务开始开发（已实际读取 9 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798308547613,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "测试失败",
+          "at": 1798308631257,
+          "by": "ai",
+          "note": "自动化测试未全过，转入测试失败待修复"
+        },
+        {
+          "from": "测试失败",
+          "to": "开发中",
+          "at": 1798308669553,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 11 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798308692694,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798308815540,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
         }
       ],
       "created_at": 1798306865966,
-      "updated_at": 1798307681718,
+      "updated_at": 1798308815540,
       "read_log": [
         {
           "file": "docs/prd/05_Data_API_Tool_Contracts.md",
@@ -702,6 +816,72 @@
           "at": 1798307681718,
           "chars": 12587,
           "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "docs/prd/05_Data_API_Tool_Contracts.md",
+          "at": 1798308669546,
+          "chars": 8324,
+          "sha256": "95e579a9450ed904"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798308669547,
+          "chars": 27110,
+          "sha256": "d31e0b9604aead35"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798308669548,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798308669549,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798308669550,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798308669551,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798308669551,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798308669551,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798308669551,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798308669552,
+          "chars": 55285,
+          "sha256": "08a58a08a21433e0"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798308669552,
+          "chars": 59250,
+          "sha256": "5615d6fdfb91e242"
         }
       ]
     },

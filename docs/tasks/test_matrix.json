@@ -31,7 +31,9 @@
       "id": "D-03",
       "name": "消息唯一编号与实时广播（UUID 去重、WS 收发、client_id 替换）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_java_server.py"
+      ],
       "task_ids": [
         "T-004",
         "T-008"
@@ -54,7 +56,9 @@
       "id": "D-05",
       "name": "无主机节点发现与存活管理（UDP HMAC 心跳、TTL 剔除、自托管在线）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_java_server.py"
+      ],
       "task_ids": [
         "T-004",
         "T-005"
@@ -84,7 +88,9 @@
       "id": "D-08",
       "name": "文件上传与多源下载队列（原名防撞、多源回退、单设备去重）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_java_server.py"
+      ],
       "task_ids": [
         "T-004",
         "T-006",
@@ -115,7 +121,9 @@
       "id": "D-11",
       "name": "设备圈配对与群组密钥鉴权（票据/配对码、Cookie/Header、回环豁免边界、冷却）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_java_server.py"
+      ],
       "task_ids": [
         "T-004",
         "T-005",
@@ -190,7 +198,9 @@
     },
     "R-02": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_java_server.py"
+      ],
       "task_ids": [
         "T-004",
         "T-007",
@@ -199,7 +209,9 @@
     },
     "R-03": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_java_server.py"
+      ],
       "task_ids": [
         "T-004",
         "T-005",

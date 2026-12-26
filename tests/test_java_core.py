@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _runner import REPO, ANDROID_JAR, compile_java, run_cases, run_java_main
+from _runner import REPO, ANDROID_JAR, ZXING_JAR, compile_java, run_cases, run_java_main
 
 JAVA_NAMES = [
     "T002_ldjson_roundtrip_unicode_escape",
@@ -32,7 +32,7 @@ def _ensure_java_ran():
     classes = tmp / "classes"
     src_dir = REPO / "android" / "src" / "com" / "filetransfer" / "node"
     sources = sorted(src_dir.glob("*.java"))
-    rc, out = compile_java(sources, classes, source_level="8")
+    rc, out = compile_java(sources, classes, classpath=ZXING_JAR, source_level="8")
     assert rc == 0, f"javac failed for node core:\n{out}"
     test_classes = tmp / "test-classes"
     rc2, out2 = compile_java([REPO / "tests" / "java" / "NodeCoreTestMain.java"], test_classes, classpath=classes, source_level="8")
@@ -63,7 +63,7 @@ def T002_android_bootclasspath_compile_clean():
     try:
         src_dir = REPO / "android" / "src" / "com" / "filetransfer" / "node"
         sources = sorted(src_dir.glob("*.java"))
-        rc, out = compile_java(sources, tmp, bootclasspath=ANDROID_JAR, source_level="8")
+        rc, out = compile_java(sources, tmp, bootclasspath=ANDROID_JAR, classpath=ZXING_JAR, source_level="8")
         assert rc == 0, f"node core must compile against android.jar (API 24 safe):\n{out}"
         # Also ensure zero android.* imports inside pure Java core sources
         for s in sources:

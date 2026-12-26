@@ -356,7 +356,7 @@ class NodeProc:
 def compile_java(sources, out_dir, bootclasspath=None, classpath=None, source_level="8"):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    cmd = [JAVAC, "-encoding", "UTF-8", "-source", source_level, "-target", source_level]
+    cmd = [JAVAC, "-J-Duser.language=en", "-encoding", "UTF-8", "-source", source_level, "-target", source_level]
     if bootclasspath:
         cmd += ["-bootclasspath", str(bootclasspath)]
     if classpath:
@@ -370,3 +370,145 @@ def run_java_main(main_class, classpath, args=None, timeout=120, cwd=None):
     cmd = [JAVA, "-cp", str(classpath), main_class] + [str(a) for a in (args or [])]
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=str(cwd) if cwd else None)
     return p.returncode, p.stdout, p.stderr
+
+
+ZXING_JAR = str(REPO / "android" / "libs" / "zxing-core.jar")
+_COMPILED_CACHE = {}
+
+
+def compile_node_java(force=False):
+    """Compile pure Java node package once per Python process into a temp classes dir."""
+    if not force and "classes" in _COMPILED_CACHE and Path(_COMPILED_CACHE["classes"]).is_dir():
+        return _COMPILED_CACHE["classes"]
+    tmp = Path(tempfile.mkdtemp(prefix="ld_node_classes_"))
+    classes = tmp / "classes"
+    src_dir = REPO / "android" / "src" / "com" / "filetransfer" / "node"
+    sources = sorted(src_dir.glob("*.java"))
+    rc, out = compile_java(sources, classes, classpath=ZXING_JAR, source_level="8")
+    assert rc == 0, f"javac node core failed:\n{out}"
+    _COMPILED_CACHE["classes"] = str(classes)
+    _COMPILED_CACHE["root"] = str(tmp)
+    return str(classes)
+
+
+def compile_java_test_main(java_file, classpath, force=False):
+    key = "testcls:" + str(java_file)
+    if not force and key in _COMPILED_CACHE:
+        return _COMPILED_CACHE[key]
+    tmp = Path(tempfile.mkdtemp(prefix="ld_testcls_"))
+    rc, out = compile_java([java_file], tmp, classpath=classpath, source_level="8")
+    assert rc == 0, f"javac test main failed ({java_file}):\n{out}"
+    _COMPILED_CACHE[key] = str(tmp)
+    return str(tmp)
+
+
+import queue
+import threading
+
+
+class JavaNodeProc:
+    """Long-running Java PeerNodeEngine process (tests/java/NodeServerTestMain.java)."""
+
+    def __init__(self, data_dir=None, preferred_port=None, group_key=None, node_name="Java节点",
+                 udp_port=-1, main_class="NodeServerTestMain", main_java=None, extra_args=None):
+        self.dir = Path(data_dir) if data_dir else Path(tempfile.mkdtemp(prefix="ld_jnode_"))
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.port = preferred_port or free_port()
+        self.group_key = group_key
+        self.node_name = node_name
+        self.udp_port = udp_port
+        self.main_class = main_class
+        self.main_java = main_java or (REPO / "tests" / "java" / "NodeServerTestMain.java")
+        self.extra_args = list(extra_args or [])
+        self.proc = None
+        self.stderr_path = self.dir / "java_stderr.log"
+        self._stderr_f = None
+        self._q = queue.Queue()
+
+    def start(self, timeout=30):
+        core_classes = compile_node_java()
+        test_classes = compile_java_test_main(self.main_java, f"{core_classes};{ZXING_JAR}")
+        cp = f"{core_classes};{test_classes};{ZXING_JAR}"
+        cmd = [JAVA, "-Dfile.encoding=UTF-8", "-cp", cp, self.main_class,
+               str(self.dir), str(self.port), self.group_key or "-", self.node_name,
+               str(self.udp_port), str(REPO / "web")] + [str(a) for a in self.extra_args]
+        self._stderr_f = open(self.stderr_path, "wb")
+        self.proc = subprocess.Popen(cmd, cwd=str(self.dir), stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=self._stderr_f)
+
+        def reader():
+            try:
+                for line in iter(self.proc.stdout.readline, b""):
+                    self._q.put(line.decode("utf-8", "replace").rstrip("\r\n"))
+            except Exception:
+                pass
+            self._q.put(None)
+
+        threading.Thread(target=reader, daemon=True).start()
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                line = self._q.get(timeout=max(0.05, deadline - time.monotonic()))
+            except queue.Empty:
+                break
+            if line is None:
+                break
+            if line.startswith("READY|"):
+                _, p, nid, gk = line.split("|", 3)
+                self.port = int(p)
+                self.node_id = nid
+                self.group_key = gk
+                return self
+        err = self.stderr_path.read_text(encoding="utf-8", errors="replace")[-3000:] if self.stderr_path.exists() else ""
+        self.stop()
+        raise RuntimeError(f"Java node failed to become READY: {err}")
+
+    def req(self, method, path, body=None, headers=None, timeout=15):
+        return http_req(method, "127.0.0.1", self.port, path, body, headers, timeout=timeout)
+
+    def jreq(self, method, path, body=None, headers=None, timeout=15):
+        return http_json(method, "127.0.0.1", self.port, path, body, headers, timeout=timeout)
+
+    def ws(self, headers=None, timeout=8):
+        return WsClient().connect("127.0.0.1", self.port, "/ws", headers=headers, timeout=timeout)
+
+    def stop(self):
+        try:
+            if self.proc and self.proc.poll() is None:
+                try:
+                    self.proc.stdin.close()
+                except Exception:
+                    pass
+                try:
+                    self.proc.wait(timeout=8)
+                except Exception:
+                    self.proc.terminate()
+                    try:
+                        self.proc.wait(timeout=4)
+                    except Exception:
+                        self.proc.kill()
+                        self.proc.wait(timeout=4)
+        except Exception:
+            pass
+        try:
+            if self.proc and self.proc.stdout:
+                self.proc.stdout.close()
+        except Exception:
+            pass
+        try:
+            if self._stderr_f:
+                self._stderr_f.close()
+        except Exception:
+            pass
+        for _ in range(10):
+            try:
+                shutil.rmtree(self.dir)
+                break
+            except OSError:
+                time.sleep(0.2)
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.stop()

@@ -8,15 +8,15 @@
 | :--- | :--- | :--- | :--- | :--- |
 | D-01 | 聊天主界面与导航入口（默认首页、搜索/收藏/更多/二维码入口、草稿与滚动保持） | partial | tests/test_web_assets.py | T-001, T-008 |
 | D-02 | 本地存储、迁移与备份恢复（字段迁移、原子替换、.bak 回退、双坏拒写） | covered | tests/test_java_core.py, tests/test_win_store.py | T-002, T-003 |
-| D-03 | 消息唯一编号与实时广播（UUID 去重、WS 收发、client_id 替换） | partial | — | T-004, T-008 |
+| D-03 | 消息唯一编号与实时广播（UUID 去重、WS 收发、client_id 替换） | partial | tests/test_java_server.py | T-004, T-008 |
 | D-04 | 逻辑时钟与确定性排序收敛（Lamport 推进、时钟偏移免疫） | covered | tests/test_java_core.py, tests/test_win_store.py | T-002, T-003 |
-| D-05 | 无主机节点发现与存活管理（UDP HMAC 心跳、TTL 剔除、自托管在线） | partial | — | T-004, T-005 |
+| D-05 | 无主机节点发现与存活管理（UDP HMAC 心跳、TTL 剔除、自托管在线） | partial | tests/test_java_server.py | T-004, T-005 |
 | D-06 | 实时推送与幂等合并（push 去重、防循环、无主机互发） | partial | — | T-005, T-009 |
 | D-07 | 离线对账与增量补齐（pull 差集、分页 has_more、重连对账） | partial | — | T-005, T-009 |
-| D-08 | 文件上传与多源下载队列（原名防撞、多源回退、单设备去重） | partial | — | T-004, T-006, T-009 |
+| D-08 | 文件上传与多源下载队列（原名防撞、多源回退、单设备去重） | partial | tests/test_java_server.py | T-004, T-006, T-009 |
 | D-09 | 断点续传与原子落盘（Range 206/416、.part 续传、MediaStore IS_PENDING） | partial | — | T-006, T-007 |
 | D-10 | 文件状态与进度反馈（五态枚举、recv_progress/file_ready、优先队列） | partial | — | T-006, T-008 |
-| D-11 | 设备圈配对与群组密钥鉴权（票据/配对码、Cookie/Header、回环豁免边界、冷却） | partial | — | T-004, T-005, T-008 |
+| D-11 | 设备圈配对与群组密钥鉴权（票据/配对码、Cookie/Header、回环豁免边界、冷却） | partial | tests/test_java_server.py | T-004, T-005, T-008 |
 | D-12 | 删除墓碑与收藏同步（墓碑防复活、星标 LWW、不删本地文件） | partial | tests/test_win_store.py | T-003, T-009 |
 | D-13 | 聊天背景同步与本地兜底（bg_v 比对、跨节点拉取、超限保护） | partial | — | T-005, T-009 |
 | D-14 | 安卓原生壳与前台服务（本机自托管加载、NodeService 保活、扫码入圈路由） | partial | — | T-007 |
@@ -28,8 +28,8 @@
 | 需求 | 状态 | 自动化测试文件 | 负责 任务 |
 | :--- | :--- | :--- | :--- |
 | R-01 | partial | tests/test_web_assets.py | T-001, T-010 |
-| R-02 | partial | — | T-004, T-007, T-009 |
-| R-03 | partial | — | T-004, T-005, T-009 |
+| R-02 | partial | tests/test_java_server.py | T-004, T-007, T-009 |
+| R-03 | partial | tests/test_java_server.py | T-004, T-005, T-009 |
 | R-04 | partial | — | T-005, T-009 |
 | R-05 | covered | tests/test_java_core.py, tests/test_win_store.py | T-002, T-003 |
 | R-06 | covered | tests/test_win_store.py | T-003 |

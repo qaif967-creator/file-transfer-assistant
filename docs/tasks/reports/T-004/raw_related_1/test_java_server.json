@@ -1,0 +1,52 @@
+{
+  "tests": [
+    {
+      "name": "T004_java_server_binds_and_serves_index_and_static",
+      "status": "passed",
+      "duration_s": 2.563
+    },
+    {
+      "name": "T004_java_api_info_peer_platform_android",
+      "status": "passed",
+      "duration_s": 1.671
+    },
+    {
+      "name": "T004_java_ws_text_save_and_broadcast",
+      "status": "passed",
+      "duration_s": 0.297
+    },
+    {
+      "name": "T004_java_upload_multipart_and_serve_file",
+      "status": "passed",
+      "duration_s": 0.422
+    },
+    {
+      "name": "T004_java_sync_push_pull_and_dedup",
+      "status": "passed",
+      "duration_s": 1.172
+    },
+    {
+      "name": "T004_java_pair_ticket_and_code_flow",
+      "status": "passed",
+      "duration_s": 0.438
+    },
+    {
+      "name": "T004_java_non_loopback_401_without_key_and_200_with_key",
+      "status": "passed",
+      "duration_s": 0.515
+    },
+    {
+      "name": "T004_java_range_206_and_416",
+      "status": "passed",
+      "duration_s": 0.391
+    },
+    {
+      "name": "T004_java_android_bootclasspath_compile_clean",
+      "status": "passed",
+      "duration_s": 1.625
+    }
+  ],
+  "passed": 9,
+  "failed": 0,
+  "total": 9
+}

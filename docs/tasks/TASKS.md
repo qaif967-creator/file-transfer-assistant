@@ -9,7 +9,7 @@
 | T-001 | 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包 | M1 | P0 | R-01 | 待验收 | — | 8 个 | task:9/9(exit=0)；related:9/9(exit=0)；full_regression:9/9(exit=0) |
 | T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待验收 | T-001 | 6 个 | task:10/10(exit=0)；related:19/19(exit=0)；full_regression:19/19(exit=0) |
 | T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待验收 | T-002 | 4 个 | task:11/11(exit=0)；related:30/30(exit=0)；full_regression:30/30(exit=0) |
-| T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 开发中 | T-002, T-003 | 0 个 | — |
+| T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待验收 | T-002, T-003 | 8 个 | task:9/9(exit=0)；related:39/39(exit=0)；full_regression:39/39(exit=0) |
 | T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待开发 | T-003, T-004 | 0 个 | — |
 | T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待开发 | T-004, T-005 | 0 个 | — |
 | T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待开发 | T-006 | 0 个 | — |
@@ -53,13 +53,13 @@
   - [integration] `tests/test_win_store.py`：T003_api_info_peer_fields, T003_api_text_and_history_sorted, T003_api_star_and_delete_broadcast_tombstone, T003_delete_batch_and_clear_keep_files
 
 ### T-004 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架
-- 当前状态：开发中（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-02, R-03, R-09；AC：AC-03, AC-17, AC-18
-- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java
-- 允许修改：android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeServerTestMain.java, tests/test_java_server.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java
+- 允许修改：android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeServerTestMain.java, tests/test_java_server.py, tests/_runner.py, tests/test_java_core.py
+- 修改说明：实现纯 Java 节点 HTTP+WebSocket 服务器 PeerHttpServer（自定义非贪婪 RewindInputStream 流式 multipart、Range 206/416、RFC6455 WS、群组密钥/回环鉴权、配对限流冷却、zxing SVG 二维码、背景接口）与 PeerNodeEngine（节点配置、票据/6位码、push/pull 双向收敛、15s对账、UDP HMAC 心跳、多源文件拉取与续传、背景同步）；同步修正 test_java_core.py 编译类路径加入 zxing-core.jar
+- 关联影响检查：关联模块影响检查：首次全量回归捕获到 node/ 新增 ZXing 依赖导致 T-002 编译失败（已如实记录测试失败后回开发中修复）；修正 test_java_core 类路径后重跑全套测试。代码均在 node 包与 tests/ 下，不影响 Windows 运行。
+- 变更清单：android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeServerTestMain.java, tests/test_java_server.py, tests/test_java_core.py, tests/_runner.py
   - [integration] `tests/test_java_server.py`：T004_java_server_binds_and_serves_index_and_static, T004_java_api_info_peer_platform_android, T004_java_ws_text_save_and_broadcast, T004_java_upload_multipart_and_serve_file, T004_java_sync_push_pull_and_dedup, T004_java_pair_ticket_and_code_flow, T004_java_non_loopback_401_without_key_and_200_with_key, T004_java_range_206_and_416, T004_java_android_bootclasspath_compile_clean
 
 ### T-005 Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享
