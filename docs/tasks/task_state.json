@@ -1,7 +1,7 @@
 {
   "version": "1.7.0",
   "prd_version": "3.0.0",
-  "updated_at": 1798312112762,
+  "updated_at": 1798312734001,
   "tasks": [
     {
       "id": "T-001",
@@ -1812,7 +1812,19 @@
         "T-008"
       ],
       "read_first_files": [
-        "app.py"
+        "app.py",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/NodeService.java"
       ],
       "allowed_files": [
         "tests/cluster/ClusterNodeMain.java",
@@ -1839,15 +1851,53 @@
           ]
         }
       ],
-      "status": "待开发",
+      "status": "待验收",
       "forbidden_files": [
         "docs/archive/**",
         "android/keystore.jks"
       ],
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
+      "change_summary": "编写 ClusterNodeMain 独立JVM集群启动器与 test_cross_lang_cluster.py 8项跨语言真实进程E2E：覆盖1Win+2Java并发30条收敛与顺序一致、杀源节点后剩余两端实时续传、Java离线30条删3条自动对账补齐与墓碑同步、双向跨语言文件上传自动落盘字节一致、源离线后从副本节点多源拉取、跨密钥非回环401与UDP隔离、星标LWW与聊天背景双向同步",
+      "changed_files": [
+        "tests/cluster/ClusterNodeMain.java",
+        "tests/test_cross_lang_cluster.py",
+        "tests/_runner.py"
+      ],
+      "impact_check": "关联模块影响检查：未改动生产业务代码（仅复用并增加测试启动器及 _runner JavaNodeProc clean=False 选项），跨语言协议字段在 FastAPI 与 Java PeerHttpServer 间实跑互通；所有进程测试结束关闭 stdin 退出无孤儿进程，全部在独立临时目录执行不碰桌面真实数据。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report>",
+          "at": 1798312317106,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-009/task_1.json",
+          "report_sha256": "b3fae9f764e02eff7d80991526e1665d1ea6982b3128fcb9a5850437a733418b"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798312524776,
+          "exit_code": 0,
+          "passed": 80,
+          "failed": 0,
+          "total": 80,
+          "report_path": "docs/tasks/reports/T-009/related_1.json",
+          "report_sha256": "0a6aa3a705f0bb10fd7ff3c46bc311524a7eeb2fdbd2a8acac3a80f7a21ef3ab"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798312733878,
+          "exit_code": 0,
+          "passed": 80,
+          "failed": 0,
+          "total": 80,
+          "report_path": "docs/tasks/reports/T-009/full_regression_1.json",
+          "report_sha256": "0a6aa3a705f0bb10fd7ff3c46bc311524a7eeb2fdbd2a8acac3a80f7a21ef3ab"
+        }
+      ],
       "evidence": [],
       "blocker_note": "",
       "user_approved": false,
@@ -1860,10 +1910,111 @@
           "at": 1798306865966,
           "by": "ai",
           "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798312178370,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 13 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798312284160,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798312733992,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
         }
       ],
       "created_at": 1798306865966,
-      "updated_at": 1798306865966
+      "updated_at": 1798312733992,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798312178365,
+          "chars": 65915,
+          "sha256": "ae1ebf8bc698c91d"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798312178366,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798312178366,
+          "chars": 12627,
+          "sha256": "fdad4140f308f35f"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798312178367,
+          "chars": 204896,
+          "sha256": "5c64e464f1b9e477"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798312178368,
+          "chars": 53152,
+          "sha256": "2c0905a32155d546"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798312178368,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798312178368,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798312178369,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798312178369,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798312178369,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798312178369,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798312178370,
+          "chars": 9879,
+          "sha256": "9b76bc43687c5a30"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/NodeService.java",
+          "at": 1798312178370,
+          "chars": 3538,
+          "sha256": "37fe2cc3c9882e0e"
+        }
+      ]
     },
     {
       "id": "T-010",

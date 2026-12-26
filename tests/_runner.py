@@ -484,7 +484,8 @@ class JavaNodeProc:
     def ws(self, headers=None, timeout=8):
         return WsClient().connect("127.0.0.1", self.port, "/ws", headers=headers, timeout=timeout)
 
-    def stop(self):
+    def stop(self, clean=True):
+        self._keep_dir = not clean
         try:
             if self.proc and self.proc.poll() is None:
                 try:
@@ -512,6 +513,8 @@ class JavaNodeProc:
                 self._stderr_f.close()
         except Exception:
             pass
+        if getattr(self, "_keep_dir", False):
+            return
         for _ in range(10):
             try:
                 shutil.rmtree(self.dir)

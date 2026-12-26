@@ -14,7 +14,7 @@
 | T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待验收 | T-004, T-005 | 6 个 | task:9/9(exit=0)；related:58/58(exit=0)；full_regression:58/58(exit=0) |
 | T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待验收 | T-006 | 6 个 | task:7/7(exit=0)；related:65/65(exit=0)；full_regression:65/65(exit=0) |
 | T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待验收 | T-007 | 5 个 | task:7/7(exit=0)；related:72/72(exit=0)；full_regression:72/72(exit=0) |
-| T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待开发 | T-008 | 0 个 | — |
+| T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待验收 | T-008 | 3 个 | task:8/8(exit=0)；related:80/80(exit=0)；full_regression:80/80(exit=0) |
 | T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待开发 | T-009 | 0 个 | — |
 
 ## 任务详情（验收标准与绑定用例）
@@ -104,13 +104,13 @@
   - [e2e] `tests/test_ui_e2e.py`：T008_e2e_chat_page_loads_static_and_history, T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept, T008_e2e_invite_modal_shows_qr_and_6digit_code, T008_e2e_join_group_success_and_invalid_code_toast, T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows, T008_e2e_search_fav_and_image_viewer_entry_preserved, T008_e2e_file_status_hints_render_and_no_console_errors
 
 ### T-009 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-02, R-03, R-04, R-07, R-09, R-10；AC：AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-13, AC-18, AC-19, AC-20, AC-23
-- 改前必读：app.py
+- 改前必读：app.py, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/NodeService.java
 - 允许修改：tests/cluster/ClusterNodeMain.java, tests/test_cross_lang_cluster.py, peer_sync.py, app.py, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/PeerHttpServer.java, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 修改说明：编写 ClusterNodeMain 独立JVM集群启动器与 test_cross_lang_cluster.py 8项跨语言真实进程E2E：覆盖1Win+2Java并发30条收敛与顺序一致、杀源节点后剩余两端实时续传、Java离线30条删3条自动对账补齐与墓碑同步、双向跨语言文件上传自动落盘字节一致、源离线后从副本节点多源拉取、跨密钥非回环401与UDP隔离、星标LWW与聊天背景双向同步
+- 关联影响检查：关联模块影响检查：未改动生产业务代码（仅复用并增加测试启动器及 _runner JavaNodeProc clean=False 选项），跨语言协议字段在 FastAPI 与 Java PeerHttpServer 间实跑互通；所有进程测试结束关闭 stdin 退出无孤儿进程，全部在独立临时目录执行不碰桌面真实数据。
+- 变更清单：tests/cluster/ClusterNodeMain.java, tests/test_cross_lang_cluster.py, tests/_runner.py
   - [e2e] `tests/test_cross_lang_cluster.py`：T009_cluster_1py_2java_all_converge_ids_and_order, T009_cluster_kill_origin_remaining_py_and_java_keep_sync, T009_cluster_java_offline_catchup_messages_and_tombstones, T009_cluster_java_sends_text_and_file_py_receives_and_downloads, T009_cluster_py_sends_file_java_downloads_bytes_exact, T009_cluster_multi_source_after_origin_leaves, T009_cluster_cross_key_isolation_and_nonloopback_401, T009_cluster_star_lww_and_background_converge
 
 ### T-010 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归

@@ -70,8 +70,9 @@
     {
       "id": "D-06",
       "name": "实时推送与幂等合并（push 去重、防循环、无主机互发）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
@@ -82,8 +83,9 @@
     {
       "id": "D-07",
       "name": "离线对账与增量补齐（pull 差集、分页 has_more、重连对账）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
@@ -94,8 +96,9 @@
     {
       "id": "D-08",
       "name": "文件上传与多源下载队列（原名防撞、多源回退、单设备去重）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_file_transfer.py",
         "tests/test_java_server.py"
       ],
@@ -149,8 +152,9 @@
     {
       "id": "D-12",
       "name": "删除墓碑与收藏同步（墓碑防复活、星标 LWW、不删本地文件）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_win_store.py"
       ],
       "task_ids": [
@@ -161,8 +165,9 @@
     {
       "id": "D-13",
       "name": "聊天背景同步与本地兜底（bg_v 比对、跨节点拉取、超限保护）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
@@ -199,6 +204,7 @@
       "name": "安全隐私与横切构建检查（密钥不进 UDP/日志、401 覆盖、路径穿越、EXE/APK 签名与资源）",
       "status": "partial",
       "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
@@ -220,9 +226,10 @@
       ]
     },
     "R-02": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
         "tests/test_android_runtime.py",
+        "tests/test_cross_lang_cluster.py",
         "tests/test_java_server.py"
       ],
       "task_ids": [
@@ -232,8 +239,9 @@
       ]
     },
     "R-03": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_java_server.py",
         "tests/test_win_sync.py"
       ],
@@ -244,8 +252,9 @@
       ]
     },
     "R-04": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
@@ -274,8 +283,9 @@
       ]
     },
     "R-07": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_file_transfer.py"
       ],
       "task_ids": [
@@ -295,8 +305,9 @@
       ]
     },
     "R-09": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_ui_e2e.py",
         "tests/test_win_sync.py"
       ],
@@ -307,8 +318,9 @@
       ]
     },
     "R-10": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_java_core.py",
         "tests/test_win_store.py"
       ],
@@ -329,8 +341,9 @@
       ]
     },
     "R-12": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
