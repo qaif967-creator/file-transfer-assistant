@@ -8,8 +8,8 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-001 | 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包 | M1 | P0 | R-01 | 待验收 | — | 8 个 | task:9/9(exit=0)；related:9/9(exit=0)；full_regression:9/9(exit=0) |
 | T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待验收 | T-001 | 6 个 | task:10/10(exit=0)；related:19/19(exit=0)；full_regression:19/19(exit=0) |
-| T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待开发 | T-002 | 0 个 | — |
-| T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待开发 | T-002, T-003 | 0 个 | — |
+| T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待验收 | T-002 | 4 个 | task:11/11(exit=0)；related:30/30(exit=0)；full_regression:30/30(exit=0) |
+| T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 开发中 | T-002, T-003 | 0 个 | — |
 | T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待开发 | T-003, T-004 | 0 个 | — |
 | T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待开发 | T-004, T-005 | 0 个 | — |
 | T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待开发 | T-006 | 0 个 | — |
@@ -42,20 +42,20 @@
   - [unit] `tests/test_java_core.py`：T002_ldjson_roundtrip_unicode_escape, T002_ldjson_reject_truncated, T002_peerstore_dedup_idempotent, T002_tombstone_blocks_late_msg, T002_star_lww_by_star_ts, T002_lamport_order_deterministic_under_skew, T002_lamport_advances_after_remote_50, T002_bak_fallback_and_double_corrupt_refuse, T002_legacy_migration_fields_filled, T002_android_bootclasspath_compile_clean
 
 ### T-003 Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-05, R-06, R-10；AC：AC-11, AC-12, AC-19, AC-20
-- 改前必读：app.py, .gitignore, docs/prd/05_Data_API_Tool_Contracts.md
+- 改前必读：app.py, .gitignore, docs/prd/05_Data_API_Tool_Contracts.md, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java
 - 允许修改：peer_sync.py, app.py, .gitignore, tests/test_win_store.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 修改说明：新增 peer_sync.py（NodeConfig 设备圈密钥/票据/配对码/Lamport 持久化 + HistoryStore 去重并集/墓碑/星标LWW/旧history迁移/.bak回退/双坏拒写/文件映射），app.py 接入存储与 role=peer 信息接口及同步钩子，.gitignore 纳入节点私有文件
+- 关联影响检查：关联模块影响检查：保留 load_history/save_history/append_message 兼容包装；上传、文字、星标、删除、清空、WS 全部改走 HistoryStore 且广播字段向后兼容并附带 lamport/origin_id/star_ts；默认 / 首页与看图/搜索/收藏逻辑未变；clear/delete 绝不删除 ReceivedFiles 文件。
+- 变更清单：peer_sync.py, app.py, .gitignore, tests/test_win_store.py
   - [python_unit] `tests/test_win_store.py`：T003_config_generated_stable, T003_migrate_60_legacy_preserves_ids_and_fills_fields, T003_bak_fallback_on_corrupt_main, T003_double_corrupt_refuses_write, T003_lamport_order_and_clock_advance, T003_tombstone_no_resurrect_and_keeps_disk_file, T003_star_lww_sync_merge
   - [integration] `tests/test_win_store.py`：T003_api_info_peer_fields, T003_api_text_and_history_sorted, T003_api_star_and_delete_broadcast_tombstone, T003_delete_batch_and_clear_keep_files
 
 ### T-004 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架
-- 当前状态：待开发（user_approved=False）
+- 当前状态：开发中（user_approved=False）
 - 关联需求：R-02, R-03, R-09；AC：AC-03, AC-17, AC-18
-- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md
+- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java
 - 允许修改：android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeServerTestMain.java, tests/test_java_server.py, tests/_runner.py
 - 修改说明：—
 - 关联影响检查：—

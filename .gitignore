@@ -5,6 +5,12 @@ uploads/
 history.json
 history.json.bak
 history.json.tmp
+peer_config.json
+tombstones.json
+node_files.json
+node_state.json
+peer_state.json
+peer_config.json.*.tmp
 chat_bg.jpg
 ReceivedFiles/
 *.part

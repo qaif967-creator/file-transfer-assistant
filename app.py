@@ -22,7 +22,9 @@ from urllib.parse import quote
 
 import uvicorn
 from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+
+import peer_sync
 
 # ================= 配置区域 =================
 APP_VERSION = "1.6.7"
@@ -208,88 +210,50 @@ def discovery_beacon():
         time.sleep(1.0)
 
 
-_history_lock = threading.Lock()
+CONFIG = peer_sync.NodeConfig(
+    BASE_DIR,
+    group_key=os.environ.get("LINKDROP_GROUP_KEY") or None,
+    node_name=os.environ.get("LINKDROP_NODE_NAME") or None,
+)
+STORE = peer_sync.HistoryStore(BASE_DIR, CONFIG, platform="windows")
+STORE.load()
+_history_lock = STORE._lock
+
+# 实时同步引擎由 peer_sync.SyncEngine 在 T-005 启动时挂载；未启动时本地功能完全独立可用。
+SYNC_ENGINE = None
 
 
-def _load_history_file(path: Path):
-    """读单个历史文件并校验；不存在或损坏返回 None，原因写日志。"""
-    if not path.exists():
-        return None
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as e:
-        log(f"历史文件读取失败 ({path.name}): {type(e).__name__}: {e}")
-        return None
-    try:
-        messages = json.loads(text)
-        if not isinstance(messages, list):
-            raise ValueError("顶层不是数组")
-        return messages
-    except Exception as e:
-        log(f"历史文件解析失败 ({path.name}): {type(e).__name__}: {e}")
-        return None
+def notify_peers_msg(msg: dict) -> None:
+    if SYNC_ENGINE is not None:
+        SYNC_ENGINE.enqueue_local_message(dict(msg))
+
+
+def notify_peers_tombs(ids) -> None:
+    if SYNC_ENGINE is not None:
+        SYNC_ENGINE.enqueue_tombstones(list(ids))
+
+
+def notify_peers_stars(stars) -> None:
+    if SYNC_ENGINE is not None:
+        SYNC_ENGINE.enqueue_stars(list(stars))
+
+
+def notify_peers_bg(bg_v: str) -> None:
+    if SYNC_ENGINE is not None:
+        SYNC_ENGINE.enqueue_background(str(bg_v or ""))
 
 
 def load_history() -> List[dict]:
-    """读取历史：主文件读不了时自动回退 .bak 备份。
-
-    绝不把"读不了"当成空历史返回——调用方拿到空列表会写回，一次文件占用
-    （杀毒/同步盘/编辑器）就能把全部消息清掉，此前实测复现过。主文件和
-    备份都读不了时抛异常，让接口返回错误，等占用解除后自动恢复。
-    """
-    messages = _load_history_file(HISTORY_FILE)
-    if messages is not None:
-        return messages
-    bak = HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak")
-    messages = _load_history_file(bak)
-    if messages is not None:
-        if HISTORY_FILE.exists():
-            log("主历史文件读取失败，本次改从 history.json.bak 备份读取")
-        return messages
-    if HISTORY_FILE.exists() or bak.exists():
-        raise RuntimeError("history.json 与备份均无法读取，拒绝继续写历史以免覆盖数据")
-    return []
+    """读取合并排序后的完整历史（保留三段保护：主文件 → .bak → 抛错拒写）。"""
+    return STORE.list_messages()
 
 
 def save_history(messages: List[dict]):
-    """临时文件 + 原子替换，避免进程中断留下半截 JSON。调用方须持锁。
-
-    替换前先把主文件留成 .bak，但仅当它当前能正常解析——坏文件不许毁掉好备份。
-    任何一步失败都抛异常，让接口层把错误返回给设备，而不是悄悄丢掉这条消息。
-    """
-    tmp = HISTORY_FILE.with_name(HISTORY_FILE.name + ".tmp")
-    bak = HISTORY_FILE.with_name(HISTORY_FILE.name + ".bak")
-    try:
-        tmp.write_text(
-            json.dumps(messages, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        try:
-            if HISTORY_FILE.exists():
-                text = HISTORY_FILE.read_text(encoding="utf-8")
-                json.loads(text)  # 校验是完整 JSON 才配当备份
-                bak.write_text(text, encoding="utf-8")
-        except OSError as e:
-            log(f"历史备份写入失败（继续本次保存）: {type(e).__name__}: {e}")
-        except Exception:
-            pass  # 主文件本身损坏：保留现有备份不动
-        os.replace(tmp, HISTORY_FILE)
-    finally:
-        if tmp.exists():
-            try:
-                tmp.unlink(missing_ok=True)
-            except OSError:
-                pass
+    STORE.replace_all_legacy(messages)
 
 
 def append_message(msg: dict):
-    """追加消息，并分配一个全局递增的 seq，供多设备增量补拉离线消息"""
-    with _history_lock:
-        messages = load_history()
-        seq = max((int(m.get("seq") or 0) for m in messages), default=0) + 1
-        msg["seq"] = seq
-        messages.append(msg)
-        save_history(messages)
-    return msg
+    return STORE.create_local_message(msg)
 
 
 # ================= 文件名处理：原名直存 =================
@@ -682,6 +646,11 @@ async def get_info(page: str = ""):
         "version": APP_VERSION,
         "ip": ip,
         "port": PORT,
+        "node_id": CONFIG.node_id,
+        "node_name": CONFIG.node_name,
+        "platform": "windows",
+        "role": "peer",
+        "proto": peer_sync.PROTO,
     }
 
 
@@ -803,8 +772,11 @@ async def upload_file(
         dw, dh = image_dimensions(save_path)
         if dw > 0 and dh > 0:
             msg["nw"], msg["nh"] = dw, dh
-    append_message(msg)
+    msg["file_id"] = uuid.uuid4().hex
+    msg = STORE.create_local_message(msg)
+    STORE.put_file_record(msg["file_id"], str(save_path), total_size, "local_ready")
     await manager.broadcast(msg)
+    notify_peers_msg(msg)
     return {"status": "ok", "message": msg}
 
 
@@ -818,18 +790,14 @@ async def send_text(
     content = content.strip()
     if not content:
         return {"status": "empty"}
-    msg = {
-        "id": uuid.uuid4().hex,
+    msg = STORE.create_local_message({
         "type": "text",
         "sender_id": sender_id,
         "device_name": device_name,
         "content": content,
-        "date": time.strftime("%Y-%m-%d"),
-        "ts": int(time.time()),
-        "timestamp": time.strftime("%H:%M"),
-    }
-    append_message(msg)
+    })
     await manager.broadcast(msg)
+    notify_peers_msg(msg)
     return {"status": "ok", "message": msg}
 
 
@@ -862,21 +830,20 @@ VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v"}
 
 @app.delete("/api/clear")
 async def clear_history():
-    with _history_lock:
-        save_history([])
+    all_ids = [m["id"] for m in STORE.list_messages()]
+    STORE.clear()
     await manager.broadcast({"type": "clear"})
+    notify_peers_tombs(all_ids)
     return {"status": "ok"}
 
 
 @app.delete("/api/message/{msg_id}")
 async def delete_message(msg_id: str, with_file: int = 0):
-    """删除单条消息；with_file=1 时同时删除本地文件"""
-    with _history_lock:
-        messages = load_history()
-        target = next((m for m in messages if m.get("id") == msg_id), None)
-        if target is None:
-            return {"status": "not_found"}
-        save_history([m for m in messages if m.get("id") != msg_id])
+    """删除单条消息：默认仅加墓碑保留本地文件；同步只传播墓碑绝不删远端文件。"""
+    target = STORE.get_message(msg_id)
+    if target is None:
+        return {"status": "not_found"}
+    STORE.delete_messages([msg_id])
     if with_file and target.get("saved_name"):
         f = resolve_saved(target["saved_name"])
         if f is not None:
@@ -885,40 +852,35 @@ async def delete_message(msg_id: str, with_file: int = 0):
             except Exception as e:
                 log(f"删除文件失败: {e}")
     await manager.broadcast({"type": "delete", "id": msg_id})
+    notify_peers_tombs([msg_id])
     return {"status": "ok"}
 
 
 @app.post("/api/delete_batch")
 async def delete_batch(payload: dict = Body(...)):
     """批量删除消息（仅删记录，保留本地文件）"""
-    ids = set(payload.get("ids") or [])
+    ids = sorted({str(x) for x in (payload.get("ids") or []) if x})
     if not ids:
         return {"status": "ok", "deleted": 0}
-    with _history_lock:
-        messages = load_history()
-        kept = [m for m in messages if m.get("id") not in ids]
-        save_history(kept)
-    await manager.broadcast({"type": "delete_batch", "ids": list(ids)})
-    return {"status": "ok", "deleted": len(messages) - len(kept)}
+    deleted = STORE.delete_messages(ids)
+    await manager.broadcast({"type": "delete_batch", "ids": ids})
+    notify_peers_tombs(ids)
+    return {"status": "ok", "deleted": deleted}
 
 
 @app.post("/api/star/{msg_id}")
 async def toggle_star(msg_id: str):
-    """收藏 / 取消收藏"""
-    with _history_lock:
-        messages = load_history()
-        starred = False
-        for m in messages:
-            if m.get("id") == msg_id:
-                starred = not bool(m.get("starred"))
-                if starred:
-                    m["starred"] = True
-                else:
-                    m.pop("starred", None)
-                break
-        save_history(messages)
-    await manager.broadcast({"type": "star", "id": msg_id, "starred": starred})
-    return {"status": "ok", "starred": starred}
+    """收藏 / 取消收藏（带 star_ts LWW 时间戳同步）"""
+    cur = STORE.get_message(msg_id)
+    if cur is None:
+        return {"status": "not_found", "starred": False}
+    starred = not bool(cur.get("starred"))
+    found, star_ts = STORE.set_star(msg_id, starred)
+    if not found:
+        return {"status": "not_found", "starred": False}
+    await manager.broadcast({"type": "star", "id": msg_id, "starred": starred, "star_ts": star_ts})
+    notify_peers_stars([{"id": msg_id, "starred": starred, "star_ts": star_ts}])
+    return {"status": "ok", "starred": starred, "star_ts": star_ts}
 
 
 @app.websocket("/ws")
@@ -932,19 +894,15 @@ async def websocket_endpoint(websocket: WebSocket):
                 # 客户端连上后立刻注册自己，服务端据此维护在线设备表并全员广播
                 manager.register(websocket, data)
                 await manager.broadcast_devices()
-            elif kind == "text" and data.get("content", "").strip():
-                msg = {
-                    "id": uuid.uuid4().hex,
+            elif kind == "text" and str(data.get("content", "")).strip():
+                msg = STORE.create_local_message({
                     "type": "text",
                     "sender_id": data.get("sender_id", ""),
                     "device_name": data.get("device_name", "未知设备"),
-                    "content": data["content"],
-                    "date": time.strftime("%Y-%m-%d"),
-                    "ts": int(time.time()),
-                    "timestamp": time.strftime("%H:%M"),
-                }
-                append_message(msg)
+                    "content": str(data["content"]).strip(),
+                })
                 await manager.broadcast(msg)
+                notify_peers_msg(msg)
     except WebSocketDisconnect:
         pass
     except Exception as e:

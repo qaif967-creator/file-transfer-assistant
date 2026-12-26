@@ -17,9 +17,10 @@
     {
       "id": "D-02",
       "name": "本地存储、迁移与备份恢复（字段迁移、原子替换、.bak 回退、双坏拒写）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
-        "tests/test_java_core.py"
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
       ],
       "task_ids": [
         "T-002",
@@ -39,9 +40,10 @@
     {
       "id": "D-04",
       "name": "逻辑时钟与确定性排序收敛（Lamport 推进、时钟偏移免疫）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
-        "tests/test_java_core.py"
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
       ],
       "task_ids": [
         "T-002",
@@ -124,7 +126,9 @@
       "id": "D-12",
       "name": "删除墓碑与收藏同步（墓碑防复活、星标 LWW、不删本地文件）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_win_store.py"
+      ],
       "task_ids": [
         "T-003",
         "T-009"
@@ -211,9 +215,10 @@
       ]
     },
     "R-05": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
-        "tests/test_java_core.py"
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
       ],
       "task_ids": [
         "T-002",
@@ -221,8 +226,10 @@
       ]
     },
     "R-06": {
-      "status": "partial",
-      "automated_tests": [],
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_win_store.py"
+      ],
       "task_ids": [
         "T-003"
       ]
@@ -255,7 +262,8 @@
     "R-10": {
       "status": "partial",
       "automated_tests": [
-        "tests/test_java_core.py"
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
       ],
       "task_ids": [
         "T-002",
