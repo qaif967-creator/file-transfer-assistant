@@ -1,0 +1,125 @@
+# LinkDrop 开发任务看板（PRD v3.0.0）
+
+- 状态机：`待开发 → 开发中 → 待测试 → 待验收`（测试失败回开发中；`已完成` 只能用户点头后标记）。
+- 同一时刻最多 1 个 `开发中`；AI 最高只推进到 `待验收`（`user_approved=false`）。
+- 本文件由账本自动生成；机器真账以 `task_state.json` 为准。
+
+| 任务 | 标题 | 里程碑 | 优先级 | 需求 | 状态 | 依赖 | 变更文件 | 测试证据 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| T-001 | 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包 | M1 | P0 | R-01 | 待开发 | — | 0 个 | — |
+| T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待开发 | T-001 | 0 个 | — |
+| T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待开发 | T-002 | 0 个 | — |
+| T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待开发 | T-002, T-003 | 0 个 | — |
+| T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待开发 | T-003, T-004 | 0 个 | — |
+| T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待开发 | T-004, T-005 | 0 个 | — |
+| T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待开发 | T-006 | 0 个 | — |
+| T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待开发 | T-007 | 0 个 | — |
+| T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待开发 | T-008 | 0 个 | — |
+| T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待开发 | T-009 | 0 个 | — |
+
+## 任务详情（验收标准与绑定用例）
+
+### T-001 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-01；AC：AC-01, AC-02
+- 改前必读：app.py, 文件传输助手.spec, build_apk.sh, docs/prd/04_Tech_Architecture_Stack.md
+- 允许修改：web/index.html, web/app.css, web/app.js, app.py, 文件传输助手.spec, build_apk.sh, tests/_runner.py, tests/test_web_assets.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [unit] `tests/test_web_assets.py`：T001_extract_files_exist_non_empty, T001_css_js_split_complete, T001_node_syntax_check_ok
+  - [integration] `tests/test_web_assets.py`：T001_index_html_served_200, T001_static_css_js_200_mime, T001_static_traversal_404, T001_missing_static_404
+  - [static] `tests/test_web_assets.py`：T001_spec_and_apk_script_pack_web, T001_index_no_inline_megabyte_script
+
+### T-002 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份）
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-05, R-10；AC：AC-09, AC-10, AC-19, AC-20
+- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md, docs/prd/02_Business_Flow_Functional_Spec.md
+- 允许修改：android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeCoreTestMain.java, tests/test_java_core.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [unit] `tests/test_java_core.py`：T002_ldjson_roundtrip_unicode_escape, T002_ldjson_reject_truncated, T002_peerstore_dedup_idempotent, T002_tombstone_blocks_late_msg, T002_star_lww_by_star_ts, T002_lamport_order_deterministic_under_skew, T002_lamport_advances_after_remote_50, T002_bak_fallback_and_double_corrupt_refuse, T002_legacy_migration_fields_filled, T002_android_bootclasspath_compile_clean
+
+### T-003 Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-05, R-06, R-10；AC：AC-11, AC-12, AC-19, AC-20
+- 改前必读：app.py, .gitignore, docs/prd/05_Data_API_Tool_Contracts.md
+- 允许修改：peer_sync.py, app.py, .gitignore, tests/test_win_store.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [python_unit] `tests/test_win_store.py`：T003_config_generated_stable, T003_migrate_60_legacy_preserves_ids_and_fills_fields, T003_bak_fallback_on_corrupt_main, T003_double_corrupt_refuses_write, T003_lamport_order_and_clock_advance, T003_tombstone_no_resurrect_and_keeps_disk_file, T003_star_lww_sync_merge
+  - [integration] `tests/test_win_store.py`：T003_api_info_peer_fields, T003_api_text_and_history_sorted, T003_api_star_and_delete_broadcast_tombstone, T003_delete_batch_and_clear_keep_files
+
+### T-004 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-02, R-03, R-09；AC：AC-03, AC-17, AC-18
+- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md
+- 允许修改：android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeServerTestMain.java, tests/test_java_server.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [integration] `tests/test_java_server.py`：T004_java_server_binds_and_serves_index_and_static, T004_java_api_info_peer_platform_android, T004_java_ws_text_save_and_broadcast, T004_java_upload_multipart_and_serve_file, T004_java_sync_push_pull_and_dedup, T004_java_pair_ticket_and_code_flow, T004_java_non_loopback_401_without_key_and_200_with_key, T004_java_range_206_and_416, T004_java_android_bootclasspath_compile_clean
+
+### T-005 Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-02, R-03, R-04, R-09, R-12；AC：AC-04, AC-05, AC-06, AC-07, AC-08, AC-17, AC-18, AC-23, AC-24
+- 改前必读：app.py, docs/prd/06_Security_Risk_Control_Fallback.md
+- 允许修改：peer_sync.py, app.py, tests/test_win_sync.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [integration] `tests/test_win_sync.py`：T005_three_node_push_pull_converge, T005_node_down_remaining_two_keep_syncing, T005_offline_30_msgs_2_deleted_catchup_exact, T005_duplicate_and_ring_push_no_loop_no_dup, T005_pair_by_ticket_and_6digit_code_and_cookie, T005_non_loopback_unauthorized_401_all_endpoints, T005_pair_wrong_code_cooldown_after_limit, T005_pair_expired_ticket_401, T005_udp_beacon_no_group_key_and_hmac_filter, T005_background_sync_between_nodes_and_oversize_rejected
+
+### T-006 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现）
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-07, R-08；AC：AC-13, AC-14, AC-15, AC-16, AC-22
+- 改前必读：app.py
+- 允许修改：peer_sync.py, app.py, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/NodeFileAdapter.java, tests/java/NodeTransferTestMain.java, tests/test_file_transfer.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [integration] `tests/test_file_transfer.py`：T006_win_multi_source_fallback_when_origin_offline, T006_win_download_dedup_same_file_id_5_times, T006_win_range_resume_from_half_part, T006_win_atomic_part_no_partial_final_file, T006_win_priority_user_tap_first, T006_java_range_resume_from_half_part, T006_java_multi_source_fallback, T006_java_download_dedup_and_priority, T006_state_enum_all_valid_and_failed_after_retries
+
+### T-007 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-02, R-08, R-11；AC：AC-03, AC-16, AC-21, AC-22
+- 改前必读：android/src/com/filetransfer/app/MainActivity.java, android/AndroidManifest.xml, build_apk.sh
+- 允许修改：android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/NodeService.java, android/src/com/filetransfer/app/MainActivity.java, android/AndroidManifest.xml, build_apk.sh, tests/test_android_runtime.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [static] `tests/test_android_runtime.py`：T007_manifest_version_41_and_permissions_and_service, T007_manifest_service_not_exported_dataSync, T007_bridge_new_methods_present_and_old_kept, T007_mainactivity_default_local_self_host_load, T007_qr_invite_json_routed_to_pair_not_loadServer, T007_all_java_sources_compile_with_android_jar_and_d8
+  - [python_unit] `tests/test_android_runtime.py`：T007_node_core_standalone_without_android_framework_on_jvm
+
+### T-008 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-03, R-07, R-09；AC：AC-05, AC-17
+- 改前必读：app.py
+- 允许修改：web/index.html, web/app.js, web/app.css, app.py, tests/test_ui_e2e.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [e2e] `tests/test_ui_e2e.py`：T008_e2e_chat_page_loads_static_and_history, T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept, T008_e2e_invite_modal_shows_qr_and_6digit_code, T008_e2e_join_group_success_and_invalid_code_toast, T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows, T008_e2e_search_fav_and_image_viewer_entry_preserved, T008_e2e_file_status_hints_render_and_no_console_errors
+
+### T-009 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-02, R-03, R-04, R-07, R-09, R-10；AC：AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-13, AC-18, AC-19, AC-20, AC-23
+- 改前必读：app.py
+- 允许修改：tests/cluster/ClusterNodeMain.java, tests/test_cross_lang_cluster.py, peer_sync.py, app.py, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/node/PeerHttpServer.java, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [e2e] `tests/test_cross_lang_cluster.py`：T009_cluster_1py_2java_all_converge_ids_and_order, T009_cluster_kill_origin_remaining_py_and_java_keep_sync, T009_cluster_java_offline_catchup_messages_and_tombstones, T009_cluster_java_sends_text_and_file_py_receives_and_downloads, T009_cluster_py_sends_file_java_downloads_bytes_exact, T009_cluster_multi_source_after_origin_leaves, T009_cluster_cross_key_isolation_and_nonloopback_401, T009_cluster_star_lww_and_background_converge
+
+### T-010 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归
+- 当前状态：待开发（user_approved=False）
+- 关联需求：R-01, R-11；AC：AC-02, AC-21
+- 改前必读：app.py, 文件传输助手.spec, build_apk.sh, android/AndroidManifest.xml
+- 允许修改：app.py, 文件传输助手.spec, build_apk.sh, web/app.js, web/index.html, tests/test_release_artifacts.py, tests/_runner.py
+- 修改说明：—
+- 关联影响检查：—
+- 变更清单：—
+  - [static] `tests/test_release_artifacts.py`：T010_versions_aligned_1_7_0, T010_spec_hiddenimports_and_web_datas, T010_test_matrix_all_covered
+  - [integration] `tests/test_release_artifacts.py`：T010_exe_built_contains_web_and_starts_serves_chat, T010_apk_built_signed_cert_match_version_41_contains_assets_web
