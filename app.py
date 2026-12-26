@@ -926,6 +926,14 @@ async def sync_pull(request: Request, payload: dict = Body(...)):
         return JSONResponse(status_code=400, content={"detail": "消息格式或协议号错误", "code": "INVALID_MESSAGE"})
 
 
+@app.post("/api/node/rotate_key")
+async def rotate_group_key_api():
+    """本机或已配对节点更换设备圈群组密钥（旧密钥立即失效）。"""
+    ensure_sync_engine()
+    new_gk = SYNC_ENGINE.rotate_group_key()
+    return {"ok": True, "group_key": new_gk}
+
+
 @app.post("/api/sync/reconcile")
 async def sync_reconcile_now():
     ensure_sync_engine()

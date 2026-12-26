@@ -149,7 +149,7 @@
     socket.onopen = () => {
       if (generation !== wsGeneration || socket !== ws) return;
       statusDot.classList.remove('offline');
-      onlineCount.textContent = '连接中';
+      onlineCount.textContent = '单机在线';
       wsRetry = 0;
       sendRegister();          // 连上立刻注册，服务端据此广播在线设备表
       pullMissed();            // 前台断网恢复也主动补齐离线消息，不等下次切后台
@@ -162,7 +162,7 @@
         }
       }, 20000);
     };
-    socket.onclose = () => {
+    socket.onclose = (ev) => {
       if (generation !== wsGeneration || socket !== ws) return;
       ws = null;
       statusDot.classList.add('offline');
@@ -170,6 +170,7 @@
       onlineCount.textContent = '连接已断开';
       onlineCount.setAttribute('aria-label', '连接已断开，正在重连');
       clearInterval(wsPing);
+      if (ev && ev.code === 4401) setTimeout(() => showPairRequiredDialog(), 60);
       if (wsTimer) return;
       wsRetry = Math.min(wsRetry + 1, 5);
       wsTimer = setTimeout(connectWS, 800 * wsRetry);
@@ -181,6 +182,37 @@
       try { msg = JSON.parse(e.data); } catch (err) { return; }
       applyMsgDims(msg);
       if (msg.type === 'online_devices') { renderDevices(msg.devices || []); return; }
+      if (msg.type === 'pong') return;
+      if (msg.type === 'recv_progress') {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(msg.pct) || 0)));
+        if (pct >= 100) { recvClear(msg.id); return; }
+        recvBarSet(msg.id, pct);
+        setBubbleFileTag(msg.id, '接收中 ' + pct + '%', false, null);
+        return;
+      }
+      if (msg.type === 'file_ready') {
+        recvClear(msg.id);
+        const fm = msgMap.get(msg.id) || allMessages.find(x => x && x.id === msg.id);
+        if (fm) {
+          fm._fileReady = true;
+          const tag = (hasAndroidBridge() && fm.type === 'image') ? '已存相册' : '已存本地';
+          setBubbleFileTag(msg.id, tag, false, null);
+          const wrap = chatBox.querySelector(`.msg-wrap[data-id="${CSS.escape(String(msg.id))}"]`);
+          const im = wrap && wrap.querySelector('.img-bubble img');
+          if (im && fm.saved_name && (!im.complete || !im.naturalWidth)) im.src = `/files/${encodeURIComponent(fm.saved_name)}?inline=1&_r=${Date.now()}`;
+        }
+        return;
+      }
+      if (msg.type === 'file_state') {
+        const fst = String(msg.state || '');
+        const fid = msg.file_id || (msgMap.get(msg.id) || {}).file_id || '';
+        const mid = msg.id || '';
+        if (fst === 'waiting_peer') setBubbleFileTag(mid, '源设备不在附近 · 上线自动收', false, null);
+        else if (fst === 'failed') setBubbleFileTag(mid, '接收失败 · 点击重试', true, () => manualFetchFile(fid, mid));
+        else if (fst === 'local_ready') { recvClear(mid); setBubbleFileTag(mid, '已存本地', false, null); }
+        return;
+      }
+      if (msg.type === 'sync_batch') { applySyncBatchFrame(msg); return; }
       if (msg.type === 'background') {
         if (msg.sender_id && msg.sender_id === senderId) return;   // 自己刚改过，本地已应用
         syncBackgroundFromServer();
@@ -205,11 +237,18 @@
         ? allMessages.find(m => m._pending && m.client_id === msg.client_id)
         : null;
       if (tmp) { finalizePending(tmp.id, msg); return; }    // 替换临时气泡，不重复渲染
+      const prevTail = allMessages.length ? allMessages[allMessages.length - 1] : null;
+      const appendAtEnd = !prevTail || !prevTail.lamport || !msg.lamport || Number(msg.lamport) >= Number(prevTail.lamport);
       allMessages.push(msg);
       knownMessageIds.add(msg.id);
       allMessages.forEach(m => { if (m._pending) knownMessageIds.add(m.id); });
       // 不管手机当前停在聊天、搜索还是收藏页，新文件都立刻后台接收，保持“拖进来就能点”的无感体验
       maybeAutoReceive(msg);
+      if (!appendAtEnd) {
+        sortMessagesByLamport();
+        renderCurrentView();
+        return;
+      }
       if (searchState.open) scheduleRenderSearchResults();
       else {
         // 自己发出的消息 / 刚点过发送：无论软键盘是否把聊天区压矮，都必须滚到底让人看到
@@ -266,6 +305,12 @@
   let list = [];
   try {
   const res = await fetch('/api/history');
+  if (res.status === 401) {
+    if (!allMessages.length) showChatState('请先加入设备圈后查看聊天记录', false);
+    showPairRequiredDialog();
+    if (!silent) appIntroPlayed = true;
+    return;
+  }
   if (!res.ok) throw new Error('HTTP ' + res.status);
   list = await res.json();
   if (!Array.isArray(list)) throw new Error('invalid history');
@@ -306,6 +351,7 @@
     wsPulling = true;
     try {
       const res = await fetch('/api/history?after_seq=' + lastSeq());
+      if (res.status === 401) { showPairRequiredDialog(); return; }
       if (!res.ok) return;
       const list = await res.json();
       if (!Array.isArray(list)) return;
@@ -467,7 +513,7 @@
 
   function renderDevices(list) {
     onlineDevices = Array.isArray(list) ? list : [];
-    onlineCount.textContent = onlineDevices.length ? `${onlineDevices.length}台` : '未连接';
+    onlineCount.textContent = onlineDevices.length > 1 ? `${onlineDevices.length}台` : '单机在线';
 
     const box = document.getElementById('devList');
     const sub = document.getElementById('devSub');
@@ -5036,52 +5082,303 @@ return wrap;
     if (e.dataTransfer.files.length > 0) uploadFiles(e.dataTransfer.files);
   });
 
-  function loadQrCode() {
+  // ===== 我的设备圈：邀请二维码 / 6位配对码 / 加入设备圈 / 远程配对 =====
+  let currentInviteJson = '';
+  let currentInviteObj = null;
+  let invitePanelWired = false;
+  let joinDialogMode = 'join';
+
+  function sortMessagesByLamport() {
+    const pinnedPending = allMessages.filter(m => m && m._pending);
+    const rest = allMessages.filter(m => !(m && m._pending));
+    rest.sort((a, b) => {
+      const la = Number((a && a.lamport) || 0), lb = Number((b && b.lamport) || 0);
+      if (la !== lb) return la - lb;
+      return String((a && a.id) || '').localeCompare(String((b && b.id) || ''));
+    });
+    allMessages = rest.concat(pinnedPending);
+  }
+
+  function applySyncBatchFrame(msg) {
+    const tombs = Array.isArray(msg.tombstones) ? msg.tombstones : [];
+    tombs.forEach(id => removeMessage(id));
+    const list = Array.isArray(msg.msgs) ? msg.msgs : [];
+    let added = 0;
+    list.forEach(m => {
+      if (!m || !m.id || hasMessage(m.id) || tombs.indexOf(m.id) >= 0) return;
+      applyMsgDims(m);
+      allMessages.push(m);
+      knownMessageIds.add(m.id);
+      msgMap.set(m.id, m);
+      maybeAutoReceive(m);
+      added++;
+    });
+    if (added || tombs.length) {
+      sortMessagesByLamport();
+      if (searchState.open) scheduleRenderSearchResults();
+      else if (favState.open) renderFavList();
+      else renderCurrentView();
+    }
+  }
+
+  function setBubbleFileTag(msgId, text, isErr, onClick) {
+    if (!msgId || !chatBox) return;
+    let wrap = null;
+    try { wrap = chatBox.querySelector(`.msg-wrap[data-id="${CSS.escape(String(msgId))}"]`); } catch (e) {}
+    if (!wrap) return;
+    let tag = wrap.querySelector('.file-state-tag');
+    if (!text) { if (tag) tag.remove(); return; }
+    if (!tag) {
+      tag = document.createElement('div');
+      tag.className = 'file-state-tag';
+      (wrap.querySelector('.msg-row') || wrap).appendChild(tag);
+    }
+    tag.classList.toggle('err', !!isErr);
+    tag.textContent = text;
+    tag.onclick = onClick ? (e) => { e.stopPropagation(); onClick(); } : null;
+  }
+
+  function manualFetchFile(fileId, msgId) {
+    const body = fileId ? { file_id: fileId } : { msg_id: msgId };
+    if (msgId) setBubbleFileTag(msgId, '接收中 0%', false, null);
+    fetch('/api/file_fetch', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(r => r.json()).then(d => {
+      if (!d || d.ok === false) { if (msgId) setBubbleFileTag(msgId, '接收失败 · 点击重试', true, () => manualFetchFile(fileId, msgId)); }
+    }).catch(() => { if (msgId) setBubbleFileTag(msgId, '接收失败 · 点击重试', true, () => manualFetchFile(fileId, msgId)); });
+  }
+
+  async function fetchInviteData() {
+    try {
+      const res = await fetch('/api/node/status', { cache: 'no-store' });
+      if (res.ok) return await res.json();
+    } catch (e) {}
+    if (hasAndroidBridge() && typeof window.Android.getGroupInfo === 'function') {
+      try { return JSON.parse(window.Android.getGroupInfo() || '{}'); } catch (e) {}
+    }
+    return null;
+  }
+
+  async function refreshInvitePanel() {
+    ensureInvitePanelWired();
+    const data = await fetchInviteData();
     const img = document.getElementById('qrImg');
     const retry = document.getElementById('qrRetry');
-    img.style.display = 'block';
-    retry.style.display = 'none';
-    img.alt = '二维码加载中';
-    img.onload = () => { img.alt = '手机连接二维码'; retry.style.display = 'none'; };
-    img.onerror = () => {
-      img.style.display = 'none';
-      retry.style.display = 'inline-block';
-    };
-    img.src = '/api/qrcode?_=' + Date.now();
-  }
-
-  async function showQR(trigger) {
-    // 手机壳里：这个按钮就是「扫一扫」，直接调起摄像头，不弹地址窗口
-    if (hasAndroidBridge()) {
-      if (typeof window.Android.scanQRCode === 'function') {
-        try { window.Android.scanQRCode(); } catch (err) { toast('这台手机不支持扫码'); }
-      } else {
-        toast('当前版本不支持扫码，请更新手机端后再试');
-      }
+    if (!data || !(data.invite || data.invite_json)) {
+      document.getElementById('lanUrl').textContent = '邀请信息加载失败，请检查本机服务';
       return;
     }
-    const qm = document.getElementById('qrModal');
-    const phoneView = !isDesktop;
-    const qt = qm.querySelector('.modal-title');
-    const qs = qm.querySelector('.modal-sub');
-    // 电脑端：显示二维码 + 地址，等手机来扫
-    if (qt) qt.textContent = phoneView ? '电脑连接地址' : '手机扫码连接';
-    if (qs) qs.textContent = phoneView ? '把这个地址填到连接页即可' : '手机与电脑需在同一个 Wi-Fi';
-    openModal(qm, trigger);
-    document.getElementById('lanUrl').textContent = '加载中...';
-    loadQrCode();
-    try {
-      const res = await fetch('/api/info');
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      document.getElementById('lanUrl').textContent = data.url;
-    } catch (err) {
-      document.getElementById('lanUrl').textContent = '未检测到局域网地址，请检查电脑网络';
+    currentInviteObj = data.invite || (data.invite_json ? JSON.parse(data.invite_json) : null);
+    currentInviteJson = data.invite_json || JSON.stringify(currentInviteObj || {});
+    const code = String(data.pair_code || (currentInviteObj && currentInviteObj.code) || '');
+    document.getElementById('invitePairCode').textContent = code.length === 6 ? code : '------';
+    const nm = data.node_name || (currentInviteObj && currentInviteObj.node) || '本机';
+    const ip = (currentInviteObj && currentInviteObj.ip) || location.hostname;
+    const pt = (currentInviteObj && currentInviteObj.port) || location.port;
+    document.getElementById('lanUrl').textContent = `${nm} · ${ip}:${pt}`;
+    if (img && currentInviteJson) {
+      img.style.display = 'block';
+      if (retry) retry.style.display = 'none';
+      img.alt = '我的设备圈邀请二维码';
+      img.onload = () => { retry && (retry.style.display = 'none'); };
+      img.onerror = () => { img.style.display = 'none'; if (retry) retry.style.display = 'inline-block'; };
+      img.src = '/api/qrcode?data=' + encodeURIComponent(currentInviteJson) + '&_=' + Date.now();
     }
   }
 
-  // 安卓壳扫码成功后回调：壳已经拿着扫到的地址去连接并加载页面，这里只留个钩子
+  function ensureInvitePanelWired() {
+    if (invitePanelWired) return;
+    invitePanelWired = true;
+    const scanBtn = document.getElementById('scanJoinBtn');
+    if (window.Android && typeof window.Android.scanQRCode === 'function') scanBtn.style.display = '';
+    document.getElementById('copyInviteBtn').onclick = () => { if (currentInviteJson) copyText(currentInviteJson); else toast('邀请信息还没准备好'); };
+    document.getElementById('refreshInviteBtn').onclick = () => { refreshInvitePanel().then(() => toast('已刷新邀请二维码')); };
+    scanBtn.onclick = () => {
+      if (window.Android && typeof window.Android.scanQRCode === 'function') {
+        try { window.Android.scanQRCode(); } catch (e) { toast('这台手机不支持扫码'); }
+      }
+    };
+    document.getElementById('rotateGroupBtn').onclick = async (e) => {
+      const ok = await askConfirm('更换后其他设备需重新扫码才能同步，确定更换吗？', e.currentTarget);
+      if (!ok) return;
+      try {
+        if (window.Android && typeof window.Android.rotateGroupKey === 'function') {
+          window.Android.rotateGroupKey();
+        } else {
+          const r = await fetch('/api/node/rotate_key', { method: 'POST' });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+        }
+        await refreshInvitePanel();
+        toast('已更换设备圈密钥');
+      } catch (err) { toast('更换失败，请重试'); }
+    };
+    const input = document.getElementById('joinCodeInput');
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submitJoinFromDialog(); }
+    });
+  }
+
+  function loadQrCode() {
+    refreshInvitePanel();
+  }
+
+  function showQR(trigger) {
+    const qm = document.getElementById('qrModal');
+    const qt = qm.querySelector('.modal-title');
+    const qs = qm.querySelector('.modal-sub');
+    if (qt) qt.textContent = '我的设备圈';
+    if (qs) qs.textContent = '扫这个码加入我的设备圈，消息和文件会在你的设备间实时同步';
+    openModal(qm, trigger);
+    document.getElementById('lanUrl').textContent = '加载中...';
+    refreshInvitePanel();
+  }
+
+  function openJoinGroupDialog(trigger, mode) {
+    ensureInvitePanelWired();
+    joinDialogMode = mode || 'join';
+    document.getElementById('joinGroupTitle').textContent = '加入设备圈';
+    document.getElementById('joinGroupHint').textContent = joinDialogMode === 'pair'
+      ? '输入这台设备屏幕上的 6 位配对码，配对成功后即可查看聊天'
+      : '也可以直接用扫一扫扫对方屏幕上的二维码';
+    document.getElementById('joinSubmitBtn').textContent = '加入';
+    const jm = document.getElementById('joinGroupModal');
+    openModal(jm, trigger);
+    setTimeout(() => { try { document.getElementById('joinCodeInput').focus(); } catch (e) {} }, 120);
+  }
+
+  function showPairRequiredDialog() {
+    const jm = document.getElementById('joinGroupModal');
+    if (jm && jm.classList.contains('open')) return;
+    openJoinGroupDialog(null, 'pair');
+  }
+
+  function isLocalLoopbackPage() {
+    return location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.hostname === '::1';
+  }
+
+  function parseInviteTextInput(raw) {
+    let s = String(raw || '').trim();
+    if (s.startsWith('LDGROUP|')) s = s.slice('LDGROUP|'.length).trim();
+    if (s.startsWith('{')) {
+      try { return JSON.parse(s); } catch (e) { return null; }
+    }
+    if ((s.startsWith('http://') || s.startsWith('https://')) && s.indexOf('ticket=') >= 0) {
+      try {
+        const u = new URL(s);
+        return { ip: u.hostname, port: Number(u.port || (u.protocol === 'https:' ? 443 : 80)), ticket: u.searchParams.get('ticket') };
+      } catch (e) { return null; }
+    }
+    return null;
+  }
+
+  async function submitJoinFromDialog() {
+    const input = document.getElementById('joinCodeInput');
+    const btn = document.getElementById('joinSubmitBtn');
+    const raw = String(input.value || '').trim();
+    if (!raw || btn.disabled) { if (!raw) toast('配对失败，请核对配对码'); return; }
+    btn.disabled = true;
+    const showPairFail = (detail) => {
+      const msg = String(detail || '');
+      if (msg.indexOf('稍后再试') >= 0 || msg.indexOf('尝试次数') >= 0) toast('尝试次数过多，请稍后再试');
+      else toast('配对失败，请核对配对码');
+    };
+    try {
+      const invObj = parseInviteTextInput(raw);
+      if (joinDialogMode === 'pair' || !isLocalLoopbackPage()) {
+        // 远程浏览器与它所打开的服务器配对（Cookie 认证）
+        let body = null;
+        if (invObj && invObj.ticket) body = { ticket: invObj.ticket };
+        else if (invObj && invObj.code) body = { code: String(invObj.code) };
+        else body = { code: raw };
+        const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d && d.ok !== false) {
+          try { history.replaceState(null, '', location.pathname); } catch (e) {}
+          closeModal(document.getElementById('joinGroupModal'));
+          input.value = '';
+          toast('已加入设备圈');
+          await loadHistory(false);
+          connectWS();
+          return;
+        }
+        showPairFail(d && d.detail);
+        return;
+      }
+
+      // 本机加入其它设备所在圈：合并 group_key 并与邀请方双向对账
+      if (hasAndroidBridge() && window.Android && typeof window.Android.joinGroupByQr === 'function' && invObj) {
+        const res = String(window.Android.joinGroupByQr(JSON.stringify(invObj)) || '');
+        if (res === 'ok') {
+          closeModal(document.getElementById('joinGroupModal'));
+          input.value = '';
+          toast('已加入设备圈');
+          await loadHistory(true);
+        } else {
+          showPairFail(res);
+        }
+        return;
+      }
+
+      let payload = null;
+      if (invObj) {
+        const cp = Object.assign({}, invObj);
+        if (!cp.ip) cp.ip = location.hostname;
+        payload = { action: 'join', invite: cp };
+      } else {
+        const parts = raw.split(/\s+/);
+        if (parts.length >= 2 && /^\d{6}$/.test(parts[parts.length - 1]) && parts[0].indexOf(':') > 0) {
+          const hp = parts[0].split(':');
+          payload = { action: 'join', host: hp[0], port: Number(hp[1]), code: parts[parts.length - 1] };
+        } else {
+          // 纯 6 位码直接对当前服务器尝试（兼容本机测试或小屏输入）
+          payload = { code: raw };
+        }
+      }
+      const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && (d.ok === true || d.status === 'ok')) {
+        closeModal(document.getElementById('joinGroupModal'));
+        input.value = '';
+        toast('已加入设备圈');
+        await loadHistory(false);
+        connectWS();
+      } else {
+        showPairFail(d && d.detail);
+      }
+    } catch (e) {
+      toast('配对失败，请核对配对码');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function consumeUrlPairParam() {
+    try {
+      const qp = new URLSearchParams(location.search);
+      const ticket = qp.get('ticket');
+      const pairCode = qp.get('pair');
+      if (ticket || pairCode) {
+        const body = ticket ? { ticket } : { code: pairCode };
+        const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (r.ok) {
+          // 配对换 Cookie 后清理地址栏票据参数，防截图泄露
+          history.replaceState(null, '', location.pathname);
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 安卓壳扫码成功 / 入圈回调
   window.onQrScanned = function (text) {};
+  window.onGroupJoined = function (ok, errMsg) {
+    if (ok) {
+      toast('已加入设备圈');
+      loadHistory(true);
+      refreshInvitePanel();
+    } else if (errMsg) {
+      toast(errMsg);
+    }
+  };
 
   // 安卓壳扫码失败 / 取消 / 权限被拒时回调：弹轻提示，不打断使用
   window.onQrScanError = function (msg) { if (msg) toast(msg); };
@@ -5096,6 +5393,8 @@ return wrap;
   function showMoreMenu(trigger) {
     if (moreMenu.style.display === 'block') { closeCtx(); return; }
     const items = [
+      { label: '邀请我的设备', icon: 'copy', act: () => showQR(trigger) },
+      { label: '加入设备圈…', icon: 'folder', act: () => openJoinGroupDialog(trigger, 'join') },
       { label: '更换聊天背景', icon: 'image', act: () => pickChatBg() }
     ];
     if (hasCustomBg) {
@@ -5336,6 +5635,8 @@ return wrap;
     if (dev.classList.contains('open')) { closeModal(dev); return true; }
     const qr = document.getElementById('qrModal');
     if (qr.classList.contains('open')) { closeModal(qr); return true; }
+    const jg = document.getElementById('joinGroupModal');
+    if (jg && jg.classList.contains('open')) { closeModal(jg); return true; }
     if (selectMode) { toggleSelectMode(false); return true; }
     if (favState.open) {
       // 收藏搜索有内容时返回先清空搜索词，再按一次才关闭收藏页
@@ -5401,6 +5702,6 @@ return wrap;
   renderSearchGrid();
   renderDateQuick();
   syncSearchChrome();
-  loadHistory();
-  connectWS();
+  ensureInvitePanelWired();
+  consumeUrlPairParam().then(() => { loadHistory(); connectWS(); });
   autoGrow();

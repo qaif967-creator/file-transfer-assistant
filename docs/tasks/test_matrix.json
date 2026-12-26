@@ -5,8 +5,9 @@
     {
       "id": "D-01",
       "name": "聊天主界面与导航入口（默认首页、搜索/收藏/更多/二维码入口、草稿与滚动保持）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_ui_e2e.py",
         "tests/test_web_assets.py"
       ],
       "task_ids": [
@@ -30,9 +31,10 @@
     {
       "id": "D-03",
       "name": "消息唯一编号与实时广播（UUID 去重、WS 收发、client_id 替换）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
-        "tests/test_java_server.py"
+        "tests/test_java_server.py",
+        "tests/test_ui_e2e.py"
       ],
       "task_ids": [
         "T-004",
@@ -119,9 +121,10 @@
     {
       "id": "D-10",
       "name": "文件状态与进度反馈（五态枚举、recv_progress/file_ready、优先队列）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
-        "tests/test_file_transfer.py"
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py"
       ],
       "task_ids": [
         "T-006",
@@ -131,9 +134,10 @@
     {
       "id": "D-11",
       "name": "设备圈配对与群组密钥鉴权（票据/配对码、Cookie/Header、回环豁免边界、冷却）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
         "tests/test_java_server.py",
+        "tests/test_ui_e2e.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [
@@ -180,8 +184,9 @@
     {
       "id": "D-15",
       "name": "看图预览、搜索与收藏体验（弹簧预览入口、气泡复刻、定位原文）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_ui_e2e.py",
         "tests/test_web_assets.py"
       ],
       "task_ids": [
@@ -292,6 +297,7 @@
     "R-09": {
       "status": "partial",
       "automated_tests": [
+        "tests/test_ui_e2e.py",
         "tests/test_win_sync.py"
       ],
       "task_ids": [

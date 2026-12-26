@@ -41,7 +41,7 @@
       <button class="ibtn" id="favBtn" title="收藏" aria-label="收藏" onclick="openFavPage()">
         <svg viewBox="0 0 24 24"><path d="M12 4.3l2.42 4.9 5.41.79-3.92 3.82.93 5.39L12 16.66l-4.84 2.54.93-5.39L4.17 9.99l5.41-.79z"/></svg>
       </button>
-      <button class="ibtn" id="qrBtn" title="连接地址" aria-label="连接地址" onclick="showQR(this)">
+      <button class="ibtn" id="qrBtn" title="我的设备圈" aria-label="我的设备圈" onclick="showQR(this)">
         <svg class="qr-ico-scan" viewBox="0 0 24 24"><path d="M4 9V5.6a1.6 1.6 0 0 1 1.6-1.6H9"/><path d="M15 4h3.4A1.6 1.6 0 0 1 20 5.6V9"/><path d="M4 15v3.4A1.6 1.6 0 0 0 5.6 20H9"/><path d="M15 20h3.4a1.6 1.6 0 0 0 1.6-1.6V15"/><path d="M4 12h16"/></svg>
         <svg class="qr-ico-code" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.2v2.2H14z"/><path d="M17.8 14H20v2.2h-2.2z"/><path d="M14 17.8h2.2V20H14z"/><path d="M17.8 17.8H20V20h-2.2z"/></svg>
       </button>
@@ -140,14 +140,40 @@
   </div>
 </div>
 
-<!-- 连接 / 二维码弹窗 -->
+<!-- 我的设备圈 / 邀请二维码弹窗（保留原 qrModal / qrImg / lanUrl / qrRetry id） -->
 <div class="modal" id="qrModal" onclick="closeModal(this)">
   <div class="modal-card" onclick="event.stopPropagation()">
-    <div class="modal-title">手机扫码连接</div>
-    <div class="modal-sub">手机与电脑需在同一个 Wi-Fi</div>
-    <img id="qrImg" src="/api/qrcode" alt="手机连接二维码">
+    <div class="modal-title">我的设备圈</div>
+    <div class="modal-sub">扫这个码加入我的设备圈，消息和文件会在你的设备间实时同步</div>
+    <img id="qrImg" src="/api/qrcode" alt="我的设备圈邀请二维码">
     <div class="url-text" id="lanUrl">加载中...</div>
     <button class="chip" id="qrRetry" type="button" style="display:none;margin-top:10px;" onclick="loadQrCode()">二维码加载失败，点击重试</button>
+    <div class="invite-code-box" id="inviteCodeBox">
+      <div class="invite-code-label">6 位配对码</div>
+      <div class="invite-code-num" id="invitePairCode">------</div>
+    </div>
+    <div class="invite-btn-row">
+      <button class="chip" id="copyInviteBtn" type="button">复制邀请信息</button>
+      <button class="chip" id="refreshInviteBtn" type="button">刷新二维码</button>
+      <button class="chip" id="scanJoinBtn" type="button" style="display:none;">扫一扫加入</button>
+    </div>
+    <div class="invite-btn-row">
+      <button class="chip invite-rotate-btn" id="rotateGroupBtn" type="button">更换设备圈密钥</button>
+      <button class="chip" type="button" onclick="closeModal(document.getElementById('qrModal'))">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 加入设备圈 / 远程浏览器配对弹窗 -->
+<div class="modal" id="joinGroupModal" onclick="closeModal(this)">
+  <div class="modal-card" onclick="event.stopPropagation()">
+    <div class="modal-title" id="joinGroupTitle">加入设备圈</div>
+    <div class="modal-sub" id="joinGroupHint">也可以直接用扫一扫扫对方屏幕上的二维码</div>
+    <input id="joinCodeInput" class="dev-input join-group-input" type="text" maxlength="2000" placeholder="输入 6 位配对码或粘贴邀请内容" autocomplete="off">
+    <div class="modal-btns">
+      <button class="chip" id="joinCancelBtn" type="button" onclick="closeModal(document.getElementById('joinGroupModal'))">取消</button>
+      <button class="chip primary" id="joinSubmitBtn" type="button" onclick="submitJoinFromDialog()">加入</button>
+    </div>
   </div>
 </div>
 

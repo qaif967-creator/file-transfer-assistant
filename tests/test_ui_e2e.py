@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""T-008: Playwright real Chrome E2E for node invite panel, pairing, chat sync and protected features."""
+import atexit
+import re
+import socket
+import struct
+import sys
+import threading
+import time
+import urllib.parse
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _runner import NodeProc, multipart_body, run_cases
+from playwright.sync_api import sync_playwright, expect
+
+
+def get_lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.168.255.255", 9))
+        return s.getsockname()[0]
+    finally:
+        s.close()
+
+
+def make_png(w=40, h=30):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + b"\x3a\x86\xe8" * w for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw))
+            + chunk(b"IEND", b""))
+
+
+def post_text(node, content, sender="u"):
+    body = urllib.parse.urlencode({"sender_id": sender, "device_name": "对端设备", "content": content}).encode("utf-8")
+    st, _, res, _ = node.jreq("POST", "/api/text", body=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert st == 200 and res.get("status") == "ok"
+    return res["message"]
+
+
+_PW_STATE = {}
+
+
+def _ensure_shared_browser():
+    if "browser" not in _PW_STATE:
+        p = sync_playwright().start()
+        browser = p.chromium.launch(channel="chrome", headless=True, args=["--no-proxy-server", "--disable-dev-shm-usage"])
+        _PW_STATE["p"] = p
+        _PW_STATE["browser"] = browser
+    return _PW_STATE["browser"]
+
+
+def _shutdown_shared_browser():
+    b = _PW_STATE.pop("browser", None)
+    p = _PW_STATE.pop("p", None)
+    try:
+        if b:
+            b.close()
+    except Exception:
+        pass
+    try:
+        if p:
+            p.stop()
+    except Exception:
+        pass
+
+
+atexit.register(_shutdown_shared_browser)
+
+
+class BrowserHarness:
+    def __init__(self):
+        browser = _ensure_shared_browser()
+        self.context = browser.new_context(viewport={"width": 1280, "height": 800}, locale="zh-CN")
+        self.page_errors = []
+        self.responses = []
+        self.page = self.context.new_page()
+        self.page.on("pageerror", lambda e: self.page_errors.append(str(e)))
+        self.page.on("response", lambda r: self.responses.append((r.url, r.status)))
+
+    def goto(self, url):
+        self.page.goto(url, wait_until="domcontentloaded", timeout=20000)
+
+    def close(self):
+        try:
+            self.context.close()
+        except Exception:
+            pass
+
+
+def T008_e2e_chat_page_loads_static_and_history():
+    n = NodeProc()
+    try:
+        import json
+        legacy = [
+            {"id": "hist001", "type": "text", "sender_id": "old", "content": "历史第一条记录", "ts": 1700000001, "date": "2026-12-20", "timestamp": "10:00"},
+            {"id": "hist002", "type": "text", "sender_id": "old", "content": "历史第二条记录", "ts": 1700000002, "date": "2026-12-20", "timestamp": "10:01"},
+        ]
+        (n.dir / "history.json").write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
+        n.start()
+        b = BrowserHarness()
+        try:
+            b.goto(f"http://127.0.0.1:{n.port}/")
+            expect(b.page.locator("#chatBox")).to_be_visible()
+            expect(b.page.locator("#msgInput")).to_be_visible()
+            for sel in ("#searchBtn", "#favBtn", "#qrBtn", "#moreBtn"):
+                expect(b.page.locator(sel)).to_be_visible()
+            b.page.wait_for_function("typeof showQR === 'function' && typeof openImageViewer === 'function'", timeout=10000)
+            b.page.wait_for_function(
+                "document.querySelectorAll('#chatBox .msg-wrap').length >= 2",
+                timeout=10000,
+            )
+            txt = b.page.inner_text("#chatBox")
+            assert "历史第一条记录" in txt and "历史第二条记录" in txt
+            # CSS applied and version endpoints working
+            sheets = b.page.evaluate("Array.from(document.styleSheets).map(s => s.href)")
+            assert any(h and h.endswith("/static/app.css") for h in sheets), f"external app.css not loaded: {sheets}"
+            b.page.wait_for_function("document.getElementById('onlineCount').textContent === '单机在线'", timeout=10000)
+            assert b.page_errors == [], f"JS page errors: {b.page_errors}"
+        finally:
+            b.close()
+    finally:
+        n.stop()
+
+
+def T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept():
+    with NodeProc() as n:
+        b = BrowserHarness()
+        try:
+            b.goto(f"http://127.0.0.1:{n.port}/")
+            b.page.wait_for_function("document.getElementById('onlineCount').textContent === '单机在线'", timeout=10000)
+            b.page.locator("#msgInput").fill("来自浏览器的实时消息")
+            b.page.locator("#sendBtn").click()
+            b.page.wait_for_function("Array.from(document.querySelectorAll('#chatBox .bubble.text-bubble')).some(e => e.textContent.includes('来自浏览器的实时消息'))", timeout=10000)
+            # Backend persisted it
+            hist = n.jreq("GET", "/api/history")[2]
+            assert any(m.get("content") == "来自浏览器的实时消息" for m in hist)
+
+            # Type an unsent draft, then a message from another device arrives via server broadcast
+            b.page.locator("#msgInput").fill("未发送草稿必须保留")
+            post_text(n, "另一台设备发来的同步文字", sender="peerUser")
+            b.page.wait_for_function("Array.from(document.querySelectorAll('#chatBox .bubble.text-bubble')).some(e => e.textContent.includes('另一台设备发来的同步文字'))", timeout=10000)
+            assert b.page.locator("#msgInput").input_value() == "未发送草稿必须保留", "draft input lost on incoming message!"
+            assert b.page_errors == [], f"JS errors: {b.page_errors}"
+        finally:
+            b.close()
+
+
+def T008_e2e_invite_modal_shows_qr_and_6digit_code():
+    with NodeProc(node_name="邀请测试电脑") as n:
+        b = BrowserHarness()
+        try:
+            b.goto(f"http://127.0.0.1:{n.port}/")
+            b.page.locator("#qrBtn").click()
+            b.page.wait_for_function("document.getElementById('qrModal').classList.contains('open')", timeout=5000)
+            assert b.page.locator("#qrModal .modal-title").inner_text() == "我的设备圈"
+            b.page.wait_for_function("/^[0-9]{6}$/.test(document.getElementById('invitePairCode').textContent.trim())", timeout=10000)
+            code = b.page.locator("#invitePairCode").inner_text().strip()
+            assert len(code) == 6 and code.isdigit()
+            b.page.wait_for_function("const i = document.getElementById('qrImg'); i && i.complete && i.naturalWidth > 0", timeout=10000)
+            assert ":" in b.page.locator("#lanUrl").inner_text()
+
+            # Close invite modal via back handler before opening more menu
+            b.page.evaluate("window.__handleBack()")
+            b.page.wait_for_function("!document.getElementById('qrModal').classList.contains('open')", timeout=5000)
+
+            # More menu contains new items + all original items
+            b.page.locator("#moreBtn").click()
+            b.page.wait_for_function("document.getElementById('moreMenu').style.display === 'block'", timeout=5000)
+            menu_text = b.page.inner_text("#moreMenu")
+            assert "邀请我的设备" in menu_text and "加入设备圈…" in menu_text
+            assert "更换聊天背景" in menu_text and "清空全部记录" in menu_text
+            assert b.page_errors == [], f"JS errors: {b.page_errors}"
+        finally:
+            b.close()
+
+
+def T008_e2e_join_group_success_and_invalid_code_toast():
+    a = NodeProc(node_name="电脑A")
+    bnode = NodeProc(node_name="电脑B")
+    try:
+        a.start(); bnode.start()
+        post_text(a, "A圈里的历史消息", "ua")
+        post_text(bnode, "B本机原有的消息", "ub")
+        a_gk = a.group_key
+        b_gk_before = bnode.jreq("GET", "/api/info")[2]["node_id"] and __import__("json").loads((bnode.dir / "peer_config.json").read_text(encoding="utf-8"))["group_key"]
+
+        b = BrowserHarness()
+        try:
+            b.goto(f"http://127.0.0.1:{bnode.port}/")
+            b.page.wait_for_function("document.getElementById('chatBox').innerText.includes('B本机原有的消息')", timeout=10000)
+            assert "A圈里的历史消息" not in b.page.inner_text("#chatBox")
+
+            # Open 加入设备圈 via more menu
+            b.page.locator("#moreBtn").click()
+            b.page.locator("#moreMenu .ctx-item", has_text="加入设备圈…").click()
+            b.page.wait_for_function("document.getElementById('joinGroupModal').classList.contains('open')", timeout=5000)
+            assert b.page.locator("#joinCodeInput").get_attribute("placeholder") == "输入 6 位配对码或粘贴邀请内容"
+
+            # Invalid wrong code path -> exact PRD toast
+            a_status = a.jreq("GET", "/api/node/status")[2]
+            right_code = a_status["pair_code"]
+            wrong_code = "000000" if right_code != "000000" else "999999"
+            b.page.locator("#joinCodeInput").fill(f"127.0.0.1:{a.port} {wrong_code}")
+            b.page.locator("#joinSubmitBtn").click()
+            b.page.wait_for_function("document.getElementById('toast').textContent === '配对失败，请核对配对码'", timeout=10000)
+            assert b.page.locator("#joinGroupModal").evaluate("el => el.classList.contains('open')")
+
+            # Success path: paste copied invite info from A -> joins circle and merges chat
+            b.page.locator("#joinCodeInput").fill(a_status["invite_json"])
+            b.page.locator("#joinSubmitBtn").click()
+            b.page.wait_for_function("document.getElementById('toast').textContent === '已加入设备圈'", timeout=15000)
+            b.page.wait_for_function("!document.getElementById('joinGroupModal').classList.contains('open')", timeout=5000)
+            b.page.wait_for_function("document.getElementById('chatBox').innerText.includes('A圈里的历史消息') && document.getElementById('chatBox').innerText.includes('B本机原有的消息')", timeout=15000)
+            b_gk_after = __import__("json").loads((bnode.dir / "peer_config.json").read_text(encoding="utf-8"))["group_key"]
+            assert b_gk_after == a_gk and b_gk_before != a_gk, "B did not adopt A's group key"
+
+            # New message sent on B syncs into A in real time
+            post_text(bnode, "入圈后B发给A的实时文字", "ub")
+            t0 = time.time()
+            while time.time() - t0 < 10:
+                if any(m.get("content") == "入圈后B发给A的实时文字" for m in a.jreq("GET", "/api/history")[2]):
+                    break
+                time.sleep(0.2)
+            assert any(m.get("content") == "入圈后B发给A的实时文字" for m in a.jreq("GET", "/api/history")[2]), "post-join sync failed"
+            assert b.page_errors == [], f"JS errors: {b.page_errors}"
+        finally:
+            b.close()
+    finally:
+        a.stop(); bnode.stop()
+
+
+def T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows():
+    with NodeProc(node_name="被配对电脑") as n:
+        post_text(n, "配对后才可见的秘密消息", "owner")
+        code = n.jreq("GET", "/api/node/status")[2]["pair_code"]
+        lan = get_lan_ip()
+
+        b = BrowserHarness()
+        try:
+            b.goto(f"http://{lan}:{n.port}/")
+            # 1) /api/history got real 401 from server
+            b.page.wait_for_function("true")
+            t0 = time.time()
+            while time.time() - t0 < 10:
+                if any(u.endswith("/api/history") and st == 401 for u, st in b.responses):
+                    break
+                time.sleep(0.1)
+            assert any(u.endswith("/api/history") and st == 401 for u, st in b.responses), f"no 401 /api/history seen: {[x for x in b.responses if '/api/' in x[0]]}"
+
+            # 2) Pair dialog opens automatically and secret bubble is NOT shown
+            b.page.wait_for_function("document.getElementById('joinGroupModal').classList.contains('open')", timeout=10000)
+            assert b.page.locator("#joinGroupTitle").inner_text() == "加入设备圈"
+            assert b.page.locator("#joinCodeInput").get_attribute("placeholder") == "输入 6 位配对码或粘贴邀请内容"
+            assert "配对后才可见的秘密消息" not in b.page.inner_text("#chatBox")
+
+            # 3) Enter 6-digit code -> pairs via cookie, loads chat
+            b.page.locator("#joinCodeInput").fill(code)
+            b.page.locator("#joinSubmitBtn").click()
+            b.page.wait_for_function("document.getElementById('toast').textContent === '已加入设备圈'", timeout=10000)
+            b.page.wait_for_function("!document.getElementById('joinGroupModal').classList.contains('open')", timeout=5000)
+            b.page.wait_for_function("document.getElementById('chatBox').innerText.includes('配对后才可见的秘密消息')", timeout=15000)
+
+            cookies = b.context.cookies()
+            assert any(c["name"] == "ld_gk" and c.get("httpOnly") for c in cookies), f"ld_gk HttpOnly cookie not set: {cookies}"
+            assert "ticket=" not in b.page.url and "pair=" not in b.page.url
+            # Remote non-loopback history fetch now 200 via cookie
+            with_bearer = b.page.evaluate("fetch('/api/history').then(r => r.status)")
+            assert with_bearer == 200, f"paired fetch still non-200: {with_bearer}"
+            assert b.page_errors == [], f"JS errors: {b.page_errors}"
+        finally:
+            b.close()
+
+
+def T008_e2e_search_fav_and_image_viewer_entry_preserved():
+    with NodeProc() as n:
+        m1 = post_text(n, "季度报告关键词XYZ摘要", "u1")
+        post_text(n, "普通闲聊消息不含关键词", "u1")
+        png = make_png(40, 30)
+        body, ct = multipart_body({"sender_id": "u1", "device_name": "电脑"}, "file", "预览测试图.png", png)
+        st, _, up, _ = n.jreq("POST", "/api/upload", body=body, headers={"Content-Type": ct})
+        assert st == 200
+        img_msg = up["message"]
+        # Star m1 via backend -> WS star broadcast updates UI star mark
+        n.jreq("POST", f"/api/star/{m1['id']}")
+
+        b = BrowserHarness()
+        try:
+            b.goto(f"http://127.0.0.1:{n.port}/")
+            b.page.wait_for_function("document.querySelectorAll('#chatBox .msg-wrap').length >= 3", timeout=10000)
+            b.page.wait_for_function(f"!!document.querySelector('.msg-wrap[data-id=\"{m1['id']}\"] .star-mark')", timeout=10000)
+
+            # Favorites entry: star icon visible in fav page
+            b.page.locator("#favBtn").click()
+            b.page.wait_for_function("document.getElementById('favPage').classList.contains('open') || document.getElementById('favPage').getAttribute('aria-hidden') === 'false'", timeout=5000)
+            b.page.wait_for_function("document.getElementById('favPage').innerText.includes('季度报告关键词XYZ摘要')", timeout=5000)
+            b.page.evaluate("window.__handleBack()")
+            b.page.wait_for_function("!document.getElementById('favPage').classList.contains('open') && document.getElementById('favPage').getAttribute('aria-hidden') !== 'false'", timeout=5000)
+
+            # Search entry: keyword filter finds exact message
+            b.page.locator("#searchBtn").click()
+            b.page.wait_for_function("!!document.getElementById('searchInput') && document.getElementById('searchInput').offsetParent !== null", timeout=5000)
+            b.page.locator("#searchInput").fill("季度报告关键词XYZ")
+            b.page.wait_for_function("document.getElementById('searchPage').innerText.includes('季度报告关键词XYZ摘要') && !document.getElementById('searchPage').innerText.includes('普通闲聊消息不含关键词')", timeout=8000)
+            # handleBack clears keyword first then closes search page; back until search layer closed
+            for _ in range(3):
+                open_now = b.page.evaluate("document.getElementById('searchPage').classList.contains('open')")
+                if not open_now:
+                    break
+                b.page.evaluate("window.__handleBack()")
+                b.page.wait_for_timeout(350)
+            b.page.wait_for_function("!document.getElementById('searchPage').classList.contains('open')", timeout=8000)
+
+            # Image viewer entry: click image bubble -> viewer opens; handleBack closes
+            b.page.locator("#chatBox .bubble.img-bubble").first.click()
+            b.page.wait_for_function("document.getElementById('imgViewer').classList.contains('open')", timeout=8000)
+            iv_src = b.page.locator("#ivImg").get_attribute("src") or ""
+            assert "/files/" in iv_src, f"viewer img src unexpected: {iv_src}"
+            # Wait for spring entrance animation to settle (closeImageViewer ignores calls while animating)
+            b.page.wait_for_timeout(1300)
+            for _ in range(4):
+                if not b.page.evaluate("document.getElementById('imgViewer').classList.contains('open')"):
+                    break
+                b.page.evaluate("window.__handleBack()")
+                b.page.wait_for_timeout(700)
+            b.page.wait_for_function("!document.getElementById('imgViewer').classList.contains('open')", timeout=8000)
+            assert b.page_errors == [], f"JS errors: {b.page_errors}"
+        finally:
+            b.close()
+
+
+def T008_e2e_file_status_hints_render_and_no_console_errors():
+    # Mock file source with controllable delay for real file download -> file_ready WS push
+    file_bytes = b"REAL-UI-DOWNLOAD-BYTES" * 30000  # ~660KB
+    delays = {"first": 1.2}
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.0"
+        def log_message(self, *a): pass
+        def do_GET(self):
+            if self.path.startswith("/files/"):
+                if delays.get("first", 0) > 0:
+                    time.sleep(delays["first"])
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(file_bytes)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(file_bytes)
+            else:
+                self.send_response(404); self.end_headers()
+        def do_POST(self):
+            ln = int(self.headers.get("Content-Length") or 0)
+            if ln: self.rfile.read(ln)
+            body = b'{"ok":true,"msgs":[],"tombstones":[],"has_more":false,"added":0}'
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers()
+            self.wfile.write(body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    mock_port = srv.server_address[1]
+    dead_port = __import__("socket").socket()
+    # pick a closed free port for waiting_peer test
+    from _runner import free_port
+    closed_port = free_port()
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as n:
+            b = BrowserHarness()
+            try:
+                b.goto(f"http://127.0.0.1:{n.port}/")
+                b.page.wait_for_function("document.getElementById('onlineCount').textContent === '单机在线'", timeout=10000)
+
+                # 1) Offline source -> waiting_peer state via real download queue -> WS file_state -> tag 源设备不在附近 · 上线自动收
+                msg_wp = {"id": "ui-msg-wp", "type": "file", "file_id": "ui-fid-wp", "saved_name": "不在附近的文件.bin",
+                          "filename": "不在附近的文件.bin", "size": 8888, "sender_id": "otherDev", "device_name": "另一台手机",
+                          "origin_id": "offlineOriginNode", "lamport": 50, "ts": int(time.time())}
+                n.jreq("POST", "/api/sync/push", body={"proto": 1, "msgs": [], "from": {"id": "offlineOriginNode", "port": closed_port, "platform": "windows"}})
+                n.jreq("POST", "/api/sync/push", body={"proto": 1, "msgs": [msg_wp], "from": {"id": "offlineOriginNode", "port": closed_port, "platform": "windows"}})
+                b.page.wait_for_function("const w = document.querySelector('.msg-wrap[data-id=\"ui-msg-wp\"]'); w && w.querySelector('.file-state-tag') && w.querySelector('.file-state-tag').textContent === '源设备不在附近 · 上线自动收'", timeout=15000)
+
+                # 2) Online slow source -> bubble arrives over WS, downloads to ReceivedFiles, file_ready updates tag to 已存本地
+                msg_ok = {"id": "ui-msg-ok", "type": "file", "file_id": "ui-fid-ok", "saved_name": "自动落盘测试.dat",
+                          "filename": "自动落盘测试.dat", "size": len(file_bytes), "sender_id": "otherDev", "device_name": "平板",
+                          "origin_id": "onlineMockPeer", "lamport": 60, "ts": int(time.time())}
+                n.jreq("POST", "/api/sync/push", body={"proto": 1, "msgs": [msg_ok], "from": {"id": "onlineMockPeer", "port": mock_port, "platform": "windows"}})
+                # Bubble appears without page reload via WS message frame
+                b.page.wait_for_function("!!document.querySelector('.msg-wrap[data-id=\"ui-msg-ok\"]')", timeout=10000)
+                b.page.wait_for_function("const w = document.querySelector('.msg-wrap[data-id=\"ui-msg-ok\"]'); w && w.querySelector('.file-state-tag') && w.querySelector('.file-state-tag').textContent === '已存本地'", timeout=15000)
+                assert (n.dir / "ReceivedFiles" / "自动落盘测试.dat").is_file()
+
+                # Protected DOM entries still present
+                for sel in ("#searchBtn", "#favBtn", "#qrBtn", "#moreBtn", "#chatBox", "#msgInput"):
+                    expect(b.page.locator(sel)).to_be_attached()
+                # No JS runtime errors (network 401/offline resource messages are console network logs, not pageerror)
+                assert b.page_errors == [], f"uncaught JS errors: {b.page_errors}"
+            finally:
+                b.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+CASES = {k: v for k, v in globals().items() if k.startswith("T008_")}
+
+if __name__ == "__main__":
+    run_cases(CASES)

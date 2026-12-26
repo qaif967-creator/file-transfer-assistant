@@ -13,7 +13,7 @@
 | T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待验收 | T-003, T-004 | 4 个 | task:10/10(exit=0)；related:49/49(exit=0)；full_regression:49/49(exit=0) |
 | T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待验收 | T-004, T-005 | 6 个 | task:9/9(exit=0)；related:58/58(exit=0)；full_regression:58/58(exit=0) |
 | T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待验收 | T-006 | 6 个 | task:7/7(exit=0)；related:65/65(exit=0)；full_regression:65/65(exit=0) |
-| T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待开发 | T-007 | 0 个 | — |
+| T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待验收 | T-007 | 5 个 | task:7/7(exit=0)；related:72/72(exit=0)；full_regression:72/72(exit=0) |
 | T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待开发 | T-008 | 0 个 | — |
 | T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待开发 | T-009 | 0 个 | — |
 
@@ -94,13 +94,13 @@
   - [python_unit] `tests/test_android_runtime.py`：T007_node_core_standalone_without_android_framework_on_jvm
 
 ### T-008 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-03, R-07, R-09；AC：AC-05, AC-17
-- 改前必读：app.py
+- 改前必读：app.py, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/NodeService.java
 - 允许修改：web/index.html, web/app.js, web/app.css, app.py, tests/test_ui_e2e.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 修改说明：web/index.html/app.css/app.js 增加我的设备圈邀请面板（二维码/6位配对码/复制/刷新/扫码加入/更换圈密钥二次确认）、加入设备圈弹窗与远程401自动配对换HttpOnly Cookie流程、URL票据清理、moreMenu 邀请/加入两项、handleBack 新弹窗分支、WS file_state/recv_progress/file_ready/sync_batch 处理与文件微文案、单机在线文案与Lamport顺序插入；app.py 增加本机换密钥接口；配套 7 项真实 Chrome E2E
+- 关联影响检查：关联模块影响检查：保留 qrModal/qrImg/qrRetry/lanUrl id 与原 openModal/closeModal/copyText/askConfirm 机制；搜索、收藏、看图入口及弹簧动画保护未改（E2E 实点验证通过）；msgInput 在 chatBox 外后台同步不重建不丢草稿；非回环未配对访问 API 仍由中间件返回 401，静态壳放行仅供配对页；100% 进度帧不覆盖已存状态（真实 E2E 捕获并修复）；桌面/手机宽度截图人工自查通过。
+- 变更清单：web/index.html, web/app.js, web/app.css, app.py, tests/test_ui_e2e.py
   - [e2e] `tests/test_ui_e2e.py`：T008_e2e_chat_page_loads_static_and_history, T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept, T008_e2e_invite_modal_shows_qr_and_6digit_code, T008_e2e_join_group_success_and_invalid_code_toast, T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows, T008_e2e_search_fav_and_image_viewer_entry_preserved, T008_e2e_file_status_hints_render_and_no_console_errors
 
 ### T-009 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试
