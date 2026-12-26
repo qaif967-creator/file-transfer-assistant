@@ -12,7 +12,7 @@
 | T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待验收 | T-002, T-003 | 8 个 | task:9/9(exit=0)；related:39/39(exit=0)；full_regression:39/39(exit=0) |
 | T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待验收 | T-003, T-004 | 4 个 | task:10/10(exit=0)；related:49/49(exit=0)；full_regression:49/49(exit=0) |
 | T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待验收 | T-004, T-005 | 6 个 | task:9/9(exit=0)；related:58/58(exit=0)；full_regression:58/58(exit=0) |
-| T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待开发 | T-006 | 0 个 | — |
+| T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待验收 | T-006 | 6 个 | task:7/7(exit=0)；related:65/65(exit=0)；full_regression:65/65(exit=0) |
 | T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待开发 | T-007 | 0 个 | — |
 | T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待开发 | T-008 | 0 个 | — |
 | T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待开发 | T-009 | 0 个 | — |
@@ -83,13 +83,13 @@
   - [integration] `tests/test_file_transfer.py`：T006_win_multi_source_fallback_when_origin_offline, T006_win_download_dedup_same_file_id_5_times, T006_win_range_resume_from_half_part, T006_win_atomic_part_no_partial_final_file, T006_win_priority_user_tap_first, T006_java_range_resume_from_half_part, T006_java_multi_source_fallback, T006_java_download_dedup_and_priority, T006_state_enum_all_valid_and_failed_after_retries
 
 ### T-007 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-02, R-08, R-11；AC：AC-03, AC-16, AC-21, AC-22
-- 改前必读：android/src/com/filetransfer/app/MainActivity.java, android/AndroidManifest.xml, build_apk.sh
-- 允许修改：android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/NodeService.java, android/src/com/filetransfer/app/MainActivity.java, android/AndroidManifest.xml, build_apk.sh, tests/test_android_runtime.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 改前必读：android/src/com/filetransfer/app/MainActivity.java, android/AndroidManifest.xml, build_apk.sh, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java
+- 允许修改：android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/NodeService.java, android/src/com/filetransfer/app/MainActivity.java, android/AndroidManifest.xml, build_apk.sh, tests/test_android_runtime.py, tests/_runner.py, tests/java/NodeJoinMain.java
+- 修改说明：新增 AndroidNodeRuntime（实现 NodeFileAdapter 私有缓存/资产 assets/web 页面读取/file_id URI映射持久化/邀请JSON与LDGROUP与链接解析入圈/MulticastLock）与 NodeService 前台服务（dataSync 常驻低扰通知、START_STICKY、不对外导出）；AndroidManifest 升 versionCode=41/versionName=1.7.0 并补齐前台服务权限；MainActivity 默认启动本机节点加载127.0.0.1、Bridge新增4方法且保留全部旧方法、扫码邀请走加圈不调loadServer
+- 关联影响检查：关联模块影响检查：全部原 Bridge 方法与下载落盘 MediaStore IS_PENDING 流程保留（默认 KEY_SERVER 指向本机 127.0.0.1 节点故 receiveFile/hasPublic 自动改从本机取）；旧 http 连接码扫码兼容逻辑保留；清单 allowBackup/cleartext/权限原有项未删；用真实 aapt2 link + javac(android.jar) + d8 验证所有源码编译与 DEX 打包通过；纯 JVM 无 android.jar 运行验证节点核心零安卓依赖。
+- 变更清单：android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/NodeService.java, android/src/com/filetransfer/app/MainActivity.java, android/AndroidManifest.xml, tests/test_android_runtime.py, tests/java/NodeJoinMain.java
   - [static] `tests/test_android_runtime.py`：T007_manifest_version_41_and_permissions_and_service, T007_manifest_service_not_exported_dataSync, T007_bridge_new_methods_present_and_old_kept, T007_mainactivity_default_local_self_host_load, T007_qr_invite_json_routed_to_pair_not_loadServer, T007_all_java_sources_compile_with_android_jar_and_d8
   - [python_unit] `tests/test_android_runtime.py`：T007_node_core_standalone_without_android_framework_on_jvm
 

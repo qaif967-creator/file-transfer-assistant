@@ -106,8 +106,9 @@
     {
       "id": "D-09",
       "name": "断点续传与原子落盘（Range 206/416、.part 续传、MediaStore IS_PENDING）",
-      "status": "partial",
+      "status": "covered",
       "existing_tests": [
+        "tests/test_android_runtime.py",
         "tests/test_file_transfer.py"
       ],
       "task_ids": [
@@ -168,8 +169,10 @@
     {
       "id": "D-14",
       "name": "安卓原生壳与前台服务（本机自托管加载、NodeService 保活、扫码入圈路由）",
-      "status": "partial",
-      "existing_tests": [],
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_android_runtime.py"
+      ],
       "task_ids": [
         "T-007"
       ]
@@ -214,6 +217,7 @@
     "R-02": {
       "status": "partial",
       "automated_tests": [
+        "tests/test_android_runtime.py",
         "tests/test_java_server.py"
       ],
       "task_ids": [
@@ -275,8 +279,9 @@
       ]
     },
     "R-08": {
-      "status": "partial",
+      "status": "covered",
       "automated_tests": [
+        "tests/test_android_runtime.py",
         "tests/test_file_transfer.py"
       ],
       "task_ids": [
@@ -309,7 +314,9 @@
     },
     "R-11": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_android_runtime.py"
+      ],
       "task_ids": [
         "T-007",
         "T-010"

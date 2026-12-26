@@ -193,18 +193,26 @@ public class MainActivity extends Activity {
         // Activity 被系统回收重建后，安装结果仍可能在这里补回来
         handleInstallResultIntent(getIntent());
         requestLegacyStoragePermission();
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2007);
+                }
+            } catch (Exception ignored) {
+            }
+        }
 
-        String saved = prefs.getString(KEY_SERVER, "");
-        if (saved != null && saved.length() > 0) {
-            // 先按上次的地址试着连；连不上会自动落回手动填地址这一屏
-            lastAddr = saved;
-            statusText.setTextColor(0xFF07C160);
-            statusText.setText("正在连接上次的电脑…");
-            loadServer(saved);
-        } else {
-            // 从没连过就直接给输入框，别先转圈再让人干等
+        // v1.7.0 去中心自托管：每台安卓本机运行节点服务，WebView 始终加载本机 127.0.0.1 页面。
+        // 没有电脑、其它手机离线都不影响本机打开聊天和本地记录；同一设备圈内节点自动互相同步。
+        try {
+            AndroidNodeRuntime rt = AndroidNodeRuntime.get(this);
+            rt.ensureStarted(deviceName());
+            NodeService.start(this);
+            loadServer(rt.getLocalBaseUrl());
+        } catch (Exception e) {
+            Log.e("LinkDrop", "本机节点启动失败", e);
             showConnect(true);
-            statusText.setText("没找到上次的地址，请在电脑上查看地址后填入下方");
+            statusText.setText("本机节点启动失败：" + e.getMessage());
         }
     }
 
@@ -1832,6 +1840,55 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        /** 本机内置节点 HTTP 端口（数字字符串） */
+        @JavascriptInterface
+        public String getNodePort() {
+            return String.valueOf(AndroidNodeRuntime.get(MainActivity.this).getPort());
+        }
+
+        /**
+         * 扫码入圈：解析设备圈邀请 JSON / LDGROUP| 或带 ticket 链接，保存 group_key 并立即与邀请方对账。
+         * 返回 "ok" 表示成功，否则返回中文原因；绝不切换 WebView 去连对方机器。
+         */
+        @JavascriptInterface
+        public String joinGroupByQr(final String jsonText) {
+            final String res = AndroidNodeRuntime.get(MainActivity.this).joinByInviteText(jsonText);
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    if ("ok".equals(res)) {
+                        evalJs("window.__reloadHistory && window.__reloadHistory();");
+                        evalJs("window.onGroupJoined && window.onGroupJoined(true)");
+                    } else if (web != null && web.getVisibility() == View.VISIBLE) {
+                        evalJs("window.onGroupJoined && window.onGroupJoined(false, " + JSONObject.quote(res) + ")");
+                    }
+                }
+            });
+            return res;
+        }
+
+        /** 本机设备圈信息（邀请 JSON、6位配对码、在线数等），供邀请面板展示 */
+        @JavascriptInterface
+        public String getGroupInfo() {
+            try {
+                return AndroidNodeRuntime.get(MainActivity.this).getGroupInfoJson();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** 更换本机所在设备圈密钥（旧密钥立即失效），返回新密钥 */
+        @JavascriptInterface
+        public String rotateGroupKey() {
+            try {
+                String newGk = AndroidNodeRuntime.get(MainActivity.this).getEngine().rotateGroupKey();
+                evalJs("window.__reloadHistory && window.__reloadHistory();");
+                return newGk;
+            } catch (Exception e) {
+                return "";
+            }
+        }
     }
 
     // ================= 公共目录直存 =================
@@ -2800,7 +2857,37 @@ public class MainActivity extends Activity {
             notifyQrError("扫码失败，请重试");
             return;
         }
-        String addr = raw.trim();
+        final String addr = raw.trim();
+        // 设备圈邀请二维码：JSON、LDGROUP| 或带 ticket 参数链接 -> 走加圈协议（获取 group_key + 对账），
+        // 绝不调用 loadServer 把对方机器当成服务器。
+        boolean looksInvite = addr.startsWith("{") || addr.startsWith("LDGROUP|")
+                || ((addr.startsWith("http://") || addr.startsWith("https://"))
+                    && (addr.contains("ticket=") || addr.contains("type=invite")));
+        if (looksInvite) {
+            installExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    final String res = AndroidNodeRuntime.get(MainActivity.this).joinByInviteText(addr);
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if ("ok".equals(res)) {
+                                if (web == null || web.getVisibility() != View.VISIBLE) {
+                                    loadServer(AndroidNodeRuntime.get(MainActivity.this).getLocalBaseUrl());
+                                } else {
+                                    evalJs("window.__reloadHistory && window.__reloadHistory();");
+                                }
+                                evalJs("window.onGroupJoined && window.onGroupJoined(true)");
+                                Toast.makeText(MainActivity.this, "已加入设备圈", Toast.LENGTH_SHORT).show();
+                            } else {
+                                notifyQrError(res);
+                            }
+                        }
+                    });
+                }
+            });
+            return;
+        }
         // 只认 http/https 开头、带端口、主机是局域网 IP 的地址，别的二维码不当连接码用
         if (!addr.startsWith("http://") && !addr.startsWith("https://")) {
             notifyQrError("这不是 LinkDrop 连接码，请扫电脑上的二维码");
