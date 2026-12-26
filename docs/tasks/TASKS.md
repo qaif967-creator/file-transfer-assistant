@@ -7,7 +7,7 @@
 | 任务 | 标题 | 里程碑 | 优先级 | 需求 | 状态 | 依赖 | 变更文件 | 测试证据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-001 | 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包 | M1 | P0 | R-01 | 待验收 | — | 8 个 | task:9/9(exit=0)；related:9/9(exit=0)；full_regression:9/9(exit=0) |
-| T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待开发 | T-001 | 0 个 | — |
+| T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待验收 | T-001 | 6 个 | task:10/10(exit=0)；related:19/19(exit=0)；full_regression:19/19(exit=0) |
 | T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待开发 | T-002 | 0 个 | — |
 | T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待开发 | T-002, T-003 | 0 个 | — |
 | T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待开发 | T-003, T-004 | 0 个 | — |
@@ -32,13 +32,13 @@
   - [static] `tests/test_web_assets.py`：T001_spec_and_apk_script_pack_web, T001_index_no_inline_megabyte_script
 
 ### T-002 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份）
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-05, R-10；AC：AC-09, AC-10, AC-19, AC-20
-- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md, docs/prd/02_Business_Flow_Functional_Spec.md
+- 改前必读：docs/prd/05_Data_API_Tool_Contracts.md, docs/prd/02_Business_Flow_Functional_Spec.md, web/index.html, web/app.js, web/app.css
 - 允许修改：android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeCoreTestMain.java, tests/test_java_core.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 修改说明：新增纯 Java 节点核心 LdJson(JSON 编解码)、NodeUtil(HMAC/SHA256/Base64/原子写入.bak/图片尺寸)、PeerStore(G-Set 去重、墓碑防复活、星标 LWW、Lamport 时钟与 (lamport,id) 排序、旧记录迁移、双坏拒写)、NodeFileAdapter 接口，并配 JVM 测试与 android.jar 兼容编译测试
+- 关联影响检查：关联模块影响检查：全部位于新包 com.filetransfer.node 与 tests/ 下，不改动 app.py、web/、MainActivity 等现有运行路径；严格 Java 8 语法且通过 -bootclasspath android.jar 编译验证，可安全被 build_apk.sh 编译进 APK。
+- 变更清单：android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, tests/java/NodeCoreTestMain.java, tests/test_java_core.py
   - [unit] `tests/test_java_core.py`：T002_ldjson_roundtrip_unicode_escape, T002_ldjson_reject_truncated, T002_peerstore_dedup_idempotent, T002_tombstone_blocks_late_msg, T002_star_lww_by_star_ts, T002_lamport_order_deterministic_under_skew, T002_lamport_advances_after_remote_50, T002_bak_fallback_and_double_corrupt_refuse, T002_legacy_migration_fields_filled, T002_android_bootclasspath_compile_clean
 
 ### T-003 Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐

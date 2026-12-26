@@ -18,7 +18,9 @@
       "id": "D-02",
       "name": "本地存储、迁移与备份恢复（字段迁移、原子替换、.bak 回退、双坏拒写）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_java_core.py"
+      ],
       "task_ids": [
         "T-002",
         "T-003"
@@ -38,7 +40,9 @@
       "id": "D-04",
       "name": "逻辑时钟与确定性排序收敛（Lamport 推进、时钟偏移免疫）",
       "status": "partial",
-      "existing_tests": [],
+      "existing_tests": [
+        "tests/test_java_core.py"
+      ],
       "task_ids": [
         "T-002",
         "T-003"
@@ -208,7 +212,9 @@
     },
     "R-05": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_java_core.py"
+      ],
       "task_ids": [
         "T-002",
         "T-003"
@@ -248,7 +254,9 @@
     },
     "R-10": {
       "status": "partial",
-      "automated_tests": [],
+      "automated_tests": [
+        "tests/test_java_core.py"
+      ],
       "task_ids": [
         "T-002",
         "T-003",

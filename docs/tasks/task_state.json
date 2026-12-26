@@ -1,7 +1,7 @@
 {
   "version": "1.7.0",
   "prd_version": "3.0.0",
-  "updated_at": 1798307032009,
+  "updated_at": 1798307324647,
   "tasks": [
     {
       "id": "T-001",
@@ -197,7 +197,10 @@
       ],
       "read_first_files": [
         "docs/prd/05_Data_API_Tool_Contracts.md",
-        "docs/prd/02_Business_Flow_Functional_Spec.md"
+        "docs/prd/02_Business_Flow_Functional_Spec.md",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css"
       ],
       "allowed_files": [
         "android/src/com/filetransfer/node/LdJson.java",
@@ -226,15 +229,56 @@
           ]
         }
       ],
-      "status": "待开发",
+      "status": "待验收",
       "forbidden_files": [
         "docs/archive/**",
         "android/keystore.jks"
       ],
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
+      "change_summary": "新增纯 Java 节点核心 LdJson(JSON 编解码)、NodeUtil(HMAC/SHA256/Base64/原子写入.bak/图片尺寸)、PeerStore(G-Set 去重、墓碑防复活、星标 LWW、Lamport 时钟与 (lamport,id) 排序、旧记录迁移、双坏拒写)、NodeFileAdapter 接口，并配 JVM 测试与 android.jar 兼容编译测试",
+      "changed_files": [
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "tests/java/NodeCoreTestMain.java",
+        "tests/test_java_core.py"
+      ],
+      "impact_check": "关联模块影响检查：全部位于新包 com.filetransfer.node 与 tests/ 下，不改动 app.py、web/、MainActivity 等现有运行路径；严格 Java 8 语法且通过 -bootclasspath android.jar 编译验证，可安全被 build_apk.sh 编译进 APK。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report>",
+          "at": 1798307263354,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-002/task_1.json",
+          "report_sha256": "534a47d09782673a257788728cb1a801ddec8e70e8cd741eb5a6b12a4fb370c7"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307293828,
+          "exit_code": 0,
+          "passed": 19,
+          "failed": 0,
+          "total": 19,
+          "report_path": "docs/tasks/reports/T-002/related_1.json",
+          "report_sha256": "267d47b3bb152f69f166108a16ca3f9c74a880839d7d6164f84f845c34eaee3d"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307324533,
+          "exit_code": 0,
+          "passed": 19,
+          "failed": 0,
+          "total": 19,
+          "report_path": "docs/tasks/reports/T-002/full_regression_1.json",
+          "report_sha256": "267d47b3bb152f69f166108a16ca3f9c74a880839d7d6164f84f845c34eaee3d"
+        }
+      ],
       "evidence": [],
       "blocker_note": "",
       "user_approved": false,
@@ -247,10 +291,63 @@
           "at": 1798306865966,
           "by": "ai",
           "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798307071913,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 5 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798307240904,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798307324639,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
         }
       ],
       "created_at": 1798306865966,
-      "updated_at": 1798306865966
+      "updated_at": 1798307324639,
+      "read_log": [
+        {
+          "file": "docs/prd/05_Data_API_Tool_Contracts.md",
+          "at": 1798307071911,
+          "chars": 8324,
+          "sha256": "95e579a9450ed904"
+        },
+        {
+          "file": "docs/prd/02_Business_Flow_Functional_Spec.md",
+          "at": 1798307071911,
+          "chars": 6648,
+          "sha256": "47e4b56fb731a31a"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798307071911,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798307071913,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798307071913,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        }
+      ]
     },
     {
       "id": "T-003",

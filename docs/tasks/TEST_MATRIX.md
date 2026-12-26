@@ -7,9 +7,9 @@
 | 域编号 | 模块域 | 状态 | 已有自动化测试 | 补齐/负责 任务 |
 | :--- | :--- | :--- | :--- | :--- |
 | D-01 | 聊天主界面与导航入口（默认首页、搜索/收藏/更多/二维码入口、草稿与滚动保持） | partial | tests/test_web_assets.py | T-001, T-008 |
-| D-02 | 本地存储、迁移与备份恢复（字段迁移、原子替换、.bak 回退、双坏拒写） | partial | — | T-002, T-003 |
+| D-02 | 本地存储、迁移与备份恢复（字段迁移、原子替换、.bak 回退、双坏拒写） | partial | tests/test_java_core.py | T-002, T-003 |
 | D-03 | 消息唯一编号与实时广播（UUID 去重、WS 收发、client_id 替换） | partial | — | T-004, T-008 |
-| D-04 | 逻辑时钟与确定性排序收敛（Lamport 推进、时钟偏移免疫） | partial | — | T-002, T-003 |
+| D-04 | 逻辑时钟与确定性排序收敛（Lamport 推进、时钟偏移免疫） | partial | tests/test_java_core.py | T-002, T-003 |
 | D-05 | 无主机节点发现与存活管理（UDP HMAC 心跳、TTL 剔除、自托管在线） | partial | — | T-004, T-005 |
 | D-06 | 实时推送与幂等合并（push 去重、防循环、无主机互发） | partial | — | T-005, T-009 |
 | D-07 | 离线对账与增量补齐（pull 差集、分页 has_more、重连对账） | partial | — | T-005, T-009 |
@@ -31,11 +31,11 @@
 | R-02 | partial | — | T-004, T-007, T-009 |
 | R-03 | partial | — | T-004, T-005, T-009 |
 | R-04 | partial | — | T-005, T-009 |
-| R-05 | partial | — | T-002, T-003 |
+| R-05 | partial | tests/test_java_core.py | T-002, T-003 |
 | R-06 | partial | — | T-003 |
 | R-07 | partial | — | T-006, T-009 |
 | R-08 | partial | — | T-006, T-007 |
 | R-09 | partial | — | T-005, T-008, T-009 |
-| R-10 | partial | — | T-002, T-003, T-009 |
+| R-10 | partial | tests/test_java_core.py | T-002, T-003, T-009 |
 | R-11 | partial | — | T-007, T-010 |
 | R-12 | partial | — | T-005, T-009 |
