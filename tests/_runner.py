@@ -273,9 +273,10 @@ class WsClient:
 class NodeProc:
     """Runs an isolated headless Python LinkDrop node in its own temp data directory."""
 
-    def __init__(self, port=None, group_key=None, node_name=None, extra_env=None, script=None):
+    def __init__(self, port=None, group_key=None, node_name=None, extra_env=None, script=None, data_dir=None):
         self.port = port or free_port()
-        self.dir = Path(tempfile.mkdtemp(prefix=f"ld_node_{self.port}_"))
+        self.dir = Path(data_dir) if data_dir else Path(tempfile.mkdtemp(prefix=f"ld_node_{self.port}_"))
+        self.dir.mkdir(parents=True, exist_ok=True)
         self.log_path = self.dir / "node_stdout.log"
         self.proc = None
         self.group_key = group_key
@@ -307,6 +308,17 @@ class NodeProc:
             try:
                 st, _, _ = http_req("GET", "127.0.0.1", self.port, "/api/info", timeout=2)
                 if st in (200, 401):
+                    cfg_file = self.dir / "peer_config.json"
+                    if cfg_file.is_file():
+                        try:
+                            import json as _json
+                            cfg = _json.loads(cfg_file.read_text(encoding="utf-8"))
+                            if not self.group_key:
+                                self.group_key = cfg.get("group_key")
+                            if not getattr(self, "node_id", None):
+                                self.node_id = cfg.get("node_id")
+                        except Exception:
+                            pass
                     return self
             except Exception:
                 pass

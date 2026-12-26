@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import asyncio
 import uuid
 import webbrowser
 import zlib
@@ -21,8 +22,9 @@ from typing import List
 from urllib.parse import quote
 
 import uvicorn
-from fastapi import Body, FastAPI, File, Form, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi import Body, FastAPI, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 import peer_sync
 
@@ -75,10 +77,21 @@ SERVER_ERROR = []
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """服务就绪信号：不用轮询连接端口来判断启动，避免产生大量 TIME_WAIT 连接"""
+    """服务就绪信号：启动时拉起对等同步引擎，停止时清理守护线程与 socket。"""
+    global _LOOP
+    _LOOP = asyncio.get_running_loop()
+    ensure_sync_engine()
     SERVER_READY.set()
     log("服务已就绪")
-    yield
+    try:
+        yield
+    finally:
+        global SYNC_ENGINE
+        if SYNC_ENGINE is not None:
+            try:
+                SYNC_ENGINE.stop()
+            except Exception:
+                pass
 
 
 app = FastAPI(lifespan=lifespan)
@@ -221,6 +234,61 @@ _history_lock = STORE._lock
 
 # 实时同步引擎由 peer_sync.SyncEngine 在 T-005 启动时挂载；未启动时本地功能完全独立可用。
 SYNC_ENGINE = None
+PAIR_GUARD = peer_sync.PairGuard()
+_LOOP = None
+
+
+def _threadsafe_broadcast(msg: dict) -> None:
+    loop = _LOOP
+    if loop is None or loop.is_closed():
+        return
+
+    def _do():
+        try:
+            asyncio.ensure_future(manager.broadcast(msg))
+        except Exception:
+            pass
+
+    try:
+        loop.call_soon_threadsafe(_do)
+    except RuntimeError:
+        pass
+
+
+def _threadsafe_devices_changed() -> None:
+    loop = _LOOP
+    if loop is None or loop.is_closed():
+        return
+
+    def _do():
+        try:
+            asyncio.ensure_future(manager.broadcast_devices())
+        except Exception:
+            pass
+
+    try:
+        loop.call_soon_threadsafe(_do)
+    except RuntimeError:
+        pass
+
+
+def ensure_sync_engine():
+    global SYNC_ENGINE
+    if SYNC_ENGINE is None:
+        SYNC_ENGINE = peer_sync.SyncEngine(
+            store=STORE,
+            config=CONFIG,
+            port=PORT,
+            data_dir=BASE_DIR,
+            broadcast_fn=_threadsafe_broadcast,
+            devices_changed_fn=_threadsafe_devices_changed,
+            lan_ip_fn=lambda: get_lan_ip(force_refresh=False),
+            resolve_file_fn=lambda sn: resolve_saved(sn),
+            log_fn=log,
+            udp_enabled=(os.environ.get("LINKDROP_DISABLE_PEER_UDP") != "1"),
+            udp_port=int(os.environ.get("LINKDROP_PEER_UDP_PORT", str(peer_sync.PEER_DISCOVERY_PORT))),
+        )
+    return SYNC_ENGINE
 
 
 def notify_peers_msg(msg: dict) -> None:
@@ -491,13 +559,16 @@ class ConnectionManager:
         }
 
     def device_list(self):
-        """同一台设备可能开多个连接，按 device_id 去重；还没发注册包的连接不算"""
+        """本机 UI 连接 + 同圈在线对等节点（无主机设备圈视角）"""
         seen = {}
         for info in self.devices.values():
             key = info["device_id"]
             if not key:
                 continue
             seen[key] = info
+        if SYNC_ENGINE is not None:
+            for pd in SYNC_ENGINE.online_peer_devices():
+                seen.setdefault(pd["device_id"], pd)
         return list(seen.values())
 
     async def broadcast(self, message: dict):
@@ -659,22 +730,24 @@ async def get_background():
     """全设备共享的聊天背景；没有设置过返回 404（X-BG-Version 用于客户端判断是否真的变了）"""
     if not BG_FILE.exists():
         return Response(status_code=404)
-    try:
-        ver = str(BG_FILE.stat().st_mtime_ns)
-    except OSError:
-        ver = ""
+    ver = STORE.bg_v
+    if not ver:
+        try:
+            ver = str(BG_FILE.stat().st_mtime_ns)
+        except OSError:
+            ver = ""
     return FileResponse(BG_FILE, media_type="image/jpeg",
                         headers={"Cache-Control": "no-store", "X-BG-Version": ver})
 
 
 @app.post("/api/background")
 async def set_background(file: UploadFile = File(...), sender_id: str = Form("")):
-    """手机/电脑任一端更换聊天背景：保存并广播给所有在线设备同步"""
+    """任一端更换聊天背景：保存并推送给设备圈其它节点同步"""
     data = await file.read()
     await file.close()
-    if not data or len(data) > 20 * 1024 * 1024:
-        return Response(content="invalid image", status_code=400)
-    tmp = BG_FILE.with_suffix(".tmp")
+    if not data or len(data) > peer_sync.BG_MAX_BYTES:
+        return JSONResponse(status_code=400, content={"detail": "背景图片无效或超过 20MB", "code": "FILE_TOO_LARGE"})
+    tmp = BG_FILE.with_name(f"chat_bg.{os.getpid()}.tmp")
     try:
         with open(tmp, "wb") as f:
             f.write(data)
@@ -685,43 +758,195 @@ async def set_background(file: UploadFile = File(...), sender_id: str = Form("")
         except OSError:
             pass
         raise
-    try:
-        ver = str(BG_FILE.stat().st_mtime_ns)
-    except OSError:
-        ver = ""
+    ver = str(int(time.time() * 1000))
+    STORE.set_bg_v(ver)
     await manager.broadcast({
         "type": "background",
         "action": "set",
         "sender_id": sender_id,
-        "v": ver or int(time.time() * 1000),
+        "v": ver,
+        "bg_v": ver,
     })
-    return {"status": "ok", "size": len(data), "v": ver or int(time.time() * 1000)}
+    notify_peers_bg(ver)
+    return {"status": "ok", "size": len(data), "v": ver, "bg_v": ver}
 
 
 @app.delete("/api/background")
 async def clear_background(sender_id: str = ""):
-    """恢复默认背景：删除共享背景并广播给所有在线设备"""
+    """恢复默认背景：删除本机共享背景并广播给所有在线设备与对等节点"""
     try:
         BG_FILE.unlink(missing_ok=True)
     except OSError:
         pass
-    await manager.broadcast({"type": "background", "action": "clear", "sender_id": sender_id, "v": ""})
-    return {"status": "ok", "v": ""}
+    ver = str(int(time.time() * 1000))
+    STORE.set_bg_v(ver)
+    await manager.broadcast({"type": "background", "action": "clear", "sender_id": sender_id, "v": ver, "bg_v": ver})
+    notify_peers_bg(ver)
+    return {"status": "ok", "v": ver, "bg_v": ver}
 
 
 @app.get("/api/qrcode")
-async def get_qrcode():
-    url = f"http://{get_lan_ip(force_refresh=True)}:{PORT}"
+async def get_qrcode(data: str = ""):
+    """生成二维码 SVG；默认内容为当前设备圈邀请 JSON（含一次性票据、6位码与局域网地址），也可传 data 指定文本。"""
+    text = data
+    if not text:
+        ensure_sync_engine()
+        inv = CONFIG.new_invite(get_lan_ip(force_refresh=True), PORT)
+        text = json.dumps(inv, ensure_ascii=False, separators=(",", ":"))
     try:
         import qrcode
         import qrcode.image.svg
 
-        img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage)
+        img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage)
         buf = io.BytesIO()
         img.save(buf)
         return Response(content=buf.getvalue(), media_type="image/svg+xml")
     except ImportError:
         return Response(content="", status_code=404)
+
+
+@app.get("/api/node/status")
+async def node_status():
+    ensure_sync_engine()
+    ip = get_lan_ip(force_refresh=False)
+    inv = CONFIG.new_invite(ip, PORT)
+    peers = []
+    for p in SYNC_ENGINE.active_targets():
+        peers.append({"ip": p["host"], "port": int(p["port"]), "id": p.get("node_id") or "", "name": p.get("name") or ""})
+    return {
+        "port": PORT,
+        "node_id": CONFIG.node_id,
+        "node_name": CONFIG.node_name,
+        "platform": "windows",
+        "role": "peer",
+        "online_count": SYNC_ENGINE.online_count(),
+        "pair_code": inv["code"],
+        "invite": inv,
+        "invite_json": json.dumps(inv, ensure_ascii=False, separators=(",", ":")),
+        "peers": peers,
+        "file_states": SYNC_ENGINE.file_states_provider() if SYNC_ENGINE.file_states_provider else {},
+    }
+
+
+@app.post("/api/pair")
+async def pair_device(request: Request):
+    """设备圈配对：外部设备凭票据/6位码换取 group_key 与 HttpOnly Cookie；本机回环可执行加入其它圈（action=join）。"""
+    client_ip = request.client.host if request.client else ""
+    loopback = peer_sync.is_loopback_host(client_ip)
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+
+    action = str(payload.get("action") or "")
+    if action == "join":
+        if not loopback:
+            return JSONResponse(status_code=401, content={"detail": "只有本机可以更换加入的设备圈", "code": "UNAUTHORIZED"})
+        ensure_sync_engine()
+        invite = payload.get("invite") if isinstance(payload.get("invite"), dict) else None
+        host = str(payload.get("host") or "")
+        port = payload.get("port")
+        code = str(payload.get("code") or "")
+        ticket = str(payload.get("ticket") or "")
+        try:
+            res = await run_in_threadpool(
+                SYNC_ENGINE.join_circle, invite=invite, host=host or None,
+                port=int(port) if port else None, code=code or None, ticket=ticket or None,
+            )
+        except ValueError as e:
+            msg = str(e)
+            code_str = "INVALID_TICKET" if ("票据" in msg or "扫码" in msg) else "PAIR_INVALID"
+            return JSONResponse(status_code=401 if code_str in peer_sync.HTTP_AUTH_CODES else 400,
+                                content={"ok": False, "detail": msg, "code": code_str})
+        gk = res["group_key"]
+        resp = JSONResponse(status_code=200, content={"ok": True, "group_key": gk})
+        resp.set_cookie("ld_gk", gk, path="/", httponly=True, samesite="lax")
+        return resp
+
+    if not PAIR_GUARD.is_allowed(client_ip, loopback):
+        return JSONResponse(status_code=401, content={"detail": "尝试次数过多，请稍后再试", "code": "PAIR_INVALID"})
+
+    ticket = str(payload.get("ticket") or "").strip()
+    code = str(payload.get("code") or "").strip()
+    if ticket:
+        if CONFIG.verify_ticket(ticket):
+            PAIR_GUARD.record_success(client_ip)
+            resp = JSONResponse(status_code=200, content={"ok": True, "group_key": CONFIG.group_key})
+            resp.set_cookie("ld_gk", CONFIG.group_key, path="/", httponly=True, samesite="lax")
+            return resp
+        PAIR_GUARD.record_fail(client_ip, loopback)
+        return JSONResponse(status_code=401, content={"detail": "邀请票据无效或已过期", "code": "INVALID_TICKET"})
+
+    if code:
+        if CONFIG.verify_code(code):
+            PAIR_GUARD.record_success(client_ip)
+            resp = JSONResponse(status_code=200, content={"ok": True, "group_key": CONFIG.group_key})
+            resp.set_cookie("ld_gk", CONFIG.group_key, path="/", httponly=True, samesite="lax")
+            return resp
+        PAIR_GUARD.record_fail(client_ip, loopback)
+        return JSONResponse(status_code=401, content={"detail": "配对码错误", "code": "PAIR_INVALID"})
+
+    return JSONResponse(status_code=401, content={"detail": "缺少配对票据或配对码", "code": "INVALID_TICKET"})
+
+
+@app.post("/api/sync/push")
+async def sync_push(request: Request, payload: dict = Body(...)):
+    ensure_sync_engine()
+    client_ip = request.client.host if request.client else ""
+    try:
+        return await run_in_threadpool(SYNC_ENGINE.handle_push, payload, client_ip)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"detail": "消息格式或协议号错误", "code": "INVALID_MESSAGE"})
+
+
+@app.post("/api/sync/pull")
+async def sync_pull(request: Request, payload: dict = Body(...)):
+    ensure_sync_engine()
+    client_ip = request.client.host if request.client else ""
+    try:
+        return await run_in_threadpool(SYNC_ENGINE.handle_pull, payload, client_ip)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"detail": "消息格式或协议号错误", "code": "INVALID_MESSAGE"})
+
+
+@app.post("/api/sync/reconcile")
+async def sync_reconcile_now():
+    ensure_sync_engine()
+    n = SYNC_ENGINE.reconcile_now()
+    return {"ok": True, "targets": n}
+
+
+@app.middleware("http")
+async def group_key_auth_middleware(request: Request, call_next):
+    """非回环访问一律校验群组密钥（Header X-Group-Key / Cookie ld_gk / Bearer），本机回环豁免；不信 X-Forwarded-For。"""
+    path = request.url.path
+    method = request.method.upper()
+    exempt = (
+        (method == "POST" and path == "/api/pair")
+        or (method == "GET" and path in ("/", "/index.html", "/apple-touch-icon.png", "/static/app.css", "/static/app.js"))
+    )
+    client_host = request.client.host if request.client else ""
+    loopback = peer_sync.is_loopback_host(client_host)
+    if loopback or exempt:
+        return await call_next(request)
+
+    ok = False
+    xgk = request.headers.get("x-group-key")
+    if xgk and CONFIG.matches_key(xgk):
+        ok = True
+    auth = request.headers.get("authorization") or ""
+    if not ok and auth.startswith("Bearer ") and CONFIG.matches_key(auth[7:].strip()):
+        ok = True
+    if not ok:
+        cookie_gk = request.cookies.get("ld_gk") or ""
+        if cookie_gk and CONFIG.matches_key(cookie_gk):
+            ok = True
+    if ok:
+        return await call_next(request)
+    code = "PAIR_REQUIRED" if path == "/api/info" else "UNAUTHORIZED"
+    return JSONResponse(status_code=401, content={"detail": "未授权：请先加入设备圈或携带有效群组密钥", "code": code})
 
 
 @app.post("/api/upload")
@@ -801,26 +1026,78 @@ async def send_text(
     return {"status": "ok", "message": msg}
 
 
+def _iter_file_slice(path: Path, start: int, length: int):
+    with open(path, "rb") as f:
+        f.seek(start)
+        remaining = length
+        while remaining > 0:
+            chunk = f.read(min(65536, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
+
+
+def _parse_range_value(range_header: str, total: int):
+    """返回 (start, end) 或 None（无Range）或 '416'（不合法/越界）。"""
+    if not range_header or not range_header.startswith("bytes="):
+        return None
+    spec = range_header[6:].split(",")[0].strip()
+    if "-" not in spec:
+        return "416"
+    a, _, b = spec.partition("-")
+    try:
+        if not a.strip():
+            suffix = int(b.strip())
+            if suffix <= 0 or total <= 0:
+                return "416"
+            start = max(0, total - suffix)
+            end = total - 1
+        else:
+            start = int(a.strip())
+            end = int(b.strip()) if b.strip() else total - 1
+            if end >= total:
+                end = total - 1
+    except ValueError:
+        return "416"
+    if start < 0 or total <= 0 or start >= total or end < start:
+        return "416"
+    return start, end
+
+
 @app.get("/files/{saved_name}")
-async def download_file(saved_name: str, name: str = None, inline: int = 0):
+async def download_file(saved_name: str, request: Request, name: str = None, inline: int = 0):
     file_path = resolve_saved(saved_name)
     if file_path is None:
         return Response(content="文件不存在", status_code=404)
 
     download_name = name or saved_name
-    # mimetypes 不认识 .apk，不显式指定会让手机下载到 text/plain/octet-stream，
-    # 点开就找不到安装程序
     media_type = "application/vnd.android.package-archive" if file_path.suffix.lower() == ".apk" else None
-    if inline:
-        return FileResponse(file_path, media_type=media_type)
-
-    # 兼容中文文件名下载：同时给 ASCII filename 供老安卓下载管理器识别
     encoded_name = quote(download_name)
     ascii_name = "".join(ch if ch.isascii() and ch not in '"\\' else "_" for ch in download_name)
-    headers = {
-        "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
-    }
-    return FileResponse(file_path, media_type=media_type, headers=headers)
+    disp = f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
+
+    range_header = request.headers.get("range")
+    if range_header:
+        total = file_path.stat().st_size
+        pr = _parse_range_value(range_header, total)
+        if pr == "416":
+            return JSONResponse(
+                status_code=416,
+                content={"detail": "Range 超出文件大小", "code": "RANGE_NOT_SATISFIABLE"},
+                headers={"Content-Range": f"bytes */{total}", "Accept-Ranges": "bytes"},
+            )
+        if pr is not None:
+            start, end = pr
+            length = end - start + 1
+            h = {"Content-Range": f"bytes {start}-{end}/{total}", "Accept-Ranges": "bytes", "Content-Length": str(length)}
+            if not inline:
+                h["Content-Disposition"] = disp
+            return StreamingResponse(_iter_file_slice(file_path, start, length), status_code=206, media_type=media_type, headers=h)
+
+    if inline:
+        return FileResponse(file_path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+    return FileResponse(file_path, media_type=media_type, headers={"Content-Disposition": disp, "Accept-Ranges": "bytes"})
 
 
 # ================= 文件类型（只用于前端判断图片 / 视频） =================
@@ -885,6 +1162,29 @@ async def toggle_star(msg_id: str):
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    client_host = websocket.client.host if websocket.client else ""
+    loopback = peer_sync.is_loopback_host(client_host)
+    origin = websocket.headers.get("origin") or ""
+    host_hdr = websocket.headers.get("host") or ""
+    if origin and host_hdr:
+        from urllib.parse import urlsplit
+        onet = urlsplit(origin).netloc
+        if onet and onet != host_hdr and not peer_sync.is_loopback_host(onet.split(":")[0]):
+            await websocket.accept()
+            await websocket.close(code=4403)
+            return
+    gk_ok = False
+    xgk = websocket.headers.get("x-group-key") or ""
+    if xgk and CONFIG.matches_key(xgk):
+        gk_ok = True
+    if not gk_ok:
+        cgk = websocket.cookies.get("ld_gk") or ""
+        if cgk and CONFIG.matches_key(cgk):
+            gk_ok = True
+    if not loopback and not gk_ok:
+        await websocket.accept()
+        await websocket.close(code=4401)
+        return
     await manager.connect(websocket)
     try:
         while True:

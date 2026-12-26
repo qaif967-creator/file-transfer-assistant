@@ -10,7 +10,7 @@
 | T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待验收 | T-001 | 6 个 | task:10/10(exit=0)；related:19/19(exit=0)；full_regression:19/19(exit=0) |
 | T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待验收 | T-002 | 4 个 | task:11/11(exit=0)；related:30/30(exit=0)；full_regression:30/30(exit=0) |
 | T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待验收 | T-002, T-003 | 8 个 | task:9/9(exit=0)；related:39/39(exit=0)；full_regression:39/39(exit=0) |
-| T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待开发 | T-003, T-004 | 0 个 | — |
+| T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待验收 | T-003, T-004 | 4 个 | task:10/10(exit=0)；related:49/49(exit=0)；full_regression:49/49(exit=0) |
 | T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待开发 | T-004, T-005 | 0 个 | — |
 | T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待开发 | T-006 | 0 个 | — |
 | T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待开发 | T-007 | 0 个 | — |
@@ -63,13 +63,13 @@
   - [integration] `tests/test_java_server.py`：T004_java_server_binds_and_serves_index_and_static, T004_java_api_info_peer_platform_android, T004_java_ws_text_save_and_broadcast, T004_java_upload_multipart_and_serve_file, T004_java_sync_push_pull_and_dedup, T004_java_pair_ticket_and_code_flow, T004_java_non_loopback_401_without_key_and_200_with_key, T004_java_range_206_and_416, T004_java_android_bootclasspath_compile_clean
 
 ### T-005 Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享
-- 当前状态：待开发（user_approved=False）
+- 当前状态：待验收（user_approved=False）
 - 关联需求：R-02, R-03, R-04, R-09, R-12；AC：AC-04, AC-05, AC-06, AC-07, AC-08, AC-17, AC-18, AC-23, AC-24
-- 改前必读：app.py, docs/prd/06_Security_Risk_Control_Fallback.md
+- 改前必读：app.py, docs/prd/06_Security_Risk_Control_Fallback.md, peer_sync.py, web/index.html, web/app.js, web/app.css, android/src/com/filetransfer/node/LdJson.java, android/src/com/filetransfer/node/PeerStore.java, android/src/com/filetransfer/node/NodeFileAdapter.java, android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerHttpServer.java, android/src/com/filetransfer/node/PeerNodeEngine.java
 - 允许修改：peer_sync.py, app.py, tests/test_win_sync.py, tests/_runner.py
-- 修改说明：—
-- 关联影响检查：—
-- 变更清单：—
+- 修改说明：peer_sync.py 增加 PairGuard 配对限流冷却、UDP HMAC 心跳收发与过滤、SyncEngine（http.client 直连 push/pull 双向对账、15s定时与启动即时对账、墓碑与星标实时同步、入圈合并与换密钥、背景版本同步）；app.py 接入群组密钥 HTTP 中间件、WS 鉴权与同源检查、/api/pair、/api/sync/*、/api/node/status、背景与 qrcode 接口、显式 Range 206/416 与 WS/HTTP 在线设备合并
+- 关联影响检查：关联模块影响检查：T-003 全部 11 项测试回归通过；回环请求不受鉴权拦截，pywebview 与安卓本机自托管加载不受影响；非回环静态壳放行以便配对页加载但 API/WS/文件均强制 401；密钥不进 UDP 包；删除/清空只同步墓碑不动 ReceivedFiles。
+- 变更清单：peer_sync.py, app.py, tests/test_win_sync.py, tests/_runner.py
   - [integration] `tests/test_win_sync.py`：T005_three_node_push_pull_converge, T005_node_down_remaining_two_keep_syncing, T005_offline_30_msgs_2_deleted_catchup_exact, T005_duplicate_and_ring_push_no_loop_no_dup, T005_pair_by_ticket_and_6digit_code_and_cookie, T005_non_loopback_unauthorized_401_all_endpoints, T005_pair_wrong_code_cooldown_after_limit, T005_pair_expired_ticket_401, T005_udp_beacon_no_group_key_and_hmac_filter, T005_background_sync_between_nodes_and_oversize_rejected
 
 ### T-006 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现）

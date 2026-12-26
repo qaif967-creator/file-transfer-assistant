@@ -1,7 +1,7 @@
 {
   "version": "1.7.0",
   "prd_version": "3.0.0",
-  "updated_at": 1798308815546,
+  "updated_at": 1798309500350,
   "tasks": [
     {
       "id": "T-001",
@@ -914,7 +914,17 @@
       ],
       "read_first_files": [
         "app.py",
-        "docs/prd/06_Security_Risk_Control_Fallback.md"
+        "docs/prd/06_Security_Risk_Control_Fallback.md",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java"
       ],
       "allowed_files": [
         "peer_sync.py",
@@ -940,15 +950,54 @@
           ]
         }
       ],
-      "status": "待开发",
+      "status": "待验收",
       "forbidden_files": [
         "docs/archive/**",
         "android/keystore.jks"
       ],
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
+      "change_summary": "peer_sync.py 增加 PairGuard 配对限流冷却、UDP HMAC 心跳收发与过滤、SyncEngine（http.client 直连 push/pull 双向对账、15s定时与启动即时对账、墓碑与星标实时同步、入圈合并与换密钥、背景版本同步）；app.py 接入群组密钥 HTTP 中间件、WS 鉴权与同源检查、/api/pair、/api/sync/*、/api/node/status、背景与 qrcode 接口、显式 Range 206/416 与 WS/HTTP 在线设备合并",
+      "changed_files": [
+        "peer_sync.py",
+        "app.py",
+        "tests/test_win_sync.py",
+        "tests/_runner.py"
+      ],
+      "impact_check": "关联模块影响检查：T-003 全部 11 项测试回归通过；回环请求不受鉴权拦截，pywebview 与安卓本机自托管加载不受影响；非回环静态壳放行以便配对页加载但 API/WS/文件均强制 401；密钥不进 UDP 包；删除/清空只同步墓碑不动 ReceivedFiles。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798309286347,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-005/task_1.json",
+          "report_sha256": "bf95ff8132a240c6169cdbf8edea5ebb85b2373d1fec521ac0f5ce714026666c"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798309389532,
+          "exit_code": 0,
+          "passed": 49,
+          "failed": 0,
+          "total": 49,
+          "report_path": "docs/tasks/reports/T-005/related_1.json",
+          "report_sha256": "9e4440fc755cc649ac7631560e530b6e94997f3b93472d545c6a638fe6cb51af"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798309500203,
+          "exit_code": 0,
+          "passed": 49,
+          "failed": 0,
+          "total": 49,
+          "report_path": "docs/tasks/reports/T-005/full_regression_1.json",
+          "report_sha256": "9e4440fc755cc649ac7631560e530b6e94997f3b93472d545c6a638fe6cb51af"
+        }
+      ],
       "evidence": [],
       "blocker_note": "",
       "user_approved": false,
@@ -961,10 +1010,105 @@
           "at": 1798306865966,
           "by": "ai",
           "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798308855023,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 12 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798309238431,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798309500341,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
         }
       ],
       "created_at": 1798306865966,
-      "updated_at": 1798306865966
+      "updated_at": 1798309500341,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798308855019,
+          "chars": 52740,
+          "sha256": "f2430c994329d164"
+        },
+        {
+          "file": "docs/prd/06_Security_Risk_Control_Fallback.md",
+          "at": 1798308855019,
+          "chars": 3502,
+          "sha256": "92a78128e772f253"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798308855019,
+          "chars": 27110,
+          "sha256": "d31e0b9604aead35"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798308855019,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798308855020,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798308855021,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798308855021,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798308855021,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798308855022,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798308855022,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798308855022,
+          "chars": 55285,
+          "sha256": "08a58a08a21433e0"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798308855023,
+          "chars": 59250,
+          "sha256": "5615d6fdfb91e242"
+        }
+      ]
     },
     {
       "id": "T-006",

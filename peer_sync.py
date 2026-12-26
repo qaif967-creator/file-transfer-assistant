@@ -14,15 +14,19 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import http.client
+import ipaddress
 import json
 import os
+import queue
 import secrets
 import socket
 import threading
 import time
+import urllib.parse
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 # ================= 风控与协议常量（唯一对应 PRD 06 RISK 表） =================
 PROTO = 1
@@ -701,3 +705,732 @@ class HistoryStore:
                 if isinstance(m, dict) and m.get("id"):
                     self._messages[str(m["id"])] = dict(m)
             self._save_history_locked()
+
+
+def is_loopback_host(host: Optional[str]) -> bool:
+    if not host:
+        return False
+    h = str(host).strip().strip("[]")
+    if h == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+class PairGuard:
+    """配对失败风控：非回环 IP 连续失败 RISK-07 次触发 RISK-06 冷却（本机回环不锁定）。"""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._fails: Dict[str, List[float]] = {}  # ip -> [count, cooldown_until_ts]
+
+    def is_allowed(self, ip: str, loopback: bool) -> bool:
+        if loopback:
+            return True
+        with self._lock:
+            st = self._fails.get(ip)
+            if not st:
+                return True
+            now = time.time()
+            if st[1] > now:
+                return False
+            return True
+
+    def record_fail(self, ip: str, loopback: bool) -> None:
+        if loopback:
+            return
+        now = time.time()
+        with self._lock:
+            st = self._fails.setdefault(ip, [0.0, 0.0])
+            if st[1] > now:
+                return
+            st[0] += 1
+            if st[0] >= PAIR_FAIL_MAX_ATTEMPTS:
+                st[1] = now + PAIR_FAIL_COOLDOWN_SEC
+                st[0] = 0.0
+
+    def record_success(self, ip: str) -> None:
+        with self._lock:
+            self._fails.pop(ip, None)
+
+
+# ================= UDP HMAC 心跳（绝不携带明文 group_key） =================
+def beacon_proof(group_key: str, now_ms_val: Optional[int] = None) -> str:
+    bucket = (now_ms_val if now_ms_val is not None else now_ms()) // 30000
+    return hmac_hex(group_key, f"ld-beacon-v1:{bucket}")[:16]
+
+
+def verify_beacon_proof(group_key: str, proof: str, now_ms_val: Optional[int] = None) -> bool:
+    if not proof or not isinstance(proof, str):
+        return False
+    base = (now_ms_val if now_ms_val is not None else now_ms()) // 30000
+    for d in (-1, 0, 1):
+        expected = hmac_hex(group_key, f"ld-beacon-v1:{base + d}")[:16]
+        if hmac.compare_digest(expected, proof):
+            return True
+    return False
+
+
+def build_beacon(node_id: str, port: int, platform: str, group_key: str) -> str:
+    return f"{PEER_BEACON_PREFIX}|{node_id}|{int(port)}|{platform}|{beacon_proof(group_key)}"
+
+
+def parse_beacon(text: str, group_key: str) -> Optional[Dict[str, Any]]:
+    if not text or not text.startswith(PEER_BEACON_PREFIX + "|"):
+        return None
+    if group_key and group_key in text:
+        return None
+    parts = text.strip().split("|")
+    if len(parts) != 5:
+        return None
+    _, nid, port_s, platform, proof = parts
+    if platform not in PLATFORMS:
+        return None
+    try:
+        port = int(port_s)
+    except ValueError:
+        return None
+    if port < 1 or port > 65535 or not nid or not verify_beacon_proof(group_key, proof):
+        return None
+    return {"node_id": nid, "port": port, "platform": platform}
+
+
+# ================= Windows 实时同步引擎 =================
+class SyncEngine:
+    """运行在 Windows 节点进程内的纯标准库同步引擎（守护线程 + 队列，绝不阻塞 FastAPI 事件循环）。"""
+
+    def __init__(
+        self,
+        store: HistoryStore,
+        config: NodeConfig,
+        port: int,
+        data_dir: Path,
+        broadcast_fn: Callable[[Dict[str, Any]], None],
+        devices_changed_fn: Optional[Callable[[], None]],
+        lan_ip_fn: Callable[[], str],
+        resolve_file_fn: Optional[Callable[[str], Optional[Path]]],
+        log_fn: Optional[Callable[[str], None]] = None,
+        udp_enabled: bool = True,
+        udp_port: int = PEER_DISCOVERY_PORT,
+    ):
+        self.store = store
+        self.config = config
+        self.port = int(port)
+        self.data_dir = Path(data_dir)
+        self.bg_file = self.data_dir / "chat_bg.jpg"
+        self._broadcast_fn = broadcast_fn
+        self._devices_changed_fn = devices_changed_fn
+        self._lan_ip_fn = lan_ip_fn
+        self._resolve_file_fn = resolve_file_fn
+        self._log_fn = log_fn or (lambda _m: None)
+        self.udp_enabled = bool(udp_enabled)
+        self.udp_port = int(udp_port)
+
+        self._stop = threading.Event()
+        self._peers_lock = threading.RLock()
+        self._peers: Dict[str, Dict[str, Any]] = {}  # key -> {node_id, host, port, name, platform, last_seen}
+        self._known_peer_addrs: set = set()
+        self._pull_inflight: set = set()
+        self._pull_lock = threading.Lock()
+        self._fail_counts: Dict[str, int] = {}
+        self._backoff_until: Dict[str, float] = {}
+
+        self._jobs: "queue.Queue[Tuple[str, Any]]" = queue.Queue()
+        self._workers: List[threading.Thread] = []
+        self._bg_thread: Optional[threading.Thread] = None
+        self._udp_sock: Optional[socket.socket] = None
+        self._udp_thread: Optional[threading.Thread] = None
+        self.on_new_files: Optional[Callable[[List[Dict[str, Any]]], None]] = None  # T-006 下载调度器挂载点
+        self.file_states_provider: Optional[Callable[[], Dict[str, Any]]] = None
+
+        for i in range(4):
+            t = threading.Thread(target=self._worker_loop, name=f"ld-sync-worker-{i}", daemon=True)
+            t.start()
+            self._workers.append(t)
+        # Startup immediate reconcile pass (e.g. after offline restart) without waiting full 15s tick
+        self.submit("custom", self._initial_reconcile)
+        self._bg_thread = threading.Thread(target=self._periodic_loop, name="ld-sync-periodic", daemon=True)
+        self._bg_thread.start()
+        if self.udp_enabled:
+            self._start_udp()
+
+    # ---- 生命周期 ----
+    def stop(self) -> None:
+        self._stop.set()
+        try:
+            if self._udp_sock is not None:
+                self._udp_sock.close()
+        except OSError:
+            pass
+        for _ in self._workers:
+            try:
+                self._jobs.put_nowait(("noop", None))
+            except Exception:
+                pass
+
+    def _worker_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                kind, payload = self._jobs.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if kind == "noop" or self._stop.is_set():
+                continue
+            try:
+                if kind == "push_delta":
+                    self._do_push_delta(payload)
+                elif kind == "pull":
+                    host, port = payload
+                    self.pull_from(f"http://{host}:{int(port)}")
+                elif kind == "push_local_diff":
+                    peer, ids_set, tombs_set = payload
+                    self._push_local_diff(peer["host"], int(peer["port"]), ids_set, tombs_set)
+                elif kind == "sync_bg":
+                    base_url, bg_v = payload
+                    self.sync_background_from(base_url, bg_v)
+                elif kind == "custom":
+                    payload()
+            except Exception as e:
+                self._log_fn(f"sync job {kind} failed: {type(e).__name__}: {e}")
+
+    def submit(self, kind: str, payload: Any = None) -> None:
+        if not self._stop.is_set():
+            try:
+                self._jobs.put_nowait((kind, payload))
+            except Exception:
+                pass
+
+    def _initial_reconcile(self) -> None:
+        time.sleep(0.5)
+        for p in self.active_targets():
+            self.pull_from(f"http://{p['host']}:{int(p['port'])}")
+
+    def reconcile_now(self) -> int:
+        targets = self.active_targets()
+        for p in targets:
+            self.submit("pull", (p["host"], int(p["port"])))
+        return len(targets)
+
+    def _periodic_loop(self) -> None:
+        last_beacon = 0.0
+        last_pull = time.time()
+        while not self._stop.is_set():
+            time.sleep(0.5)
+            now = time.time()
+            if self.udp_enabled and now - last_beacon >= PEER_BEACON_INTERVAL:
+                last_beacon = now
+                self._send_beacon()
+            if now - last_pull >= 15.0:
+                last_pull = now
+                for p in self.active_targets():
+                    self.submit("pull", (p["host"], int(p["port"])))
+            self._prune_stale_peers()
+
+    # ---- UDP 发现 ----
+    def _start_udp(self) -> None:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            try:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            except OSError:
+                pass
+            s.bind(("0.0.0.0", self.udp_port))
+            s.settimeout(1.0)
+            self._udp_sock = s
+            self._udp_thread = threading.Thread(target=self._udp_recv_loop, name="ld-sync-udp", daemon=True)
+            self._udp_thread.start()
+        except OSError as e:
+            self._log_fn(f"UDP 发现端口 {self.udp_port} 绑定失败（不影响扫码/手动加入同步）: {e}")
+            self.udp_enabled = False
+
+    def _send_beacon(self) -> None:
+        s = self._udp_sock
+        if s is None or self._stop.is_set():
+            return
+        payload = build_beacon(self.config.node_id, self.port, "windows", self.config.group_key).encode("utf-8")
+        ip = self._lan_ip_fn() or "127.0.0.1"
+        targets = {"255.255.255.255", "127.255.255.255"}
+        if ip.count(".") == 3:
+            targets.add(ip.rsplit(".", 1)[0] + ".255")
+        for t in targets:
+            try:
+                s.sendto(payload, (t, self.udp_port))
+            except OSError:
+                pass
+
+    def _udp_recv_loop(self) -> None:
+        while not self._stop.is_set():
+            s = self._udp_sock
+            if s is None:
+                return
+            try:
+                data, addr = s.recvfrom(4096)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            text = data.decode("utf-8", "replace")
+            parsed = parse_beacon(text, self.config.group_key)
+            if not parsed or parsed["node_id"] == self.config.node_id:
+                continue
+            self._register_peer(parsed["node_id"], addr[0], parsed["port"], addr[0], parsed["platform"])
+
+    # ---- 对等节点管理 ----
+    def _is_self_addr(self, host: str, port: int) -> bool:
+        if int(port) == self.port and is_loopback_host(host):
+            return True
+        return False
+
+    def _register_peer(self, node_id: Optional[str], host: str, port: int, name: str, platform: str) -> bool:
+        port = int(port or 0)
+        if port <= 0 or not host or self._is_self_addr(host, port):
+            return False
+        if node_id and node_id == self.config.node_id:
+            return False
+        with self._peers_lock:
+            is_new = False
+            if node_id:
+                key = f"id:{node_id}"
+                old = self._peers.get(key)
+                is_new = old is None
+                self._peers[key] = {
+                    "node_id": node_id, "host": host, "port": port,
+                    "name": name or host, "platform": platform or "android", "last_seen": time.time(),
+                }
+            else:
+                key = f"addr:{host}:{port}"
+                old = self._peers.get(key)
+                is_new = old is None
+                if old:
+                    old["last_seen"] = time.time()
+                    old["host"] = host
+                    old["port"] = port
+                else:
+                    self._peers[key] = {
+                        "node_id": None, "host": host, "port": port,
+                        "name": name or host, "platform": platform or "android", "last_seen": time.time(),
+                    }
+            first_addr = f"{host}:{port}" not in self._known_peer_addrs
+            self._known_peer_addrs.add(f"{host}:{port}")
+        if is_new or first_addr:
+            if self._devices_changed_fn:
+                self._safe_devices_changed()
+            self.submit("pull", (host, port))
+        return is_new
+
+    def _safe_devices_changed(self) -> None:
+        try:
+            if self._devices_changed_fn:
+                self._devices_changed_fn()
+        except Exception:
+            pass
+
+    def _prune_stale_peers(self) -> None:
+        cutoff = time.time() - PEER_HEARTBEAT_TTL
+        removed = False
+        with self._peers_lock:
+            for key in list(self._peers.keys()):
+                p = self._peers[key]
+                if key.startswith("addr:") and key[5:] in self.config.seeds:
+                    continue  # seeds remain retryable in background list
+                if p.get("last_seen", 0) < cutoff and p.get("last_seen", 0) > 0:
+                    # Keep entries slightly for pull tracking but remove from online view via last_seen check
+                    pass
+            # Determine online signature
+            online_ids = tuple(sorted(p["node_id"] or p["host"] for p in self._peers.values() if now_alive(p, cutoff)))
+        sig = tuple(x for x in online_ids if x != self.config.node_id)
+        if sig != getattr(self, "_last_online_sig", None):
+            self._last_online_sig = sig
+            self._safe_devices_changed()
+
+    def online_peers(self) -> List[Dict[str, Any]]:
+        cutoff = time.time() - PEER_HEARTBEAT_TTL
+        with self._peers_lock:
+            out = []
+            seen_addr = set()
+            for p in self._peers.values():
+                if p.get("node_id") == self.config.node_id or self._is_self_addr(p["host"], p["port"]):
+                    continue
+                addr = f"{p['host']}:{p['port']}"
+                if p.get("last_seen", 0) >= cutoff and addr not in seen_addr:
+                    seen_addr.add(addr)
+                    out.append(dict(p))
+            return out
+
+    def online_peer_devices(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "device_id": "node:" + (p.get("node_id") or f"{p['host']}:{p['port']}"),
+                "device_name": p.get("name") or p["host"],
+                "device_type": "desktop" if p.get("platform") == "windows" else "phone",
+                "ip": p["host"],
+            }
+            for p in self.online_peers()
+        ]
+
+    def online_count(self) -> int:
+        return 1 + len(self.online_peers())
+
+    def active_targets(self) -> List[Dict[str, Any]]:
+        with self._peers_lock:
+            by_addr: Dict[str, Dict[str, Any]] = {}
+            for p in self._peers.values():
+                if p.get("node_id") == self.config.node_id or self._is_self_addr(p["host"], p["port"]):
+                    continue
+                by_addr[f"{p['host']}:{p['port']}"] = dict(p)
+            for seed in self.config.seeds:
+                if ":" not in seed:
+                    continue
+                h, _, ps = seed.rpartition(":")
+                try:
+                    pt = int(ps)
+                except ValueError:
+                    continue
+                if self._is_self_addr(h, pt) or f"{h}:{pt}" in by_addr:
+                    continue
+                by_addr[f"{h}:{pt}"] = {"node_id": None, "host": h, "port": pt, "name": h, "platform": "android", "last_seen": 0.0}
+            return list(by_addr.values())
+
+    # ---- 出向 HTTP（http.client 直连绕过系统代理） ----
+    def _request(self, method: str, url: str, payload: Optional[Dict[str, Any]] = None,
+                 timeout: float = SYNC_HTTP_TIMEOUT, extra_headers: Optional[Dict[str, str]] = None,
+                 raw_bytes: Optional[bytes] = None) -> Tuple[int, Dict[str, str], bytes]:
+        parsed = urllib.parse.urlsplit(url)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        path = parsed.path or "/"
+        if parsed.query:
+            path += "?" + parsed.query
+        headers = {"Connection": "close", "X-Group-Key": self.config.group_key}
+        body = raw_bytes
+        if payload is not None:
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        if extra_headers:
+            headers.update(extra_headers)
+        conn = http.client.HTTPConnection(host, port, timeout=timeout)
+        try:
+            conn.request(method, path, body=body, headers=headers)
+            resp = conn.getresponse()
+            data = resp.read()
+            hmap = {k.lower(): v for k, v in resp.getheaders()}
+            return resp.status, hmap, data
+        except Exception as e:
+            return 0, {}, str(e).encode("utf-8", "replace")
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def _self_from(self) -> Dict[str, Any]:
+        return {"id": self.config.node_id, "name": self.config.node_name, "port": self.port, "platform": "windows"}
+
+    def _note_target_ok(self, base_url: str) -> None:
+        with self._pull_lock:
+            self._fail_counts[base_url] = 0
+
+    def _note_target_fail(self, base_url: str) -> None:
+        with self._pull_lock:
+            self._fail_counts[base_url] = self._fail_counts.get(base_url, 0) + 1
+            if self._fail_counts[base_url] >= 3:
+                self._backoff_until[base_url] = time.time() + 15.0
+
+    def _in_backoff(self, base_url: str) -> bool:
+        with self._pull_lock:
+            return self._backoff_until.get(base_url, 0) > time.time()
+
+    # ---- 推送与对账 ----
+    def enqueue_local_message(self, msg: Dict[str, Any]) -> None:
+        self.submit("push_delta", {"msgs": [msg], "tombstones": [], "stars": []})
+
+    def enqueue_tombstones(self, ids: List[str]) -> None:
+        if ids:
+            self.submit("push_delta", {"msgs": [], "tombstones": list(ids), "stars": []})
+
+    def enqueue_stars(self, stars: List[Dict[str, Any]]) -> None:
+        if stars:
+            self.submit("push_delta", {"msgs": [], "tombstones": [], "stars": list(stars)})
+
+    def enqueue_background(self, bg_v: str) -> None:
+        self.submit("push_delta", {"msgs": [], "tombstones": [], "stars": [], "bg_v": bg_v})
+
+    def _do_push_delta(self, payload: Dict[str, Any]) -> None:
+        body = {
+            "proto": PROTO,
+            "msgs": payload.get("msgs") or [],
+            "tombstones": payload.get("tombstones") or [],
+            "stars": payload.get("stars") or [],
+            "bg_v": payload.get("bg_v") if payload.get("bg_v") is not None else self.store.bg_v,
+            "from": self._self_from(),
+        }
+        targets = payload.get("targets")
+        if targets is None:
+            targets = [(p["host"], int(p["port"])) for p in self.active_targets()]
+        for host, port in targets:
+            url = f"http://{host}:{int(port)}"
+            if self._in_backoff(url):
+                continue
+            st, _, _ = self._request("POST", url + "/api/sync/push", body)
+            if st == 200:
+                self._note_target_ok(url)
+                with self._peers_lock:
+                    for k, p in self._peers.items():
+                        if p["host"] == host and int(p["port"]) == int(port):
+                            p["last_seen"] = time.time()
+            else:
+                self._note_target_fail(url)
+
+    def push_local_diff_to(self, host: str, port: int, exclude_ids: set, exclude_tombs: set) -> None:
+        self.submit("push_local_diff", ({"host": host, "port": int(port)}, set(exclude_ids), set(exclude_tombs)))
+
+    def _push_local_diff(self, host: str, port: int, exclude_ids: set, exclude_tombs: set) -> None:
+        url = f"http://{host}:{int(port)}"
+        all_msgs = self.store.list_messages()
+        missing = [m for m in all_msgs if m["id"] not in exclude_ids and m["id"] not in self.store.tombstone_ids()]
+        for i in range(0, len(missing), 200):
+            chunk = missing[i:i + 200]
+            self._do_push_delta_to_single(url, chunk, [])
+        tdiff = [t for t in self.store.tombstone_ids() if t not in exclude_tombs]
+        for i in range(0, len(tdiff), 500):
+            chunk = tdiff[i:i + 500]
+            self._do_push_delta_to_single(url, [], chunk)
+
+    def _do_push_delta_to_single(self, url: str, msgs: list, tombs: list, stars: Optional[list] = None, bg_v: Optional[str] = None) -> bool:
+        body = {
+            "proto": PROTO, "msgs": msgs, "tombstones": tombs, "stars": stars or [],
+            "bg_v": bg_v if bg_v is not None else self.store.bg_v, "from": self._self_from(),
+        }
+        st, _, _ = self._request("POST", url + "/api/sync/push", body)
+        return st == 200
+
+    def pull_from(self, base_url: str) -> bool:
+        parsed = urllib.parse.urlsplit(base_url)
+        key = base_url.rstrip("/")
+        with self._pull_lock:
+            if key in self._pull_inflight:
+                return True
+            self._pull_inflight.add(key)
+        ok_any = False
+        try:
+            for _round in range(200):
+                if self._stop.is_set():
+                    return False
+                ids = [m["id"] for m in self.store.list_messages()]
+                tombs = self.store.tombstone_ids()
+                body = {"proto": PROTO, "ids": ids, "tombs": tombs, "from": self._self_from()}
+                st, _, rb = self._request("POST", base_url.rstrip("/") + "/api/sync/pull", body)
+                if st != 200:
+                    self._note_target_fail(base_url)
+                    return ok_any
+                self._note_target_ok(base_url)
+                ok_any = True
+                try:
+                    data = json.loads(rb.decode("utf-8"))
+                except Exception:
+                    return False
+                node = data.get("node") or {}
+                if isinstance(node, dict) and node.get("id"):
+                    self._register_peer(str(node["id"]), parsed.hostname or "127.0.0.1", parsed.port or self.port,
+                                        str(node.get("name") or ""), str(node.get("platform") or "android"))
+                msgs = data.get("msgs") or []
+                tlist = data.get("tombstones") or []
+                if msgs or tlist:
+                    res = self.store.merge_batch(msgs, tlist, None)
+                    self._emit_merge_events(res)
+                remote_bg = str(data.get("bg_v") or "")
+                if remote_bg and remote_bg != self.store.bg_v:
+                    self.sync_background_from(base_url, remote_bg)
+                if not data.get("has_more"):
+                    break
+            return ok_any
+        finally:
+            with self._pull_lock:
+                self._pull_inflight.discard(key)
+
+    def _emit_merge_events(self, res: Dict[str, List[Dict[str, Any]]]) -> None:
+        try:
+            for m in res.get("added") or []:
+                self._broadcast_fn(dict(m))
+            tombs = res.get("new_tombs") or []
+            # merge_batch returns added/updated/new_tombs keys; check new_tombs
+            if tombs:
+                self._broadcast_fn({"type": "delete_batch", "ids": list(tombs)})
+            if not tombs:
+                # handle key alias just in case
+                alt = res.get("tombs") or []
+                if alt:
+                    self._broadcast_fn({"type": "delete_batch", "ids": list(alt)})
+            stars_sent = set()
+            for u in res.get("updated") or []:
+                mid = u.get("id")
+                if mid and mid not in stars_sent:
+                    stars_sent.add(mid)
+                    self._broadcast_fn({"type": "star", "id": mid, "starred": bool(u.get("starred")), "star_ts": int(u.get("star_ts") or 0)})
+            added_files = [m for m in (res.get("added") or []) if m.get("type") in ("image", "file") and m.get("saved_name")]
+            if added_files and self.on_new_files is not None:
+                try:
+                    self.on_new_files(added_files)
+                except Exception as e:
+                    self._log_fn(f"on_new_files hook error: {e}")
+        except Exception as e:
+            self._log_fn(f"emit merge events error: {type(e).__name__}: {e}")
+
+    def handle_push(self, payload: Dict[str, Any], client_ip: str) -> Dict[str, Any]:
+        if not isinstance(payload, dict) or int(payload.get("proto", PROTO)) != PROTO:
+            raise ValueError("INVALID_MESSAGE")
+        msgs = payload.get("msgs") or []
+        tombs = payload.get("tombstones") or []
+        stars = payload.get("stars") or []
+        if not isinstance(msgs, list) or not isinstance(tombs, list) or not isinstance(stars, list):
+            raise ValueError("INVALID_MESSAGE")
+        res = self.store.merge_batch(msgs, tombs, stars)
+        self._emit_merge_events(res)
+
+        from_info = payload.get("from") or {}
+        if isinstance(from_info, dict):
+            fport = int(from_info.get("port") or 0)
+            fid = str(from_info.get("id") or "") or None
+            fname = str(from_info.get("name") or client_ip)
+            fplat = str(from_info.get("platform") or "android")
+            if fport > 0:
+                is_new = True
+                with self._peers_lock:
+                    if fid and f"id:{fid}" in self._peers:
+                        is_new = False
+                self._register_peer(fid, client_ip, fport, fname, fplat)
+                if is_new and fid:
+                    # New peer pushing to us: pull from them too for symmetry
+                    self.submit("pull", (client_ip, fport))
+        remote_bg = str(payload.get("bg_v") or "")
+        if remote_bg and remote_bg != self.store.bg_v and isinstance(from_info, dict) and int(from_info.get("port") or 0) > 0:
+            base_url = f"http://{client_ip}:{int(from_info['port'])}"
+            self.submit("sync_bg", (base_url, remote_bg))
+        return {"ok": True, "added": len(res["added"])}
+
+    def handle_pull(self, payload: Dict[str, Any], client_ip: str) -> Dict[str, Any]:
+        if not isinstance(payload, dict) or int(payload.get("proto", PROTO)) != PROTO:
+            raise ValueError("INVALID_MESSAGE")
+        ids = [str(x) for x in (payload.get("ids") or []) if isinstance(x, str)]
+        tombs = [str(x) for x in (payload.get("tombs") or []) if isinstance(x, str)]
+        missing = self.store.pull_missing(ids, tombs, SYNC_PULL_BATCH_MAX)
+        from_info = payload.get("from") or {}
+        if isinstance(from_info, dict):
+            fport = int(from_info.get("port") or 0)
+            fid = str(from_info.get("id") or "") or None
+            if fport > 0 and client_ip and fid != self.config.node_id:
+                self._register_peer(fid, client_ip, fport, str(from_info.get("name") or client_ip), str(from_info.get("platform") or "windows"))
+                # Reverse push what caller lacks so one round of pull converges both directions
+                self.push_local_diff_to(client_ip, fport, set(ids), set(tombs))
+        out = dict(missing)
+        out.update({
+            "ok": True,
+            "bg_v": self.store.bg_v,
+            "node": {"id": self.config.node_id, "name": self.config.node_name, "platform": "windows"},
+        })
+        return out
+
+    # ---- 入圈 / 换密钥 ----
+    def join_circle(self, invite: Optional[Dict[str, Any]] = None, host: Optional[str] = None,
+                    port: Optional[int] = None, code: Optional[str] = None, ticket: Optional[str] = None) -> Dict[str, Any]:
+        inv = invite if isinstance(invite, dict) else {}
+        h = str(host or inv.get("ip") or "").strip()
+        p = int(port or inv.get("port") or 0)
+        tkt = str(ticket or inv.get("ticket") or "").strip()
+        cde = str(code or "").strip()
+        if cde and (not h or not p):
+            raise ValueError("请输入对方设备的配对码所在的 IP 和端口（或直接粘贴邀请内容）")
+
+        new_gk = ""
+        base_url = f"http://{h}:{p}" if h and p else ""
+        if tkt and base_url:
+            st, _, rb = self._request("POST", base_url + "/api/pair", {"ticket": tkt})
+            data = {}
+            try:
+                data = json.loads(rb.decode("utf-8"))
+            except Exception:
+                pass
+            if st != 200 or not data.get("group_key"):
+                raise ValueError("邀请票据无效或已过期，请重新扫码")
+            new_gk = str(data["group_key"])
+        elif cde and base_url:
+            st, _, rb = self._request("POST", base_url + "/api/pair", {"code": cde})
+            try:
+                data = json.loads(rb.decode("utf-8"))
+            except Exception:
+                data = {}
+            if st != 200 or not data.get("group_key"):
+                detail = str(data.get("detail") or "配对失败，请核对配对码")
+                raise ValueError(detail)
+            new_gk = str(data["group_key"])
+        elif inv.get("gk"):
+            new_gk = str(inv.get("gk"))
+        else:
+            raise ValueError("邀请内容不完整，请重新扫码")
+
+        if len(new_gk) < 16:
+            raise ValueError("获取的群组密钥无效")
+
+        with self.config._lock:
+            self.config.group_key = new_gk
+            self.config.tickets = {}
+            self.config.codes = {}
+            self.config.seeds = []
+            self.config.save()
+        with self._peers_lock:
+            self._peers.clear()
+            self._known_peer_addrs.clear()
+        if h and p:
+            self.config.add_seed(h, p)
+            self.pull_from(base_url)
+            # Also push our existing local messages to inviter so merge is two-way
+            self._push_local_diff(h, p, set(), set())
+            self._register_peer(None, h, p, h, "android")
+        if self._devices_changed_fn:
+            self._safe_devices_changed()
+        return {"ok": True, "group_key": new_gk}
+
+    def rotate_group_key(self) -> str:
+        gk = self.config.rotate_group_key()
+        with self._peers_lock:
+            self._peers.clear()
+            self._known_peer_addrs.clear()
+        self._safe_devices_changed()
+        return gk
+
+    # ---- 聊天背景同步 ----
+    def sync_background_from(self, base_url: str, expected_bg_v: str) -> None:
+        st, hd, rb = self._request("GET", base_url.rstrip("/") + "/api/background", timeout=15.0)
+        if st == 404:
+            try:
+                self.bg_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self.store.set_bg_v(expected_bg_v)
+            self._broadcast_fn({"type": "background", "action": "clear", "v": expected_bg_v})
+            return
+        if st != 200 or not rb or len(rb) > BG_MAX_BYTES:
+            return
+        tmp = self.bg_file.with_suffix(".tmp")
+        try:
+            tmp.write_bytes(rb)
+            os.replace(tmp, self.bg_file)
+        finally:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+        self.store.set_bg_v(expected_bg_v)
+        self._broadcast_fn({"type": "background", "action": "set", "v": expected_bg_v})
+
+    def invite_payload(self) -> Dict[str, Any]:
+        ip = self._lan_ip_fn() or "127.0.0.1"
+        inv = self.config.new_invite(ip, self.port)
+        return inv
+
+
+def now_alive(p: Dict[str, Any], cutoff: float) -> bool:
+    return p.get("last_seen", 0.0) >= cutoff
