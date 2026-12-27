@@ -1,39 +1,44 @@
 ---
 prd_version: "3.2.0"
-date: "2026-12-27"
-r_ids: ["R-01", "R-07", "R-08", "R-11"]
+date: "2026-12-28"
+r_ids: ["R-01", "R-09", "R-11"]
 ---
 
-# LinkDrop v1.7.3 交接文档（唯一需求入口：`docs/prd/00_INDEX.md` 与 `00_manifest.json`）
+# LinkDrop v1.7.4 交接文档（唯一需求入口：`docs/prd/00_INDEX.md` 与 `00_manifest.json`）
 
-## 1. 代码进度（T-012 已到「待验收」）
+## 1. 代码进度（T-013 已到「待验收」）
 
-- **v1.7.2 的文件传输整改**：安卓新增 `PublicStore`，Java 节点下载完成后立即通过 MediaStore `IS_PENDING` 原子写入 `Pictures/LinkDrop`（图片/视频）或 `Download/LinkDrop`（其它文件）；网页 `maybeAutoReceive` 停用，只保留 Java 原生单一下载器；`401/403/404` 归为 failed，不再误报“源设备不在附近”；后台下载 2 并发、15s 读超时、peer 上线立即补拉、启动补拉最近 10 个缺失文件；普通文件卡片不再显示任何接收中/已存/不在附近小字或进度条；Windows 关闭窗口最小化到系统托盘。
-- **v1.7.3 修复手机无限闪烁（用户实际反馈）**：根因是 `PeerHttpServer /api/info` 还硬编码 `"version": "1.7.0"`，而 APK 页面是 `1.7.2`，`checkPageVersion()` 发现不一致后不停 `location.reload()`。
-  - 新增 `NodeUtil.APP_VERSION = "1.7.3"`，`/api/info` 改为读取该常量；与 `web/app.js PAGE_VERSION`、`app.py APP_VERSION` 三处统一。
-  - `checkPageVersion()`：安卓 WebView 内**绝不刷新**（页面与节点同属一个 APK，刷新只会循环）；桌面端每个目标版本最多刷新一次（sessionStorage 防循环）。
-  - 新增回归用例 `T012_e2e_android_version_mismatch_does_not_reload_loop`（伪造 `/api/info` 返回 1.7.0，确认页面不再重载）和 `T004_java_api_info_peer_platform_android` 的 Java/页面/后端版本一致性断言。
-- 版本：Windows/Android 均 `1.7.3`，Android `versionCode=44`；PRD 维持 `3.2.0`（产品规则未变，本次是 bugfix）。
+- **一次配对永久记住 + 自动重连**：
+  - PC `app.py /api/pair` 成功后 `_remember_paired_peer()` 把手机 IP/端口存为 seed；任何认证过的 push/pull/beacon 也持久化对方地址（`peer_sync.py NodeConfig.add_seed` 过滤回环、`SyncEngine._register_peer` 自动写 seed）。
+  - Java `joinByInvite`/`joinByCode` 请求体带 `node_id`/`port`/`name`/`platform`；`registerPeer` 对真实节点 `rememberSeed` 持久化；新增 `kickSync()`，`MainActivity.onResume` 立即重连；新增 `BootReceiver`（BOOT_COMPLETED / MY_PACKAGE_REPLACED）+ 清单权限。
+  - 网页 `onResume` 非安卓端调 `/api/sync/reconcile`；「我的设备圈」面板新增 `#invitePaired` 行显示「已配对：设备名/地址」。
+  - 首次配对仍需扫一次码/输一次 6 位码（防同 Wi-Fi 陌生人自动入圈），之后永久记住。
+- **品牌视觉（用户确认方案 D「双滴」）**：
+  - `tools/build_icons.py` 生成全套：SVG 源、ICO 16–256、安卓 5 档 legacy + adaptive foreground + monochrome、`mipmap-anydpi-v26/ic_launcher.xml`、`drawable/ic_launcher_bg.xml`、`web/apple-touch-icon.png`（浏览器标签/iOS 主屏与启动器同图）。
+  - 品牌色：`--green` `#07C160`→竹青 `#0B8F5A`，`--self` 气泡 `#95EC69`→薄荷 `#9EEBC9`；`.dev-save` 纯黑改品牌绿；Java 原生 `0xFF07C160` 同步。布局/间距/交互未动。
+  - `app.py` apple-touch-icon 优先返回打包 PNG；Java `PeerHttpServer`/`AndroidNodeRuntime` 从 assets 提供同一 PNG。
+- 版本：Windows/Android 均 `1.7.4`，Android `versionCode=45`；PRD 维持 `3.2.0`（需求落在既有 R-09/R-11/R-01，无新业务规则）。
+- 桌面已切换：旧 v1.5.2 进程已停，31 个旧安装包收进 `桌面\LinkDrop_旧版本\`，`LinkDrop.lnk` 指向 `LinkDrop_v1.7.4_Windows.exe`；新实例 `/api/info` 返回 1.7.4，历史 157 条与磁盘逐 ID 核对零丢失，`group_key` 保留。
 
-## 2. 测试结果（真实报告在 `docs/tasks/reports/T-012/`）
+## 2. 测试结果（真实报告在 `docs/tasks/reports/T-013/`）
 
-- `task`：44/44；`related`：100/100；`full_regression`：100/100（12 个测试文件），三类均 `exit_code=0, failed=0`，SHA-256 已登记。
-- 关联测试中 `T005_pair_expired_ticket_401` 首次遇到 Windows 端口监听时序抖动（`WinError 64`），未改代码重跑 `test_win_sync` 10/10 通过。
-- 打包：`T010_exe_built...`、`T010_apk_built...` 通过；APK 证书仍为 `b2dc7816…`，`versionCode=44`，DEX 含 `PublicStore`，可覆盖安装。
-- 校验器：`verify_prd.py`、`verify_tasks.py`（含 T-012 `--diff-check` 和全量）全部 `RESULT: PASS`。
-- 产物：`dist/LinkDrop_v1.7.3_Windows.exe`、`dist/LinkDrop_v1.7.3_Android.apk`，已复制到桌面。
-- 运行实例：桌面已切到 v1.7.3，`/api/info` 返回 1.7.3；切换前后历史 130 条、原 ID 零丢失；启动日志确认「系统托盘已启用」。
+- 21 份报告全过：`task` 2 份、`related` 9 份、`full_regression` 9 份（另 1 份首轮），均 `exit_code=0, failed=0`，SHA-256 已登记账本。
+- e2e 全部真浏览器（Chrome headless）：新增/补强 `getBoundingClientRect` 几何断言（已配对行/二维码/等待气泡真实渲染、尺寸达标、完整在视口内）；PC 1280 与移动 375 自检 `overflowX=0`，品牌色生效；截图 12 张在 `docs/tasks/evidence/T-013/`。
+- `test_pairing_persist.py` 4 项：Java 配对后重启仍自动同步、PC 配对记住手机 seed 跨重启、已配对启动不弹配对框且面板显示已配对、BootReceiver/seed/图标静态核验。
+- 打包核验 `test_release_artifacts.py` 5 项：EXE 真启动服务聊天、APK 签名证书 `b2dc7816…` 一致、versionCode 45、assets/web 齐全。
+- 校验器：`verify_tasks.py --diff-check` `RESULT: PASS (0 errors)`；T-009 集群测试层级由误标 e2e 更正为 integration（纯节点测试，无浏览器）。
+- 本地提交 `0c86d5c`（80 文件），未 push（仓库规则：用户未明确要求）。
 
 ## 3. 未解 Bug 与限制
 
-- 手机必须安装 v1.7.3 APK；v1.7.2 的无限刷新是致命问题，不能继续用。
-- 真机 MediaStore 写相册、锁屏后台接收、荣耀 MagicOS 省电策略需要用户安装后实测；自动化覆盖了 Java 下载状态机、版本自检防循环、静态结构与真实 Chrome 页面行为。
-- 8765 临时 APK 下载口在本机验证 200；从手机访问若被 Windows 防火墙拦截，直接用微信/数据线传桌面 APK。
-- 旧 `waiting_peer` 文件在手机升级后会由 `scheduleRecentMissingFiles(10)` 自动补拉；重复的 `(1)` 记录保留，不自动删除用户文件。
+- **手机必须安装 v1.7.4 APK**（桌面已交付）。手机目前离线（192.168.43.199:18765 拒绝连接），「退后台/重启不再重新配对」的真机验证待用户安装后连同一 Wi-Fi 确认；自动化已覆盖 Java 重启持久化与 PC seed 跨重启。
+- 桌面 `peer_config.json` 的 `seeds` 当前为空：旧版从未存过 seed，新版会在手机下次认证接触（push/pull/beacon/配对）时自动写入，无需用户操作。
+- `/api/background` 未设自定义背景时按设计返回 404（前端已处理），控制台可见但非缺陷。
+- 用户曾反馈双滴图标「丑」，本轮按已确认的方案 D 落地；如仍不满意，重设计只需改 `tools/build_icons.py` 一处再全量重生成。
 
 ## 4. 下一步
 
-1. 手机安装 `LinkDrop_v1.7.3_Android.apk`（覆盖安装即可）。
-2. 打开电脑「我的设备圈」，手机扫码/输入 6 位码配对。
-3. 实测：电脑发图片/APK → 手机不打开 App、锁屏，几秒后相册/`Download/LinkDrop` 出现；卡片无状态小字；点击秒开；手机页面不再闪烁。
-4. 用户明确验收后再标 `已完成`；`git push`/Release 由用户决定（当前全部提交仅本地）。
+1. 用户手机安装 `LinkDrop_v1.7.4_Android.apk`，连同一 Wi-Fi，验证：自动发现、点进去已配对、退后台/重启不再扫码。
+2. 用户验收 T-013（及堆叠的 T-001..T-012）后，账本标「已完成」（`user_approved=true`，`by="user"`）。
+3. 如图标仍不满意：出 3 个新方案（单文件 HTML 方案页）供用户挑选，确认后只改 `tools/build_icons.py` 重生成全套。
+4. 用户明确要求时再 `git push` 到私有远程 `origin`。
