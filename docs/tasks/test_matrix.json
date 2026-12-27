@@ -1,5 +1,5 @@
 {
-  "version": "1.7.3",
+  "version": "1.7.4",
   "prd_version": "3.2.0",
   "domains": [
     {
@@ -14,7 +14,8 @@
       "task_ids": [
         "T-001",
         "T-008",
-        "T-011"
+        "T-011",
+        "T-013"
       ]
     },
     {
@@ -75,11 +76,13 @@
       "status": "covered",
       "existing_tests": [
         "tests/test_cross_lang_cluster.py",
-        "tests/test_win_sync.py"
+        "tests/test_win_sync.py",
+        "tests/test_pairing_persist.py"
       ],
       "task_ids": [
         "T-005",
-        "T-009"
+        "T-009",
+        "T-013"
       ]
     },
     {
@@ -88,11 +91,13 @@
       "status": "covered",
       "existing_tests": [
         "tests/test_cross_lang_cluster.py",
-        "tests/test_win_sync.py"
+        "tests/test_win_sync.py",
+        "tests/test_pairing_persist.py"
       ],
       "task_ids": [
         "T-005",
-        "T-009"
+        "T-009",
+        "T-013"
       ]
     },
     {
@@ -119,12 +124,14 @@
       "existing_tests": [
         "tests/test_android_runtime.py",
         "tests/test_file_transfer.py",
-        "tests/test_v172.py"
+        "tests/test_v172.py",
+        "tests/test_pairing_persist.py"
       ],
       "task_ids": [
         "T-006",
         "T-007",
-        "T-012"
+        "T-012",
+        "T-013"
       ]
     },
     {
@@ -194,7 +201,8 @@
       ],
       "task_ids": [
         "T-007",
-        "T-012"
+        "T-012",
+        "T-013"
       ]
     },
     {
@@ -209,7 +217,8 @@
       "task_ids": [
         "T-001",
         "T-008",
-        "T-011"
+        "T-011",
+        "T-013"
       ]
     },
     {
@@ -224,7 +233,8 @@
       "task_ids": [
         "T-005",
         "T-009",
-        "T-010"
+        "T-010",
+        "T-013"
       ]
     }
   ],
@@ -233,11 +243,13 @@
       "status": "covered",
       "automated_tests": [
         "tests/test_release_artifacts.py",
-        "tests/test_web_assets.py"
+        "tests/test_web_assets.py",
+        "tests/test_pairing_persist.py"
       ],
       "task_ids": [
         "T-001",
-        "T-010"
+        "T-010",
+        "T-013"
       ]
     },
     "R-02": {
@@ -329,13 +341,15 @@
         "tests/test_cross_lang_cluster.py",
         "tests/test_ui_e2e.py",
         "tests/test_win_sync.py",
-        "tests/test_ui_polish.py"
+        "tests/test_ui_polish.py",
+        "tests/test_pairing_persist.py"
       ],
       "task_ids": [
         "T-005",
         "T-008",
         "T-009",
-        "T-011"
+        "T-011",
+        "T-013"
       ]
     },
     "R-10": {
@@ -356,12 +370,14 @@
       "automated_tests": [
         "tests/test_android_runtime.py",
         "tests/test_release_artifacts.py",
-        "tests/test_v172.py"
+        "tests/test_v172.py",
+        "tests/test_pairing_persist.py"
       ],
       "task_ids": [
         "T-007",
         "T-010",
-        "T-012"
+        "T-012",
+        "T-013"
       ]
     },
     "R-12": {

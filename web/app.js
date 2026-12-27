@@ -26,7 +26,7 @@
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.7.3';
+  const PAGE_VERSION = '1.7.4';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -4357,7 +4357,7 @@
       doc: ['#3B82F6', 'DOC'], docx: ['#3B82F6', 'DOC'], txt: ['#64748B', 'TXT'], md: ['#64748B', 'MD'], rtf: ['#3B82F6', 'RTF'],
       xls: ['#16A34A', 'XLS'], xlsx: ['#16A34A', 'XLS'], csv: ['#16A34A', 'CSV'],
       ppt: ['#F97316', 'PPT'], pptx: ['#F97316', 'PPT'],
-      apk: ['#07C160', 'APK'], exe: ['#64748B', 'EXE'], msi: ['#64748B', 'MSI'],
+      apk: ['#0B8F5A', 'APK'], exe: ['#64748B', 'EXE'], msi: ['#64748B', 'MSI'],
       mp3: ['#EC4899', 'MP3'], wav: ['#EC4899', 'WAV'], flac: ['#EC4899', 'FLAC'], m4a: ['#EC4899', 'M4A'], aac: ['#EC4899', 'AAC'],
       mp4: ['#6366F1', 'MP4'], mkv: ['#6366F1', 'MKV'], mov: ['#6366F1', 'MOV'], avi: ['#6366F1', 'AVI'],
       jpg: ['#8B5CF6', 'JPG'], jpeg: ['#8B5CF6', 'JPG'], png: ['#8B5CF6', 'PNG'], gif: ['#8B5CF6', 'GIF'], webp: ['#8B5CF6', 'WEBP'],
@@ -5248,6 +5248,21 @@ return wrap;
     const ip = (currentInviteObj && currentInviteObj.ip) || location.hostname;
     const pt = (currentInviteObj && currentInviteObj.port) || location.port;
     document.getElementById('lanUrl').textContent = `${nm} · ${ip}:${pt}`;
+    const pairedEl = document.getElementById('invitePaired');
+    if (pairedEl) {
+      const peers = Array.isArray(data.peers) ? data.peers : [];
+      const names = Array.from(new Set(
+        peers.map(p => String((p && (p.name || p.ip)) || '').trim())
+             .filter(n => n && n !== '127.0.0.1' && n !== 'localhost' && n !== '::1')
+      ));
+      if (names.length) {
+        pairedEl.style.display = '';
+        pairedEl.textContent = `已配对：${names.join('、')}`;
+      } else {
+        pairedEl.style.display = 'none';
+        pairedEl.textContent = '';
+      }
+    }
     if (img && currentInviteJson) {
       img.style.display = 'block';
       if (retry) retry.style.display = 'none';
@@ -5766,6 +5781,10 @@ return wrap;
     pullMissed();
     checkPageVersion();
     syncBackgroundFromServer();
+    // 电脑端切回前台：立刻重新探测已记住的设备，不等 15 秒轮询
+    if (!hasAndroidBridge()) {
+      try { fetch('/api/sync/reconcile', { method: 'POST' }).catch(() => {}); } catch (err) {}
+    }
   }
   window.__onResume = onResume;
   document.addEventListener('visibilitychange', () => {

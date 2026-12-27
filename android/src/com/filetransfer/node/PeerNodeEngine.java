@@ -386,7 +386,13 @@ public class PeerNodeEngine {
                 saveConfigLocked();
             }
         } else if (ticket.length() > 0) {
-            HttpResp r = postJson("http://" + host + ":" + portL + "/api/pair", LdJson.stringify(mapOf("ticket", ticket)), null);
+            Map<String, Object> pairBody = new LinkedHashMap<String, Object>();
+            pairBody.put("ticket", ticket);
+            pairBody.put("node_id", nodeId);
+            pairBody.put("port", (long) getPort());
+            pairBody.put("name", nodeName);
+            pairBody.put("platform", "android");
+            HttpResp r = postJson("http://" + host + ":" + portL + "/api/pair", LdJson.stringify(pairBody), null);
             if (r.code != 200) return "对方拒绝配对（票据可能已过期），请重新扫码";
             String newGk = LdJson.str(LdJson.asObj(LdJson.parse(r.body)), "group_key", "");
             if (newGk.length() < 16) return "配对响应缺少群组密钥";
@@ -414,7 +420,13 @@ public class PeerNodeEngine {
     }
 
     public String joinByCode(String host, int port, String code) {
-        HttpResp r = postJson("http://" + host + ":" + port + "/api/pair", LdJson.stringify(mapOf("code", code)), null);
+        Map<String, Object> pairBody = new LinkedHashMap<String, Object>();
+        pairBody.put("code", code);
+        pairBody.put("node_id", nodeId);
+        pairBody.put("port", (long) getPort());
+        pairBody.put("name", nodeName);
+        pairBody.put("platform", "android");
+        HttpResp r = postJson("http://" + host + ":" + port + "/api/pair", LdJson.stringify(pairBody), null);
         if (r.code != 200) {
             try {
                 Map<String, Object> m = LdJson.parseObj(r.body);
@@ -470,6 +482,25 @@ public class PeerNodeEngine {
         if (p.lastSeenMs <= 0) p.lastSeenMs = System.currentTimeMillis();
         String key = (p.nodeId != null && p.nodeId.length() > 0) ? "id:" + p.nodeId : "addr:" + p.addrKey();
         peers.put(key, p);
+        // Authenticated/real peers are remembered as seeds across restarts so LAN reconnects
+        // automatically even if UDP discovery is blocked later.
+        if (p.nodeId != null && p.nodeId.length() > 0) rememberSeed(p.host, p.port);
+    }
+
+    private void rememberSeed(String host, int port) {
+        if (host == null || host.length() == 0 || port <= 0) return;
+        if (host.startsWith("127.") || "localhost".equals(host) || "::1".equals(host) || isSelfAddress(host, port)) return;
+        String item = host + ":" + port;
+        boolean added = false;
+        synchronized (seeds) {
+            if (!seeds.contains(item)) {
+                seeds.add(item);
+                added = true;
+            }
+        }
+        if (added) {
+            synchronized (tickets) { saveConfigLocked(); }
+        }
     }
 
     public boolean isSelfAddress(String host, int port) {
@@ -1393,6 +1424,22 @@ public class PeerNodeEngine {
                 }
             }
         }
+    }
+
+    public void kickSync() {
+        if (!running) return;
+        enqueueNetTask(new Runnable() {
+            @Override public void run() {
+                try {
+                    for (PeerInfo p : activePeerTargets()) {
+                        if (isSelfAddress(p.host, p.port)) continue;
+                        try { pullAndPushWithPeer(p); } catch (Exception ignored) { }
+                    }
+                    retryWaitingFilesNow();
+                    broadcastOnlineDevices();
+                } catch (Throwable ignored) { }
+            }
+        });
     }
 
     /** Peer just came online: retry every waiting file immediately instead of waiting for the 20s timer. */

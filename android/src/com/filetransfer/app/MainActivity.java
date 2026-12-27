@@ -210,6 +210,7 @@ public class MainActivity extends Activity {
             AndroidNodeRuntime rt = AndroidNodeRuntime.get(this);
             rt.ensureStarted(deviceName());
             NodeService.start(this);
+            rt.kickSync();
             maybeAskBatteryOptimization();
             loadServer(rt.getLocalBaseUrl());
         } catch (Exception e) {
@@ -746,7 +747,7 @@ public class MainActivity extends Activity {
         statusText = new TextView(this);
         statusText.setText("正在搜索同一 Wi-Fi 下的电脑…");
         statusText.setTextSize(14);
-        statusText.setTextColor(0xFF07C160);
+        statusText.setTextColor(0xFF0B8F5A);
         statusText.setGravity(Gravity.CENTER);
         statusText.setPadding(0, 0, 0, dp(16));
         connectScreen.addView(statusText);
@@ -755,7 +756,7 @@ public class MainActivity extends Activity {
         scanBtn.setText("扫一扫");
         scanBtn.setTextSize(17);
         scanBtn.setTextColor(0xFFFFFFFF);
-        scanBtn.setBackgroundColor(0xFF07C160);
+        scanBtn.setBackgroundColor(0xFF0B8F5A);
         scanBtn.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
@@ -789,7 +790,7 @@ public class MainActivity extends Activity {
         btn.setText("连接");
         btn.setTextSize(17);
         btn.setTextColor(0xFFFFFFFF);
-        btn.setBackgroundColor(0xFF07C160);
+        btn.setBackgroundColor(0xFF0B8F5A);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
         blp.topMargin = dp(16);
@@ -858,7 +859,7 @@ public class MainActivity extends Activity {
 
         sharePercent = new TextView(this);
         sharePercent.setTextSize(13);
-        sharePercent.setTextColor(0xFF07C160);
+        sharePercent.setTextColor(0xFF0B8F5A);
         sharePercent.setPadding(0, dp(10), 0, 0);
         sharePercent.setText("准备中…");
         card.addView(sharePercent);
@@ -866,7 +867,7 @@ public class MainActivity extends Activity {
         shareDoneBtn = new Button(this);
         shareDoneBtn.setText("完成");
         shareDoneBtn.setTextColor(0xFFFFFFFF);
-        shareDoneBtn.setBackgroundColor(0xFF07C160);
+        shareDoneBtn.setBackgroundColor(0xFF0B8F5A);
         shareDoneBtn.setVisibility(View.GONE);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
@@ -3223,6 +3224,8 @@ public class MainActivity extends Activity {
             pendingInstallUri = null;
             launchInstaller(uri, name);
         }
+        // 切回前台：立刻重新连接已记住的设备并触发一次对账，不依赖 15 秒轮询
+        try { AndroidNodeRuntime.get(this).kickSync(); } catch (Exception ignored) { }
         // 切回前台：让页面重连 WebSocket 并补拉离线期间的新消息
         if (web != null && web.getVisibility() == View.VISIBLE) {
             web.evaluateJavascript("window.__onResume && window.__onResume();", null);

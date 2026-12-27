@@ -89,6 +89,13 @@ def T012_e2e_waiting_peer_stays_visually_clean():
             }""")
             assert "源设备不在附近" not in tag and "接收中" not in tag and "已存本地" not in tag, tag
             assert b.page.evaluate("!document.querySelector('.msg-wrap[data-id=\"v172-waiting\"] .file-state-tag')")
+            # 真浏览器量几何：等待中的文件气泡必须真实渲染且不被挤出视口
+            geo = b.page.evaluate("""() => {
+              const w = document.querySelector('.msg-wrap[data-id="v172-waiting"]').getBoundingClientRect();
+              return {w: w.width, h: w.height, left: w.left, right: w.right, vw: window.innerWidth};
+            }""")
+            assert geo["w"] > 0 and geo["h"] > 0, geo
+            assert geo["left"] >= 0 and geo["right"] <= geo["vw"], geo
             assert b.page_errors == [], f"JS errors: {b.page_errors}"
         finally:
             b.close()
@@ -140,7 +147,7 @@ def T012_static_public_export_and_single_downloader():
     assert "status == 401 || status == 403 || status == 404) return 3" in engine
     manifest = (root / "android/AndroidManifest.xml").read_text(encoding="utf-8")
     assert "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in manifest
-    assert 'android:versionCode="44"' in manifest and 'android:versionName="1.7.3"' in manifest
+    assert 'android:versionCode="45"' in manifest and 'android:versionName="1.7.4"' in manifest
 
     js = (root / "web/app.js").read_text(encoding="utf-8")
     assert "if (!hasAndroidBridge()) return;\n    return;" in js  # maybeAutoReceive no-op

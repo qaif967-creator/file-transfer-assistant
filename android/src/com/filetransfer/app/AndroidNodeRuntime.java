@@ -100,7 +100,8 @@ public final class AndroidNodeRuntime {
             }
 
             @Override public InputStream openWebAsset(String name) throws IOException {
-                if (!"index.html".equals(name) && !"app.css".equals(name) && !"app.js".equals(name)) return null;
+                if (!"index.html".equals(name) && !"app.css".equals(name) && !"app.js".equals(name)
+                        && !"apple-touch-icon.png".equals(name)) return null;
                 try {
                     return appCtx.getAssets().open("web/" + name);
                 } catch (IOException e) {
@@ -168,6 +169,15 @@ public final class AndroidNodeRuntime {
         } catch (Exception e) {
             Log.w(TAG, "exportToPublic failed: " + e.getMessage());
             return null;
+        }
+    }
+
+    public void kickSync() {
+        try {
+            PeerNodeEngine eng = engine;
+            if (eng != null) eng.kickSync();
+        } catch (Exception e) {
+            Log.w(TAG, "kickSync failed: " + e.getMessage());
         }
     }
 

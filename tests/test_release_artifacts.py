@@ -20,13 +20,13 @@ from _runner import (
     ANDROID_BT, JDK, JAVA, REPO, WsClient, free_port, http_req, run_cases, PY313,
 )
 
-EXE_PATH = REPO / "dist" / "LinkDrop_v1.7.3_Windows.exe"
-APK_PATH = REPO / "dist" / "LinkDrop_v1.7.3_Android.apk"
+EXE_PATH = REPO / "dist" / "LinkDrop_v1.7.4_Windows.exe"
+APK_PATH = REPO / "dist" / "LinkDrop_v1.7.4_Android.apk"
 SPEC_PATH = REPO / "文件传输助手.spec"
 MANIFEST = REPO / "android" / "AndroidManifest.xml"
 EXPECTED_CERT = "b2dc7816858e6182a9a618aa83530f8f4f349cf7155f517fdb13db525a68efe0"
 NS_A = "{http://schemas.android.com/apk/res/android}"
-STAMP_FILE = Path(tempfile.gettempdir()) / "ld_v173_build_stamp.json"
+STAMP_FILE = Path(tempfile.gettempdir()) / "ld_v174_build_stamp.json"
 
 
 def _sha256_bytes(b: bytes) -> str:
@@ -176,27 +176,27 @@ def _start_exe_server(data_dir: Path, port: int):
 
 def T010_versions_aligned_1_7_0():
     app_src = (REPO / "app.py").read_text(encoding="utf-8")
-    assert re.search(r'^APP_VERSION\s*=\s*"1\.7\.3"', app_src, re.M), "app.py APP_VERSION not 1.7.3"
+    assert re.search(r'^APP_VERSION\s*=\s*"1\.7\.4"', app_src, re.M), "app.py APP_VERSION not 1.7.3"
     js_src = (REPO / "web" / "app.js").read_text(encoding="utf-8")
-    assert "const PAGE_VERSION = '1.7.3';" in js_src, "web/app.js PAGE_VERSION not 1.7.3"
+    assert "const PAGE_VERSION = '1.7.4';" in js_src, "web/app.js PAGE_VERSION not 1.7.4"
     root = ET.parse(MANIFEST).getroot()
-    assert root.attrib.get(NS_A + "versionCode") == "44" and root.attrib.get(NS_A + "versionName") == "1.7.3"
+    assert root.attrib.get(NS_A + "versionCode") == "45" and root.attrib.get(NS_A + "versionName") == "1.7.4"
     sh = (REPO / "build_apk.sh").read_text(encoding="utf-8")
-    assert "LinkDrop_v1.7.3_Android.apk" in sh
-    assert "LinkDrop_v1.7.3_Windows" in SPEC_PATH.read_text(encoding="utf-8")
+    assert "LinkDrop_v1.7.4_Android.apk" in sh
+    assert "LinkDrop_v1.7.4_Windows" in SPEC_PATH.read_text(encoding="utf-8")
 
     # Runtime check: served /api/info version equals PAGE_VERSION so client auto-refresh never loops
     from _runner import NodeProc
     with NodeProc() as n:
         info = n.jreq("GET", "/api/info")[2]
-        assert info["version"] == "1.7.3", f"/api/info version={info['version']}"
+        assert info["version"] == "1.7.4", f"/api/info version={info['version']}"
 
 
 def T010_spec_hiddenimports_and_web_datas():
     spec = SPEC_PATH.read_text(encoding="utf-8")
-    assert "('web', 'web')" in spec and "'peer_sync'" in spec and "name='LinkDrop_v1.7.3_Windows'" in spec
+    assert "('web', 'web')" in spec and "'peer_sync'" in spec and "name='LinkDrop_v1.7.4_Windows'" in spec
     sh = (REPO / "build_apk.sh").read_text(encoding="utf-8")
-    assert 'find "$ROOT/android/src"' in sh and "assets/web/" in sh and "LinkDrop_v1.7.3_Android.apk" in sh
+    assert 'find "$ROOT/android/src"' in sh and "assets/web/" in sh and "LinkDrop_v1.7.4_Android.apk" in sh
     # CI release workflow uses wildcards -> compatible with new versioned names without edit
     wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "dist/LinkDrop_*_Windows.exe" in wf and "dist/LinkDrop_*_Android.apk" in wf
@@ -242,10 +242,10 @@ def T010_exe_built_contains_web_and_starts_serves_chat():
             assert st == 200 and b'chatBox' in body and b"/static/app.js" in body, "EXE index not bundled HTML"
             stj, hdj, bj = http_req("GET", "127.0.0.1", port1, "/static/app.js")
             stc, hdc, bc = http_req("GET", "127.0.0.1", port1, "/static/app.css")
-            assert stj == 200 and b"function connectWS()" in bj and b"1.7.3" in bj
+            assert stj == 200 and b"function connectWS()" in bj and b"1.7.4" in bj
             assert stc == 200 and b"--self" in bc
             info = __import__("json").loads(http_req("GET", "127.0.0.1", port1, "/api/info")[2])
-            assert info["version"] == "1.7.3" and info["role"] == "peer" and info["platform"] == "windows"
+            assert info["version"] == "1.7.4" and info["role"] == "peer" and info["platform"] == "windows"
             ws = WsClient().connect("127.0.0.1", port1, "/ws")
             ws.send_json({"type": "text", "content": "EXE内嵌服务自测文字", "sender_id": "exeTest"})
             ws.recv_until(lambda m: m.get("type") == "text" and m.get("content") == "EXE内嵌服务自测文字", timeout=10)
@@ -319,10 +319,10 @@ def T010_apk_built_signed_cert_match_version_41_contains_assets_web():
     compact = out.lower().replace(":", "").replace(" ", "")
     assert EXPECTED_CERT in compact, f"APK signer cert does not match published v1.6.7 cert!\n{out}"
 
-    # 2) Badging versionCode=44 versionName=1.7.3 package
+    # 2) Badging versionCode=45 versionName=1.7.4 package
     b = subprocess.run([str(bt / "aapt2.exe"), "dump", "badging", str(APK_PATH)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert b.returncode == 0, b.stderr[-500:]
-    assert "versionCode='44'" in b.stdout and "versionName='1.7.3'" in b.stdout, b.stdout[:600]
+    assert "versionCode='45'" in b.stdout and "versionName='1.7.4'" in b.stdout, b.stdout[:600]
     assert "package: name='com.filetransfer.app'" in b.stdout
 
     # 3) Manifest linked includes NodeService

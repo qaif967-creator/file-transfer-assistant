@@ -166,6 +166,18 @@ def T008_e2e_invite_modal_shows_qr_and_6digit_code():
             assert len(code) == 6 and code.isdigit()
             b.page.wait_for_function("const i = document.getElementById('qrImg'); i && i.complete && i.naturalWidth > 0", timeout=10000)
             assert ":" in b.page.locator("#lanUrl").inner_text()
+            # 真浏览器量几何：二维码与配对码必须真实可见、尺寸达标、完整在视口内
+            geo = b.page.evaluate("""() => {
+              const img = document.getElementById('qrImg').getBoundingClientRect();
+              const code = document.getElementById('invitePairCode').getBoundingClientRect();
+              return {img: {w: img.width, h: img.height, top: img.top, bottom: img.bottom, left: img.left, right: img.right},
+                      code: {w: code.width, h: code.height},
+                      vh: window.innerHeight, vw: window.innerWidth};
+            }""")
+            assert geo["img"]["w"] >= 120 and geo["img"]["h"] >= 120, geo
+            assert geo["img"]["top"] >= 0 and geo["img"]["bottom"] <= geo["vh"], geo
+            assert geo["img"]["left"] >= 0 and geo["img"]["right"] <= geo["vw"], geo
+            assert geo["code"]["w"] > 0 and geo["code"]["h"] > 0, geo
 
             # Close invite modal via back handler before opening more menu
             b.page.evaluate("window.__handleBack()")

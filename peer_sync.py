@@ -288,9 +288,12 @@ class NodeConfig:
             return self.origin_seq
 
     def add_seed(self, host: str, port: int) -> None:
-        item = f"{host}:{int(port)}"
+        h = str(host or "").strip()
+        if not h or h in ("localhost", "::1") or h.startswith("127.") or h.startswith("::1"):
+            return
+        item = f"{h}:{int(port)}"
         with self._lock:
-            if item not in self.seeds and not item.startswith("127."):
+            if item not in self.seeds:
                 self.seeds.append(item)
                 self.save()
 
@@ -1015,6 +1018,10 @@ class SyncEngine:
                     }
             first_addr = f"{host}:{port}" not in self._known_peer_addrs
             self._known_peer_addrs.add(f"{host}:{port}")
+        # Authenticated peers (beacon/push/pull) are remembered across restarts so a later
+        # UDP-blocked LAN still auto-reconnects by saved address without re-pairing.
+        if not is_loopback_host(host):
+            self.config.add_seed(host, port)
         if is_new or first_addr:
             if self._devices_changed_fn:
                 self._safe_devices_changed()

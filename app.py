@@ -29,7 +29,7 @@ from starlette.concurrency import run_in_threadpool
 import peer_sync
 
 # ================= 配置区域 =================
-APP_VERSION = "1.7.3"
+APP_VERSION = "1.7.4"
 PORT = int(os.environ.get("LINKDROP_PORT", "8000"))
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -684,6 +684,10 @@ async def static_asset(filename: str):
 @app.get("/apple-touch-icon.png")
 async def apple_touch_icon():
     global _APPLE_ICON_CACHE
+    bundled = WEB_DIR / "apple-touch-icon.png"
+    if bundled.is_file():
+        return FileResponse(bundled, media_type="image/png",
+                            headers={"Cache-Control": "public, max-age=86400"})
     if _APPLE_ICON_CACHE is None:
         _APPLE_ICON_CACHE = _build_apple_icon_png(180)
     return Response(
@@ -870,6 +874,20 @@ async def pair_device(request: Request):
     if not isinstance(payload, dict):
         payload = {}
 
+    def _remember_paired_peer():
+        """Persist the newly paired device's LAN endpoint so future launches auto-reconnect."""
+        try:
+            node_port = int(payload.get("port") or 0)
+        except Exception:
+            node_port = 0
+        host = client_ip if (client_ip and not peer_sync.is_loopback_host(client_ip)) else str(payload.get("ip") or "").strip()
+        if not host or peer_sync.is_loopback_host(host) or not (1 <= node_port <= 65535):
+            return
+        try:
+            CONFIG.add_seed(host, node_port)
+        except Exception:
+            pass
+
     action = str(payload.get("action") or "")
     if action == "join":
         if not loopback:
@@ -903,6 +921,7 @@ async def pair_device(request: Request):
     if ticket:
         if CONFIG.verify_ticket(ticket):
             PAIR_GUARD.record_success(client_ip)
+            _remember_paired_peer()
             resp = JSONResponse(status_code=200, content={"ok": True, "group_key": CONFIG.group_key})
             resp.set_cookie("ld_gk", CONFIG.group_key, path="/", httponly=True, samesite="lax")
             return resp
@@ -912,6 +931,7 @@ async def pair_device(request: Request):
     if code:
         if CONFIG.verify_code(code):
             PAIR_GUARD.record_success(client_ip)
+            _remember_paired_peer()
             resp = JSONResponse(status_code=200, content={"ok": True, "group_key": CONFIG.group_key})
             resp.set_cookie("ld_gk", CONFIG.group_key, path="/", httponly=True, samesite="lax")
             return resp

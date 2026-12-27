@@ -25,7 +25,7 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class NodeUtil {
     /** Single source of truth for the Java node version reported by /api/info. Keep in sync with web/app.js PAGE_VERSION. */
-    public static final String APP_VERSION = "1.7.3";
+    public static final String APP_VERSION = "1.7.4";
     private static final char[] HEX = "0123456789abcdef".toCharArray();
     private static final String B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     private static final SecureRandom RNG = new SecureRandom();

@@ -419,7 +419,13 @@ public class PeerHttpServer {
         }
 
         if (method.equals("GET") && path.equals("/apple-touch-icon.png")) {
-            return HttpResult.bytes(200, "image/png", new byte[0]);
+            InputStream ii = adapter.openWebAsset("apple-touch-icon.png");
+            if (ii == null) return HttpResult.bytes(200, "image/png", new byte[0]);
+            byte[] data = NodeUtil.readAllBytes(ii);
+            ii.close();
+            HttpResult r = HttpResult.bytes(200, "image/png", data);
+            r.headers.put("Cache-Control", "public, max-age=86400");
+            return r;
         }
 
         if (method.equals("GET") && path.equals("/api/info")) {

@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="LinkDrop">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/apple-touch-icon.png">
 <title>LinkDrop</title>
 <link rel="stylesheet" href="/static/app.css">
 </head>
@@ -153,6 +154,7 @@
       <img id="qrImg" src="/api/qrcode" alt="我的设备圈邀请二维码">
     </div>
     <div class="invite-device" id="lanUrl">加载中...</div>
+    <div class="invite-paired" id="invitePaired" style="display:none"></div>
     <button class="chip" id="qrRetry" type="button" style="display:none;margin-top:8px;" onclick="loadQrCode()">二维码加载失败，点击重试</button>
     <div class="invite-code-box" id="inviteCodeBox">
       <div class="invite-code-label">配对码</div>

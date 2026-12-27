@@ -24,7 +24,7 @@ def T001_css_js_split_complete():
     assert '<link rel="stylesheet" href="/static/app.css">' in html
     assert '<script src="/static/app.js"></script>' in html
     assert "<style" not in html and "<script>" not in html
-    assert "--self: #95EC69" in css and ".ctx-menu" in css
+    assert "--self: #9EEBC9" in css and ".ctx-menu" in css
     for marker in ("function connectWS()", "function loadHistory(", "function openImageViewer(", "function showQR(", "PAGE_VERSION"):
         assert marker in js, f"missing core function {marker}"
 
