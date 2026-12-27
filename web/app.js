@@ -26,11 +26,11 @@
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.7.0';
+  const PAGE_VERSION = '1.7.1';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
-    const label = deviceType === 'desktop' ? '手机扫码连接' : '扫一扫';
+    const label = '我的设备圈';
     qb.title = label;
     qb.setAttribute('aria-label', label);
   })();
@@ -149,7 +149,7 @@
     socket.onopen = () => {
       if (generation !== wsGeneration || socket !== ws) return;
       statusDot.classList.remove('offline');
-      onlineCount.textContent = '单机在线';
+      onlineCount.textContent = '1台';
       wsRetry = 0;
       sendRegister();          // 连上立刻注册，服务端据此广播在线设备表
       pullMissed();            // 前台断网恢复也主动补齐离线消息，不等下次切后台
@@ -513,11 +513,10 @@
 
   function renderDevices(list) {
     onlineDevices = Array.isArray(list) ? list : [];
-    onlineCount.textContent = onlineDevices.length > 1 ? `${onlineDevices.length}台` : '单机在线';
+    const n = onlineDevices.length;
+    onlineCount.textContent = `${n}台`;
 
     const box = document.getElementById('devList');
-    const sub = document.getElementById('devSub');
-    if (sub) sub.textContent = onlineDevices.length ? `当前共 ${onlineDevices.length} 台设备在线` : '—';
     if (!box) return;
     box.innerHTML = '';
     if (!onlineDevices.length) {
@@ -527,7 +526,7 @@
       box.appendChild(empty);
       return;
     }
-    onlineCount.setAttribute('aria-label', onlineDevices.length ? `${onlineDevices.length} 台设备在线` : '未连接');
+    onlineCount.setAttribute('aria-label', `${n} 台设备在线`);
     onlineDevices.forEach(d => {
       const me = d.device_id === senderId;
       const item = document.createElement('div');
@@ -538,12 +537,14 @@
       const name = document.createElement('div');
       name.className = 'dev-name';
       name.textContent = d.device_name || '未知设备';
-      const tag = document.createElement('div');
-      tag.className = 'dev-tag';
-      tag.textContent = (me ? '本机 · ' : '') + (TYPE_LABEL[d.device_type] || '设备');
       item.appendChild(ico);
       item.appendChild(name);
-      item.appendChild(tag);
+      if (me) {
+        const tag = document.createElement('div');
+        tag.className = 'dev-tag';
+        tag.textContent = '本机';
+        item.appendChild(tag);
+      }
       box.appendChild(item);
     });
   }
@@ -570,20 +571,15 @@
   }
 
   // ===== 电脑端：复制文件到剪贴板 / 打开文件夹 / 另存为 =====
+  // 图片也只保留一个「复制」入口：后端把 CF_HDROP 和位图一起写进同一个 DataObject，
+  // 粘到微信是图片、粘到资源管理器是文件，不再单列「复制图片」。
   function copyFiles(names) {
     if (!hasDesktopApi()) { toast('手机端请用「转发」'); return; }
     window.pywebview.api.copy_files(names).then(r => {
-      toast(r && r.ok ? '已复制文件，切到微信按 Ctrl+V 即可发送' : '复制失败');
-    });
-  }
-
-  // 电脑端：把图片内容（位图）复制到系统剪贴板，可直接粘进微信/Word/画图
-  function copyImage(msg) {
-    if (!msg || !msg.saved_name) return;
-    if (!hasDesktopApi() || !window.pywebview.api.copy_image) { toast('当前环境不支持复制图片'); return; }
-    window.pywebview.api.copy_image(msg.saved_name).then(r => {
-      toast(r && r.ok ? '已复制图片' : '复制图片失败');
-    }).catch(() => toast('复制图片失败'));
+      if (!r || !r.ok) { toast('复制失败'); return; }
+      const n = Number(r.count) || (names ? names.length : 1);
+      toast(n > 1 ? `已复制 ${n} 个文件，可直接粘贴` : '已复制，可直接粘贴');
+    }).catch(() => toast('复制失败'));
   }
 
   function openFolder(savedName) {
@@ -926,21 +922,21 @@
   return Math.min(24, Math.max(0, r));
   }
 
-  // 控制聊天页悬浮顶栏/输入栏/回底按钮在看图期间隐退，退出落地同帧 105ms 轻盈恢复
+  // 看图期间把悬浮顶栏/输入栏淡出；关闭时提前 180ms 淡入，图片落地即完成归位
   function setViewerChromeHidden(hidden) {
-  clearTimeout(ivChromeTimer);
-  ivChromeTimer = null;
-  if (hidden) {
-  document.body.classList.remove('viewer-chrome-restoring');
-  document.body.classList.add('viewer-chrome-hidden');
-  return;
+    clearTimeout(ivChromeTimer);
+    ivChromeTimer = null;
+    document.body.classList.toggle('viewer-chrome-hidden', !!hidden);
   }
-  document.body.classList.add('viewer-chrome-restoring');
-  document.body.classList.remove('viewer-chrome-hidden');
-  ivChromeTimer = setTimeout(() => {
-  ivChromeTimer = null;
-  document.body.classList.remove('viewer-chrome-restoring');
-  }, 115);
+
+  // 在关闭飞行结束前 180ms 启动 chrome 淡入，和黑底一起交叉过渡
+  function scheduleViewerChromeRestore(durationMs) {
+    clearTimeout(ivChromeTimer);
+    const delay = Math.max(0, Number(durationMs || 0) - 180);
+    ivChromeTimer = setTimeout(() => {
+      ivChromeTimer = null;
+      setViewerChromeHidden(false);
+    }, delay);
   }
 
   // 共享元素过渡引擎（微信式临界阻尼弹簧）：
@@ -1653,6 +1649,7 @@
   const dur = (bgFrom < 0.92 || ratio < 0.92)
   ? Math.round(Math.max(210, IV_EXIT_MS * (0.78 + 0.22 * ratio)))
   : IV_EXIT_MS;
+  scheduleViewerChromeRestore(dur);
   const targetFn = () => {
   const r = srcEl.getBoundingClientRect();
   return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width };
@@ -1670,6 +1667,7 @@
   });
   } else {
   const targetFn = () => ({ cx: baseCx, cy: baseCy, w: from.w * 0.84 });
+  scheduleViewerChromeRestore(220);
   await ivFly(img, base, from, targetFn, {
   duration: 220,
   bgFrom: bgFrom,
@@ -1700,7 +1698,6 @@
   viewer.classList.remove('open');
   setViewerMode(false);       // 图片已落回气泡，再瞬时恢复系统状态栏，避免飞行中顶栏“缩一下”
   setViewerChromeHidden(false);
-  ivHidePager();   // 收尾保险：页码胶囊绝不留在主界面
   // 释放左右预备图纹理内存，避免安卓 WebView 连续看大图后 GPU 显存不足黑屏
   ivLayout(ivPrevEl(), null, false);
   ivLayout(ivNextEl(), null, false);
@@ -3130,7 +3127,6 @@
   items.push({ label: '定位原文位置', icon: 'locate', act: locateAct });
   items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: msg.starred ? 'starOff' : 'star', act: () => toggleStar(msg.id) });
   items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
-  items.push({ label: '多选', icon: 'select', act: selectAct });
   return items;
   }
 
@@ -3146,8 +3142,6 @@
   items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: msg.starred ? 'starOff' : 'star', act: () => toggleStar(msg.id) });
   items.push({ sep: true });
   items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
-  items.push({ sep: true });
-  items.push({ label: '多选', icon: 'select', act: () => { closeFavPage(); toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
   return items;
   }
 
@@ -3433,14 +3427,12 @@
       items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
       items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: 'star', act: () => toggleStar(msg.id) });
       items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
-      items.push({ label: '多选', icon: 'select', act: () => { toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
       return items;
     }
     items.push({ label: '打开文件地址', icon: 'folder', act: () => openFileLocation(msg) });
     items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
     items.push({ label: msg.starred ? '取消收藏' : '收藏', icon: 'star', act: () => toggleStar(msg.id) });
     items.push({ label: '删除', icon: 'trash', danger: true, act: () => deleteMsg(msg, false) });
-    items.push({ label: '多选', icon: 'select', act: () => { toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); } });
     return items;
   }
 
@@ -4132,18 +4124,17 @@
   items.push({ label: '选择文字', icon: 'select', act: () => enterTextSelect(msg, opt.bubble) });
   items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
   } else if (msg.type === 'image') {
-  // 图片：像微信一样突出「转发」，桌面端再补复制图片 / 复制文件 / 打开文件地址 / 另存为
+  // 图片：只留一个「复制」；后端自动同时写入文件与位图两种剪贴板格式
+  items.push({ label: '复制', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
   items.push({ label: '转发', icon: 'forward', act: () => forwardMsg(msg) });
   if (isDesktop) {
-  items.push({ label: '复制图片', icon: 'copy', act: () => copyImage(msg) });
-  items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
   items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
   items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
   }
   } else {
   // 非图片文件：所有文件操作都收进长按/右键菜单（卡片下方不再挂小按钮）
   if (isDesktop) {
-  items.push({ label: '复制文件', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
+  items.push({ label: '复制', icon: 'copy', act: () => copyFiles([msg.saved_name]) });
   items.push({ label: '打开文件地址', icon: 'folder', act: () => openFolder(msg.saved_name) });
   items.push({ label: '另存为…', icon: 'save', act: () => saveAs(msg) });
   } else if (hasAndroidBridge()) {
@@ -4164,14 +4155,6 @@
   if (msg.saved_name && isDesktop) {
   items.push({ label: '删除并移除本地文件', icon: 'trash', danger: true, act: () => deleteMsg(msg, true) });
   }
-  items.push({ sep: true });
-  items.push({
-  label: '多选',
-  icon: 'select',
-  act: typeof opt.onSelect === 'function'
-  ? opt.onSelect
-  : () => { toggleSelectMode(true); selected.add(msg.id); refreshSelectUI(); }
-  });
   haptic();          // 极轻震动反馈
   fillMenu(ctxMenu, items, x, y, anchorRect);
   }
@@ -4268,14 +4251,39 @@
     }
   }
 
+  // 电脑端 EXE：系统剪贴板里的文件（CF_HDROP）由后端读路径，再交本机接口复制进 ReceivedFiles 并生成消息
+  async function pasteClipboardFilesFromDesktop() {
+    try {
+      const api = window.pywebview && window.pywebview.api;
+      if (!api || typeof api.read_clipboard_files !== 'function') return false;
+      const res = await api.read_clipboard_files();
+      const paths = (res && res.ok && Array.isArray(res.paths)) ? res.paths : [];
+      if (!paths.length) return false;
+      const r = await fetch('/api/import_local', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths, sender_id: senderId, device_name: deviceName })
+      });
+      if (!r.ok) { toast('粘贴文件失败，请重试'); return false; }
+      const d = await r.json().catch(() => ({}));
+      const n = Number(d && d.count) || paths.length;
+      toast(n > 1 ? `已粘贴 ${n} 个文件` : '已粘贴文件');
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   async function pasteFromClipboard() {
     msgInput.focus();
-    // ① EXE 窗口（pywebview）：直接走后端读系统剪贴板，零权限申请，点了就粘
+    // ① EXE 窗口（pywebview）：先看剪贴板文件，再看文本，最后才是图片
     try {
-      if (window.pywebview && window.pywebview.api && window.pywebview.api.read_clipboard_text) {
-        const res = await window.pywebview.api.read_clipboard_text();
-        if (res && res.ok && res.text) { insertAtCursor(res.text); return true; }
-        // 没有文本：再试剪贴板里的图片（截图 / 复制的图片直接发出去）
+      if (window.pywebview && window.pywebview.api) {
+        if (await pasteClipboardFilesFromDesktop()) return true;
+        if (window.pywebview.api.read_clipboard_text) {
+          const res = await window.pywebview.api.read_clipboard_text();
+          if (res && res.ok && res.text) { insertAtCursor(res.text); return true; }
+        }
         if (await pasteClipboardImageFromDesktop()) return true;
         toast('剪贴板里没有可粘贴的内容');
         return false;
@@ -4462,9 +4470,10 @@ meta.className = 'msg-meta';
 // 主聊天流时间已居中聚合展示，气泡上方仅保留极简设备来源（搜索/收藏保留设备名与时间）
 // 自己发的消息始终显示当前设备名（改名立即全局生效），对方消息显示其报名时的设备名
 const metaName = (msg.sender_id === senderId) ? deviceName : (msg.device_name || '');
+const clock = formatClock(msg);
 meta.textContent = host === chatBox
   ? metaName.trim()
-  : `${metaName} ${formatCenterTime(msg) || msg.timestamp || ''}`.trim();
+  : [metaName.trim(), clock].filter(Boolean).join(' · ');
 if (msg.starred) {
   const star = document.createElement('span');
   star.className = 'star-mark';
@@ -4613,6 +4622,19 @@ return wrap;
     const d = new Date();
     if (offsetDays) d.setDate(d.getDate() + offsetDays);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  // 只取时分：搜索/收藏气泡 meta 用「设备名 · 12:04」，日期交给上方分隔条，绝不重复
+  function formatClock(msg) {
+    if (!msg) return '';
+    if (msg.timestamp) return msg.timestamp;
+    if (msg.ts) {
+      const dt = new Date(Number(msg.ts) * 1000);
+      if (!isNaN(dt.getTime())) {
+        return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+      }
+    }
+    return '';
   }
 
   // 居中时间文案：当年显示「12月14日 周一 16:53」，跨年补年份「2025年12月31日 周三 23:50」
@@ -5041,13 +5063,15 @@ return wrap;
       uploadFiles(files);
       return;
     }
-    // 桌面 EXE：WebView2 拿不到图片文件时，回退到后端直接读系统剪贴板图片
+    // 桌面 EXE：WebView2 拿不到文件/图片对象时，回退到后端读系统剪贴板（文件优先，其次图片）
     const hasText = cd && Array.from(cd.types || []).includes('text/plain');
     if (!hasText && hasDesktopApi()) {
       e.preventDefault();
-      pasteClipboardImageFromDesktop().then(ok => {
+      (async () => {
+        if (await pasteClipboardFilesFromDesktop()) return;
+        const ok = await pasteClipboardImageFromDesktop();
         if (!ok) toast('剪贴板里没有可粘贴的内容');
-      });
+      })();
     }
   });
 
@@ -5060,6 +5084,7 @@ return wrap;
     if (document.activeElement !== msgInput) return;
     e.preventDefault();
     (async () => {
+      if (await pasteClipboardFilesFromDesktop()) return;
       if (await pasteClipboardImageFromDesktop()) return;
       try {
         const res = await window.pywebview.api.read_clipboard_text();
@@ -5190,14 +5215,20 @@ return wrap;
     if (invitePanelWired) return;
     invitePanelWired = true;
     const scanBtn = document.getElementById('scanJoinBtn');
-    if (window.Android && typeof window.Android.scanQRCode === 'function') scanBtn.style.display = '';
+    const canScan = !!(window.Android && typeof window.Android.scanQRCode === 'function');
+    if (scanBtn) {
+      scanBtn.textContent = canScan ? '扫一扫加入' : '加入设备圈';
+      scanBtn.onclick = () => {
+        if (canScan) {
+          try { window.Android.scanQRCode(); } catch (e) { toast('这台手机不支持扫码'); }
+        } else {
+          closeModal(document.getElementById('qrModal'));
+          openJoinGroupDialog(scanBtn, 'join');
+        }
+      };
+    }
     document.getElementById('copyInviteBtn').onclick = () => { if (currentInviteJson) copyText(currentInviteJson); else toast('邀请信息还没准备好'); };
     document.getElementById('refreshInviteBtn').onclick = () => { refreshInvitePanel().then(() => toast('已刷新邀请二维码')); };
-    scanBtn.onclick = () => {
-      if (window.Android && typeof window.Android.scanQRCode === 'function') {
-        try { window.Android.scanQRCode(); } catch (e) { toast('这台手机不支持扫码'); }
-      }
-    };
     document.getElementById('rotateGroupBtn').onclick = async (e) => {
       const ok = await askConfirm('更换后其他设备需重新扫码才能同步，确定更换吗？', e.currentTarget);
       if (!ok) return;
@@ -5225,9 +5256,7 @@ return wrap;
   function showQR(trigger) {
     const qm = document.getElementById('qrModal');
     const qt = qm.querySelector('.modal-title');
-    const qs = qm.querySelector('.modal-sub');
     if (qt) qt.textContent = '我的设备圈';
-    if (qs) qs.textContent = '扫这个码加入我的设备圈，消息和文件会在你的设备间实时同步';
     openModal(qm, trigger);
     document.getElementById('lanUrl').textContent = '加载中...';
     refreshInvitePanel();
@@ -5393,8 +5422,6 @@ return wrap;
   function showMoreMenu(trigger) {
     if (moreMenu.style.display === 'block') { closeCtx(); return; }
     const items = [
-      { label: '邀请我的设备', icon: 'copy', act: () => showQR(trigger) },
-      { label: '加入设备圈…', icon: 'folder', act: () => openJoinGroupDialog(trigger, 'join') },
       { label: '更换聊天背景', icon: 'image', act: () => pickChatBg() }
     ];
     if (hasCustomBg) {

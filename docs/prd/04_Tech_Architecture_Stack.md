@@ -1,5 +1,5 @@
 ---
-prd_version: "3.0.0"
+prd_version: "3.1.0"
 book: "04"
 title: "技术架构与技术选型"
 status: "Frozen"

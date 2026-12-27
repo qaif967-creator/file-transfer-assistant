@@ -1,7 +1,7 @@
 {
-  "version": "1.7.0",
-  "prd_version": "3.0.0",
-  "updated_at": 1798313971009,
+  "version": "1.7.1",
+  "prd_version": "3.1.0",
+  "updated_at": 1798351682498,
   "tasks": [
     {
       "id": "T-001",
@@ -2409,6 +2409,263 @@
           "at": 1798313518528,
           "chars": 3538,
           "sha256": "37fe2cc3c9882e0e"
+        }
+      ]
+    },
+    {
+      "id": "T-011",
+      "title": "v1.7.1 体验整改：看图 chrome 过渡、设备圈面板重排、搜索收藏单时间、复制粘贴闭环、设备弹窗精简与 1.7.1 打包",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-01",
+        "R-03",
+        "R-09"
+      ],
+      "ac_ids": [
+        "AC-01",
+        "AC-05",
+        "AC-17"
+      ],
+      "depends_on": [
+        "T-010"
+      ],
+      "read_first_files": [
+        "web/app.js",
+        "web/app.css",
+        "web/index.html",
+        "app.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_release_artifacts.py",
+        "docs/prd/03_Page_Interaction_DualPlatform_Spec.md"
+      ],
+      "allowed_files": [
+        "web/app.js",
+        "web/app.css",
+        "web/index.html",
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "android/AndroidManifest.xml",
+        "tests/test_ui_polish.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_android_runtime.py",
+        "tests/test_web_assets.py",
+        "tests/_runner.py",
+        "docs/prd/*.md",
+        "docs/prd/00_manifest.json",
+        "docs/tasks/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_polish.py",
+          "names": [
+            "T011_e2e_viewer_chrome_fades_and_restores_smoothly",
+            "T011_e2e_device_circle_panel_layout_and_more_menu_clean",
+            "T011_e2e_search_and_fav_show_time_once_minimal",
+            "T011_e2e_copy_menu_merged_and_multiselect_removed",
+            "T011_e2e_device_modal_minimal_and_count_1tai"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_ui_polish.py",
+          "names": [
+            "T011_import_local_creates_messages_and_copies_bytes",
+            "T011_import_local_rejects_missing_dir_and_empty_paths"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_ui_polish.py",
+          "names": [
+            "T011_copy_and_menu_static_structure"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T008_e2e_invite_modal_shows_qr_and_6digit_code",
+            "T008_e2e_join_group_success_and_invalid_code_toast",
+            "T008_e2e_search_fav_and_image_viewer_entry_preserved"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_versions_aligned_1_7_0",
+            "T010_spec_hiddenimports_and_web_datas",
+            "T010_test_matrix_all_covered"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_exe_built_contains_web_and_starts_serves_chat",
+            "T010_apk_built_signed_cert_match_version_41_contains_assets_web"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_android_runtime.py",
+          "names": [
+            "T007_manifest_version_41_and_permissions_and_service"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "按用户确认的 v1.7.1 方案修改：①看图顶栏/输入栏改为 200ms 淡出+轻微位移，关闭在飞行结束前 180ms 淡入归位，不再瞬切；②设备圈面板重排为标题+×、居中二维码、设备名·IP:端口、大号配对码、双主按钮与两个小文字链接，手机图标=扫一扫、电脑=二维码，moreMenu 去掉重复邀请/加入；③搜索/收藏分隔条只显示日期星期、气泡 meta 只显示设备名·HH:MM；④图片与文件共用一个「复制」（后端一个 DataObject 同时写 CF_HDROP 与位图），去掉各菜单重复的「多选」；⑤新增 read_clipboard_files 与 POST /api/import_local，电脑聊天框 Ctrl+V/右键粘贴优先导入剪贴板文件；⑥在线数 1 台显示「1台」，设备弹窗改标题「设备」无副标题、仅本机标、底部改名一行；⑦版本统一 1.7.1（versionCode 42），spec/build_apk 输出 v1.7.1 包名；PRD 升 3.1.0。",
+      "changed_files": [
+        "android/AndroidManifest.xml",
+        "app.py",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "web/app.js",
+        "web/app.css",
+        "web/index.html",
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_ui_polish.py",
+        "docs/prd/00_INDEX.md",
+        "docs/prd/00_manifest.json",
+        "docs/prd/01_Product_Charter_PRD_Overview.md",
+        "docs/prd/02_Business_Flow_Functional_Spec.md",
+        "docs/prd/03_Page_Interaction_DualPlatform_Spec.md",
+        "docs/prd/04_Tech_Architecture_Stack.md",
+        "docs/prd/05_Data_API_Tool_Contracts.md",
+        "docs/prd/06_Security_Risk_Control_Fallback.md",
+        "docs/prd/07_Acceptance_Spec_RedLines.md"
+      ],
+      "impact_check": "关联模块影响检查：/api/upload 抽出的 build_file_message 与原消息字段完全一致（id/type/saved_name/file_id/nw/nh/rel_path 均保留），test_win_store 上传/删除测试通过；原 /api/clipboard_image 与 read_clipboard_image/copy_image 方法保留未删，仅菜单不再调用 copy_image；moreMenu 仅去两项，背景与清空逻辑未变；top-fade/jump-bottom/search-head 的 opacity transition 单独配置，不破坏回到底部 transform 过渡；qrBtn 手机仍为扫一扫图标、电脑为二维码图标；桌面 v1.7.0 运行实例与桌面真实 history.json 未触碰，所有测试在隔离临时目录运行；APK versionCode=42 与旧证书一致可覆盖安装。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "python -X utf8 tests/test_ui_polish.py ; tests/test_ui_e2e.py ; tests/test_android_runtime.py ; tests/test_release_artifacts.py (合并真实 JSON 报告)",
+          "at": 1798351092303,
+          "exit_code": 0,
+          "passed": 27,
+          "failed": 0,
+          "total": 27,
+          "report_path": "docs/tasks/reports/T-011/task_final.json",
+          "report_sha256": "090c82381e0294a4c73f29dd160a04d8b0b1f38d6faed4061b6c23835ccc2fc4"
+        },
+        {
+          "kind": "related",
+          "command": "python -X utf8 运行任务测试4文件 + 关联测试6文件(test_web_assets/test_win_store/test_win_sync/test_file_transfer/test_java_core/test_java_server) 并合并真实 JSON 报告",
+          "at": 1798351376695,
+          "exit_code": 0,
+          "passed": 85,
+          "failed": 0,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-011/related_final.json",
+          "report_sha256": "7338d6e7a108a7e86516a526841b2e67851cc090f9e360aaa8dcd82e0ab4e056"
+        },
+        {
+          "kind": "full_regression",
+          "command": "python -X utf8 全部 11 个测试文件（test_ui_polish / test_ui_e2e / test_web_assets / test_win_store / test_win_sync / test_android_runtime / test_java_core / test_java_server / test_file_transfer / test_cross_lang_cluster / test_release_artifacts）分批实跑并合并真实 JSON 报告",
+          "at": 1798351682498,
+          "exit_code": 0,
+          "passed": 93,
+          "failed": 0,
+          "total": 93,
+          "report_path": "docs/tasks/reports/T-011/full_regression_final.json",
+          "report_sha256": "f138f1d2e626271febdb57de6d7858695a5d754b3fddc2767f6dabf2c9e129ca"
+        }
+      ],
+      "evidence": [
+        "docs/tasks/reports/T-011/task_final.json",
+        "docs/tasks/reports/T-011/related_final.json",
+        "docs/tasks/reports/T-011/full_regression_final.json",
+        "真实打包产物 dist/LinkDrop_v1.7.1_Windows.exe 与 dist/LinkDrop_v1.7.1_Android.apk（证书与 v1.6.7/v1.7.0 一致）"
+      ],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798350808701,
+          "by": "ai",
+          "note": "用户确认 v1.7.1 整改方案后建立任务；PRD 同步升 3.1.0 落盘"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798350808711,
+          "by": "ai",
+          "note": "开始开发（已读取并核对 web/app.js、app.css、index.html、app.py 及相关测试）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798350808721,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段（补录账本，如实记录当前进度）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798351682498,
+          "by": "ai",
+          "note": "task(27/27)、related(85/85)、full_regression(93/93) 真实测试全过，报告 SHA-256 已登记；关联背景测试一次超时重跑通过，无代码改动"
+        }
+      ],
+      "created_at": 1798350808701,
+      "updated_at": 1798351682498,
+      "read_log": [
+        {
+          "file": "web/app.js",
+          "at": 1798350808701,
+          "chars": 205138,
+          "sha256": "f2df42d3694fe6c6"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798350808702,
+          "chars": 55997,
+          "sha256": "0ea6124da0468268"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798350808703,
+          "chars": 12905,
+          "sha256": "5d54110569173625"
+        },
+        {
+          "file": "app.py",
+          "at": 1798350808704,
+          "chars": 72663,
+          "sha256": "51b88a0bd1816a68"
+        },
+        {
+          "file": "tests/test_ui_e2e.py",
+          "at": 1798350808705,
+          "chars": 22192,
+          "sha256": "66ab54971343950e"
+        },
+        {
+          "file": "tests/test_release_artifacts.py",
+          "at": 1798350808706,
+          "chars": 16978,
+          "sha256": "71001fa5633c56dd"
+        },
+        {
+          "file": "docs/prd/03_Page_Interaction_DualPlatform_Spec.md",
+          "at": 1798350808707,
+          "chars": 4300,
+          "sha256": "4c4e8550de884256"
         }
       ]
     }

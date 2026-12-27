@@ -122,7 +122,7 @@ def T008_e2e_chat_page_loads_static_and_history():
             # CSS applied and version endpoints working
             sheets = b.page.evaluate("Array.from(document.styleSheets).map(s => s.href)")
             assert any(h and h.endswith("/static/app.css") for h in sheets), f"external app.css not loaded: {sheets}"
-            b.page.wait_for_function("document.getElementById('onlineCount').textContent === '单机在线'", timeout=10000)
+            b.page.wait_for_function("document.getElementById('onlineCount').textContent === '1台'", timeout=10000)
             assert b.page_errors == [], f"JS page errors: {b.page_errors}"
         finally:
             b.close()
@@ -135,7 +135,7 @@ def T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept():
         b = BrowserHarness()
         try:
             b.goto(f"http://127.0.0.1:{n.port}/")
-            b.page.wait_for_function("document.getElementById('onlineCount').textContent === '单机在线'", timeout=10000)
+            b.page.wait_for_function("document.getElementById('onlineCount').textContent === '1台'", timeout=10000)
             b.page.locator("#msgInput").fill("来自浏览器的实时消息")
             b.page.locator("#sendBtn").click()
             b.page.wait_for_function("Array.from(document.querySelectorAll('#chatBox .bubble.text-bubble')).some(e => e.textContent.includes('来自浏览器的实时消息'))", timeout=10000)
@@ -171,11 +171,11 @@ def T008_e2e_invite_modal_shows_qr_and_6digit_code():
             b.page.evaluate("window.__handleBack()")
             b.page.wait_for_function("!document.getElementById('qrModal').classList.contains('open')", timeout=5000)
 
-            # More menu contains new items + all original items
+            # More menu no longer duplicates invite/join entries; original entries preserved
             b.page.locator("#moreBtn").click()
             b.page.wait_for_function("document.getElementById('moreMenu').style.display === 'block'", timeout=5000)
             menu_text = b.page.inner_text("#moreMenu")
-            assert "邀请我的设备" in menu_text and "加入设备圈…" in menu_text
+            assert "邀请我的设备" not in menu_text and "加入设备圈" not in menu_text
             assert "更换聊天背景" in menu_text and "清空全部记录" in menu_text
             assert b.page_errors == [], f"JS errors: {b.page_errors}"
         finally:
@@ -198,10 +198,13 @@ def T008_e2e_join_group_success_and_invalid_code_toast():
             b.page.wait_for_function("document.getElementById('chatBox').innerText.includes('B本机原有的消息')", timeout=10000)
             assert "A圈里的历史消息" not in b.page.inner_text("#chatBox")
 
-            # Open 加入设备圈 via more menu
-            b.page.locator("#moreBtn").click()
-            b.page.locator("#moreMenu .ctx-item", has_text="加入设备圈…").click()
+            # Open 加入设备圈 via the device-circle panel's secondary button (single entry point)
+            b.page.locator("#qrBtn").click()
+            b.page.wait_for_function("document.getElementById('qrModal').classList.contains('open')", timeout=5000)
+            assert b.page.locator("#scanJoinBtn").inner_text() == "加入设备圈"
+            b.page.locator("#scanJoinBtn").click()
             b.page.wait_for_function("document.getElementById('joinGroupModal').classList.contains('open')", timeout=5000)
+            b.page.wait_for_function("!document.getElementById('qrModal').classList.contains('open')", timeout=5000)
             assert b.page.locator("#joinCodeInput").get_attribute("placeholder") == "输入 6 位配对码或粘贴邀请内容"
 
             # Invalid wrong code path -> exact PRD toast
@@ -375,7 +378,7 @@ def T008_e2e_file_status_hints_render_and_no_console_errors():
             b = BrowserHarness()
             try:
                 b.goto(f"http://127.0.0.1:{n.port}/")
-                b.page.wait_for_function("document.getElementById('onlineCount').textContent === '单机在线'", timeout=10000)
+                b.page.wait_for_function("document.getElementById('onlineCount').textContent === '1台'", timeout=10000)
 
                 # 1) Offline source -> waiting_peer state via real download queue -> WS file_state -> tag 源设备不在附近 · 上线自动收
                 msg_wp = {"id": "ui-msg-wp", "type": "file", "file_id": "ui-fid-wp", "saved_name": "不在附近的文件.bin",

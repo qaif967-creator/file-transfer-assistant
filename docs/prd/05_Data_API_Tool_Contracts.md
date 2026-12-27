@@ -1,5 +1,5 @@
 ---
-prd_version: "3.0.0"
+prd_version: "3.1.0"
 book: "05"
 title: "存储、接口与协议契约"
 status: "Frozen"
@@ -95,6 +95,7 @@ status: "Frozen"
 | `WS /ws` | 浏览器 WS 连接 | 服务端 JSON 文本帧（见第 6 节） | 握手 101 | 客户端发 `{type:"text", content, sender_id, device_name}` 发文字 |
 | `POST /api/text` | Form/JSON `sender_id`、`device_name`、`content` | `{status:"ok", message}` | 200 / 400 | 兼容旧 HTTP 文字入口，走同一发消息函数 |
 | `POST /api/upload` | `multipart/form-data`：`file`、`sender_id`、`device_name`、`client_id` 可选 | `{status:"ok", message}` | 200 / 400（`INVALID_MESSAGE` / `FILE_TOO_LARGE`） | 文件流式落盘，`saved_name` 冲突自动加序号或短后缀，分配 `file_id` 与消息 ID |
+| `POST /api/import_local` | JSON `{paths:[绝对路径...], sender_id, device_name}` | `{status:"ok", count, messages:[...]}` | 200 / 400（`INVALID_MESSAGE`） | 本机剪贴板文件导入：校验真实文件存在后复制进 `ReceivedFiles`（同名加序号不覆盖），生成 image/file 消息并广播与同步；全失败返回 400 |
 | `POST /api/star/{msg_id}` | Path `msg_id` | `{status:"ok", starred:bool}` | 200 | `star_ts = now_ms`，更新后入同步推送 |
 | `DELETE /api/message/{msg_id}` | `with_file=0` | `{status:"ok"}` | 200 | 默认只加墓碑不删本地磁盘文件；`with_file=1` 为旧兼容保留但**同步只广播墓碑不广播文件删除** |
 | `POST /api/delete_batch` | JSON `{ids:[...]}` | `{status:"ok", deleted:int}` | 200 | 批量加墓碑 |

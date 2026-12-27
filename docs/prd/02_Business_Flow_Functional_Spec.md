@@ -1,5 +1,5 @@
 ---
-prd_version: "3.0.0"
+prd_version: "3.1.0"
 book: "02"
 title: "业务流程与功能规格"
 status: "Frozen"

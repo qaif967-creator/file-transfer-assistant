@@ -142,24 +142,30 @@
 
 <!-- 我的设备圈 / 邀请二维码弹窗（保留原 qrModal / qrImg / lanUrl / qrRetry id） -->
 <div class="modal" id="qrModal" onclick="closeModal(this)">
-  <div class="modal-card" onclick="event.stopPropagation()">
-    <div class="modal-title">我的设备圈</div>
-    <div class="modal-sub">扫这个码加入我的设备圈，消息和文件会在你的设备间实时同步</div>
-    <img id="qrImg" src="/api/qrcode" alt="我的设备圈邀请二维码">
-    <div class="url-text" id="lanUrl">加载中...</div>
-    <button class="chip" id="qrRetry" type="button" style="display:none;margin-top:10px;" onclick="loadQrCode()">二维码加载失败，点击重试</button>
+  <div class="modal-card invite-card" onclick="event.stopPropagation()">
+    <div class="invite-head">
+      <div class="modal-title">我的设备圈</div>
+      <button class="invite-close" type="button" aria-label="关闭" title="关闭" onclick="closeModal(document.getElementById('qrModal'))">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="invite-qr-wrap">
+      <img id="qrImg" src="/api/qrcode" alt="我的设备圈邀请二维码">
+    </div>
+    <div class="invite-device" id="lanUrl">加载中...</div>
+    <button class="chip" id="qrRetry" type="button" style="display:none;margin-top:8px;" onclick="loadQrCode()">二维码加载失败，点击重试</button>
     <div class="invite-code-box" id="inviteCodeBox">
-      <div class="invite-code-label">6 位配对码</div>
+      <div class="invite-code-label">配对码</div>
       <div class="invite-code-num" id="invitePairCode">------</div>
     </div>
-    <div class="invite-btn-row">
-      <button class="chip" id="copyInviteBtn" type="button">复制邀请信息</button>
-      <button class="chip" id="refreshInviteBtn" type="button">刷新二维码</button>
-      <button class="chip" id="scanJoinBtn" type="button" style="display:none;">扫一扫加入</button>
+    <div class="invite-actions">
+      <button class="invite-btn primary" id="copyInviteBtn" type="button">复制邀请</button>
+      <button class="invite-btn" id="scanJoinBtn" type="button">扫一扫加入</button>
     </div>
-    <div class="invite-btn-row">
-      <button class="chip invite-rotate-btn" id="rotateGroupBtn" type="button">更换设备圈密钥</button>
-      <button class="chip" type="button" onclick="closeModal(document.getElementById('qrModal'))">关闭</button>
+    <div class="invite-links">
+      <button class="invite-link" id="refreshInviteBtn" type="button">刷新二维码</button>
+      <span class="invite-dot">·</span>
+      <button class="invite-link" id="rotateGroupBtn" type="button">更换设备圈密钥</button>
     </div>
   </div>
 </div>
@@ -177,18 +183,19 @@
   </div>
 </div>
 
-<!-- 在线设备弹窗：查看当前在线设备，并修改本机名称 -->
+<!-- 设备弹窗：查看当前在线设备，并修改本机名称 -->
 <div class="modal" id="devModal" onclick="closeModal(this)">
-  <div class="modal-card" onclick="event.stopPropagation()">
-    <div class="modal-title">在线设备</div>
-    <div class="modal-sub" id="devSub">—</div>
+  <div class="modal-card dev-card" onclick="event.stopPropagation()">
+    <div class="dev-head">
+      <div class="modal-title">设备</div>
+      <button class="invite-close" type="button" aria-label="关闭" title="关闭" onclick="closeModal(document.getElementById('devModal'))">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
+      </button>
+    </div>
     <div class="dev-list" id="devList"></div>
     <div class="dev-edit">
       <input id="devNameInput" class="dev-input" maxlength="20" placeholder="本机名称">
-      <button class="chip primary" onclick="saveDeviceName()">保存</button>
-    </div>
-    <div class="modal-btns">
-      <button class="chip" style="padding:10px;" onclick="closeModal(document.getElementById('devModal'))">关闭</button>
+      <button class="dev-save" type="button" onclick="saveDeviceName()">改名</button>
     </div>
   </div>
 </div>

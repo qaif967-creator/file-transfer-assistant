@@ -1,4 +1,4 @@
-# LinkDrop 开发任务看板（PRD v3.0.0）
+# LinkDrop 开发任务看板（PRD v3.1.0）
 
 - 状态机：`待开发 → 开发中 → 待测试 → 待验收`（测试失败回开发中；`已完成` 只能用户点头后标记）。
 - 同一时刻最多 1 个 `开发中`；AI 最高只推进到 `待验收`（`user_approved=false`）。
@@ -16,6 +16,18 @@
 | T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待验收 | T-007 | 5 个 | task:7/7(exit=0)；related:72/72(exit=0)；full_regression:72/72(exit=0) |
 | T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待验收 | T-008 | 3 个 | task:8/8(exit=0)；related:80/80(exit=0)；full_regression:80/80(exit=0) |
 | T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待验收 | T-009 | 4 个 | task:5/5(exit=0)；related:85/85(exit=0)；full_regression:85/85(exit=0) |
+
+| T-001 | 前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包 | M1 | P0 | R-01 | 待验收 | — | 8 个 | task:9/9(exit=0)；related:9/9(exit=0)；full_regression:9/9(exit=0) |
+| T-002 | 纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份） | M2 | P0 | R-05, R-10 | 待验收 | T-001 | 6 个 | task:10/10(exit=0)；related:19/19(exit=0)；full_regression:19/19(exit=0) |
+| T-003 | Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐 | M2 | P0 | R-05, R-06, R-10 | 待验收 | T-002 | 4 个 | task:11/11(exit=0)；related:30/30(exit=0)；full_regression:30/30(exit=0) |
+| T-004 | 纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架 | M2 | P0 | R-02, R-03, R-09 | 待验收 | T-002, T-003 | 8 个 | task:9/9(exit=0)；related:39/39(exit=0)；full_regression:39/39(exit=0) |
+| T-005 | Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享 | M3 | P0 | R-02, R-03, R-04, R-09, R-12 | 待验收 | T-003, T-004 | 4 个 | task:10/10(exit=0)；related:49/49(exit=0)；full_regression:49/49(exit=0) |
+| T-006 | 文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现） | M3 | P0 | R-07, R-08 | 待验收 | T-004, T-005 | 6 个 | task:9/9(exit=0)；related:58/58(exit=0)；full_regression:58/58(exit=0) |
+| T-007 | 安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成 | M3 | P1 | R-02, R-08, R-11 | 待验收 | T-006 | 6 个 | task:7/7(exit=0)；related:65/65(exit=0)；full_regression:65/65(exit=0) |
+| T-008 | 前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E | M3 | P1 | R-03, R-07, R-09 | 待验收 | T-007 | 5 个 | task:7/7(exit=0)；related:72/72(exit=0)；full_regression:72/72(exit=0) |
+| T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待验收 | T-008 | 3 个 | task:8/8(exit=0)；related:80/80(exit=0)；full_regression:80/80(exit=0) |
+| T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待验收 | T-009 | 4 个 | task:5/5(exit=0)；related:85/85(exit=0)；full_regression:85/85(exit=0) |
+| T-011 | v1.7.1 体验整改：看图 chrome 过渡、设备圈面板重排、搜索收藏单时间、复制粘贴闭环、设备弹窗精简与 1.7.1 打包 | M4 | P0 | R-01, R-03, R-09 | 待验收 | T-010 | 20 个 | task:27/27(exit=0)；related:85/85(exit=0)；full_regression:93/93(exit=0) |
 
 ## 任务详情（验收标准与绑定用例）
 
@@ -123,3 +135,22 @@
 - 变更清单：app.py, 文件传输助手.spec, web/app.js, tests/test_release_artifacts.py
   - [static] `tests/test_release_artifacts.py`：T010_versions_aligned_1_7_0, T010_spec_hiddenimports_and_web_datas, T010_test_matrix_all_covered
   - [integration] `tests/test_release_artifacts.py`：T010_exe_built_contains_web_and_starts_serves_chat, T010_apk_built_signed_cert_match_version_41_contains_assets_web
+
+
+## v1.7.1 任务详情
+
+### T-011 v1.7.1 体验整改：看图 chrome 过渡、设备圈面板重排、搜索收藏单时间、复制粘贴闭环、设备弹窗精简与 1.7.1 打包
+- 当前状态：待验收（user_approved=False）
+- 关联需求：R-01, R-03, R-09；AC：AC-01, AC-05, AC-17
+- 改前必读：web/app.js, web/app.css, web/index.html, app.py, tests/test_ui_e2e.py, tests/test_release_artifacts.py, docs/prd/03_Page_Interaction_DualPlatform_Spec.md
+- 允许修改：web/app.js, web/app.css, web/index.html, app.py, 文件传输助手.spec, build_apk.sh, android/AndroidManifest.xml, tests/test_ui_polish.py, tests/test_ui_e2e.py, tests/test_release_artifacts.py, tests/test_android_runtime.py, tests/test_web_assets.py, tests/_runner.py, docs/prd/*.md, docs/prd/00_manifest.json, docs/tasks/**
+- 修改说明：按用户确认的 v1.7.1 方案修改：①看图顶栏/输入栏改为 200ms 淡出+轻微位移，关闭在飞行结束前 180ms 淡入归位，不再瞬切；②设备圈面板重排为标题+×、居中二维码、设备名·IP:端口、大号配对码、双主按钮与两个小文字链接，手机图标=扫一扫、电脑=二维码，moreMenu 去掉重复邀请/加入；③搜索/收藏分隔条只显示日期星期、气泡 meta 只显示设备名·HH:MM；④图片与文件共用一个「复制」（后端一个 DataObject 同时写 CF_HDROP 与位图），去掉各菜单重复的「多选」；⑤新增 read_clipboard_files 与 POST /api/import_local，电脑聊天框 Ctrl+V/右键粘贴优先导入剪贴板文件；⑥在线数 1 台显示「1台」，设备弹窗改标题「设备」无副标题、仅本机标、底部改名一行；⑦版本统一 1.7.1（versionCode 42），spec/build_apk 输出 v1.7.1 包名；PRD 升 3.1.0。
+- 关联影响检查：关联模块影响检查：/api/upload 抽出的 build_file_message 与原消息字段完全一致（id/type/saved_name/file_id/nw/nh/rel_path 均保留），test_win_store 上传/删除测试通过；原 /api/clipboard_image 与 read_clipboard_image/copy_image 方法保留未删，仅菜单不再调用 copy_image；moreMenu 仅去两项，背景与清空逻辑未变；top-fade/jump-bottom/search-head 的 opacity transition 单独配置，不破坏回到底部 transform 过渡；qrBtn 手机仍为扫一扫图标、电脑为二维码图标；桌面 v1.7.0 运行实例与桌面真实 history.json 未触碰，所有测试在隔离临时目录运行；APK versionCode=42 与旧证书一致可覆盖安装。
+- 变更清单：android/AndroidManifest.xml, app.py, build_apk.sh, 文件传输助手.spec, web/app.js, web/app.css, web/index.html, tests/test_android_runtime.py, tests/test_release_artifacts.py, tests/test_ui_e2e.py, tests/test_ui_polish.py, docs/prd/00_INDEX.md, docs/prd/00_manifest.json, docs/prd/01_Product_Charter_PRD_Overview.md, docs/prd/02_Business_Flow_Functional_Spec.md, docs/prd/03_Page_Interaction_DualPlatform_Spec.md, docs/prd/04_Tech_Architecture_Stack.md, docs/prd/05_Data_API_Tool_Contracts.md, docs/prd/06_Security_Risk_Control_Fallback.md, docs/prd/07_Acceptance_Spec_RedLines.md
+  - [e2e] `tests/test_ui_polish.py`：T011_e2e_viewer_chrome_fades_and_restores_smoothly, T011_e2e_device_circle_panel_layout_and_more_menu_clean, T011_e2e_search_and_fav_show_time_once_minimal, T011_e2e_copy_menu_merged_and_multiselect_removed, T011_e2e_device_modal_minimal_and_count_1tai
+  - [integration] `tests/test_ui_polish.py`：T011_import_local_creates_messages_and_copies_bytes, T011_import_local_rejects_missing_dir_and_empty_paths
+  - [static] `tests/test_ui_polish.py`：T011_copy_and_menu_static_structure
+  - [e2e] `tests/test_ui_e2e.py`：T008_e2e_invite_modal_shows_qr_and_6digit_code, T008_e2e_join_group_success_and_invalid_code_toast, T008_e2e_search_fav_and_image_viewer_entry_preserved
+  - [static] `tests/test_release_artifacts.py`：T010_versions_aligned_1_7_0, T010_spec_hiddenimports_and_web_datas, T010_test_matrix_all_covered
+  - [integration] `tests/test_release_artifacts.py`：T010_exe_built_contains_web_and_starts_serves_chat, T010_apk_built_signed_cert_match_version_41_contains_assets_web
+  - [static] `tests/test_android_runtime.py`：T007_manifest_version_41_and_permissions_and_service

@@ -1,5 +1,5 @@
 ---
-prd_version: "3.0.0"
+prd_version: "3.1.0"
 book: "06"
 title: "安全、防风控与兜底规范"
 status: "Frozen"

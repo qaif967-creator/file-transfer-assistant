@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
-  "prd_version": "3.0.0",
+  "version": "1.7.1",
+  "prd_version": "3.1.0",
   "domains": [
     {
       "id": "D-01",
@@ -8,11 +8,13 @@
       "status": "covered",
       "existing_tests": [
         "tests/test_ui_e2e.py",
-        "tests/test_web_assets.py"
+        "tests/test_web_assets.py",
+        "tests/test_ui_polish.py"
       ],
       "task_ids": [
         "T-001",
-        "T-008"
+        "T-008",
+        "T-011"
       ]
     },
     {
@@ -146,7 +148,8 @@
       "task_ids": [
         "T-004",
         "T-005",
-        "T-008"
+        "T-008",
+        "T-011"
       ]
     },
     {
@@ -192,11 +195,13 @@
       "status": "covered",
       "existing_tests": [
         "tests/test_ui_e2e.py",
-        "tests/test_web_assets.py"
+        "tests/test_web_assets.py",
+        "tests/test_ui_polish.py"
       ],
       "task_ids": [
         "T-001",
-        "T-008"
+        "T-008",
+        "T-011"
       ]
     },
     {
@@ -311,12 +316,14 @@
       "automated_tests": [
         "tests/test_cross_lang_cluster.py",
         "tests/test_ui_e2e.py",
-        "tests/test_win_sync.py"
+        "tests/test_win_sync.py",
+        "tests/test_ui_polish.py"
       ],
       "task_ids": [
         "T-005",
         "T-008",
-        "T-009"
+        "T-009",
+        "T-011"
       ]
     },
     "R-10": {

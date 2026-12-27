@@ -29,7 +29,7 @@ from starlette.concurrency import run_in_threadpool
 import peer_sync
 
 # ================= 配置区域 =================
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 PORT = int(os.environ.get("LINKDROP_PORT", "8000"))
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -989,6 +989,103 @@ async def group_key_auth_middleware(request: Request, call_next):
     return JSONResponse(status_code=401, content={"detail": "未授权：请先加入设备圈或携带有效群组密钥", "code": code})
 
 
+def build_file_message(save_path: Path, original_name: str, total_size: int,
+                       sender_id: str, device_name: str, client_id: str = ""):
+    """文件字节已落盘后创建本机消息记录并登记本地文件映射（上传与剪贴板导入共用）。"""
+    ext = Path(original_name).suffix.lower()
+    is_image = ext in IMAGE_EXTS
+    msg = {
+        "id": uuid.uuid4().hex,
+        "type": "image" if is_image else "file",
+        "sender_id": sender_id,
+        "client_id": (client_id or "")[:80],
+        "device_name": device_name,
+        "filename": original_name,
+        "saved_name": save_path.name,
+        "rel_path": rel_path_of(save_path),
+        "size": total_size,
+        "date": time.strftime("%Y-%m-%d"),
+        "ts": int(time.time()),
+        "timestamp": time.strftime("%H:%M"),
+    }
+    if is_image:
+        dw, dh = image_dimensions(save_path)
+        if dw > 0 and dh > 0:
+            msg["nw"], msg["nh"] = dw, dh
+    msg["file_id"] = uuid.uuid4().hex
+    msg = STORE.create_local_message(msg)
+    STORE.put_file_record(msg["file_id"], str(save_path), total_size, "local_ready")
+    return msg
+
+
+def import_local_file(src: Path, sender_id: str, device_name: str, client_id: str = ""):
+    """把磁盘上已有的文件复制进 ReceivedFiles 并生成消息（原子 .part → replace）。"""
+    src = Path(src)
+    original_name = safe_filename(src.name)
+    stream, part_path, save_path = reserve_upload_path(original_name)
+    total_size = 0
+    try:
+        with stream, open(src, "rb") as rf:
+            while True:
+                chunk = rf.read(1024 * 1024)
+                if not chunk:
+                    break
+                stream.write(chunk)
+                total_size += len(chunk)
+        os.replace(part_path, save_path)
+    except Exception:
+        try:
+            part_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return build_file_message(save_path, original_name, total_size, sender_id, device_name, client_id)
+
+
+@app.post("/api/import_local")
+async def import_local_files(payload: dict = Body(...)):
+    """本机聊天框粘贴文件：从剪贴板给出的绝对路径导入文件并生成消息。
+
+    只处理真实存在的常规文件；路径不存在/是目录/超限时跳过，全部失败返回 400。
+    """
+    raw_paths = payload.get("paths") if isinstance(payload, dict) else None
+    if not isinstance(raw_paths, list):
+        return JSONResponse(status_code=400, content={"detail": "缺少文件路径列表", "code": "INVALID_MESSAGE"})
+    sender_id = str(payload.get("sender_id") or "clipboard")[:80]
+    device_name = str(payload.get("device_name") or "电脑")[:40]
+    clean_paths = []
+    seen = set()
+    for p in raw_paths[:32]:
+        s = str(p or "").strip()
+        if not s or s in seen:
+            continue
+        seen.add(s)
+        try:
+            fp = Path(s)
+            if not fp.is_absolute() or not fp.is_file():
+                continue
+            if fp.stat().st_size <= 0:
+                continue
+        except OSError:
+            continue
+        clean_paths.append(fp)
+    if not clean_paths:
+        return JSONResponse(status_code=400, content={"detail": "没有可导入的文件", "code": "INVALID_MESSAGE"})
+    imported = []
+    for fp in clean_paths:
+        try:
+            msg = await run_in_threadpool(import_local_file, fp, sender_id, device_name)
+        except Exception as exc:
+            log(f"本地导入失败 {fp}: {type(exc).__name__}: {exc}")
+            continue
+        imported.append(msg)
+        await manager.broadcast(msg)
+        notify_peers_msg(msg)
+    if not imported:
+        return JSONResponse(status_code=400, content={"detail": "文件导入失败", "code": "INVALID_MESSAGE"})
+    return {"status": "ok", "count": len(imported), "messages": imported}
+
+
 @app.post("/api/upload")
 async def upload_file(
     file: UploadFile = File(...),
@@ -1018,28 +1115,7 @@ async def upload_file(
     finally:
         await file.close()
 
-    is_image = ext in {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
-    msg = {
-        "id": uuid.uuid4().hex,
-        "type": "image" if is_image else "file",
-        "sender_id": sender_id,
-        "client_id": client_id[:80],
-        "device_name": device_name,
-        "filename": original_name,
-        "saved_name": saved_name,
-        "rel_path": rel_path_of(save_path),
-        "size": total_size,
-        "date": time.strftime("%Y-%m-%d"),
-        "ts": int(time.time()),
-        "timestamp": time.strftime("%H:%M"),
-    }
-    if is_image:
-        dw, dh = image_dimensions(save_path)
-        if dw > 0 and dh > 0:
-            msg["nw"], msg["nh"] = dw, dh
-    msg["file_id"] = uuid.uuid4().hex
-    msg = STORE.create_local_message(msg)
-    STORE.put_file_record(msg["file_id"], str(save_path), total_size, "local_ready")
+    msg = build_file_message(save_path, original_name, total_size, sender_id, device_name, client_id)
     await manager.broadcast(msg)
     notify_peers_msg(msg)
     return {"status": "ok", "message": msg}
@@ -1414,6 +1490,60 @@ def copy_files_to_clipboard(paths) -> bool:
     return bool(ok)
 
 
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+
+
+def copy_files_with_image_to_clipboard(paths) -> dict:
+    """一个 DataObject 同时写入 CF_HDROP + 位图：粘到微信是图片，粘到资源管理器是文件。
+
+    必须切到 pywebview 的 GUI 线程执行（Windows Forms Clipboard 有线程亲和性）。
+    """
+    form = _get_window_form()
+    if form is None:
+        return {"ok": False, "error": "窗口未就绪", "image": False}
+    state = {"ok": False, "error": "", "image": False}
+
+    def do_copy():
+        image = None
+        try:
+            import clr
+
+            clr.AddReference("System.Drawing")
+            clr.AddReference("System.Windows.Forms")
+            from System.Collections.Specialized import StringCollection
+            from System.Drawing import Image
+            import System.Windows.Forms as WinForms
+
+            sc = StringCollection()
+            for p in paths:
+                sc.Add(p)
+            data = WinForms.DataObject()
+            data.SetFileDropList(sc)
+            image_path = next((p for p in paths if Path(p).suffix.lower() in IMAGE_EXTS), None)
+            if image_path:
+                image = Image.FromFile(image_path)
+                data.SetImage(image)
+                state["image"] = True
+            WinForms.Clipboard.SetDataObject(data, True)
+            state["ok"] = True
+        except Exception as exc:
+            state["error"] = str(exc)
+        finally:
+            if image is not None:
+                try:
+                    image.Dispose()
+                except Exception:
+                    pass
+
+    try:
+        from System import Action
+
+        form.Invoke(Action(do_copy))
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "image": False}
+    return state
+
+
 def read_clipboard_text() -> str:
     """读取 Windows 剪贴板里的文本（CF_UNICODETEXT），失败或无文本返回空字符串"""
     CF_UNICODETEXT = 13
@@ -1447,6 +1577,47 @@ def read_clipboard_text() -> str:
             return ctypes.wstring_at(ptr)
         finally:
             kernel32.GlobalUnlock(h)
+    finally:
+        user32.CloseClipboard()
+
+
+def read_clipboard_files():
+    """读取 Windows 剪贴板里的文件路径（CF_HDROP）；没有文件返回空列表"""
+    CF_HDROP = 15
+    user32 = ctypes.windll.user32
+    shell32 = ctypes.windll.shell32
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.GetClipboardData.restype = ctypes.c_void_p
+    user32.GetClipboardData.argtypes = [ctypes.c_uint]
+    user32.IsClipboardFormatAvailable.argtypes = [ctypes.c_uint]
+    shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
+    shell32.DragQueryFileW.restype = ctypes.c_uint
+
+    opened = False
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            opened = True
+            break
+        time.sleep(0.1)
+    if not opened:
+        return []
+    try:
+        if not user32.IsClipboardFormatAvailable(CF_HDROP):
+            return []
+        hdrop = user32.GetClipboardData(CF_HDROP)
+        if not hdrop:
+            return []
+        count = shell32.DragQueryFileW(hdrop, 0xFFFFFFFF, None, 0)
+        paths = []
+        for i in range(min(int(count), 64)):
+            ln = shell32.DragQueryFileW(hdrop, i, None, 0)
+            if ln <= 0:
+                continue
+            buf = ctypes.create_unicode_buffer(ln + 1)
+            shell32.DragQueryFileW(hdrop, i, buf, ln + 1)
+            if buf.value:
+                paths.append(buf.value)
+        return paths
     finally:
         user32.CloseClipboard()
 
@@ -1751,17 +1922,36 @@ class DesktopApi:
             return False
 
     def copy_files(self, saved_names):
-        """把文件放进系统剪贴板，之后可在微信输入框、桌面直接粘贴"""
+        """把文件放进系统剪贴板；若含图片，同时写入位图，菜单只保留一个「复制」。"""
         try:
             paths = self._resolve(saved_names)
             if not paths:
                 return {"ok": False, "error": "文件不存在"}
-            ok = copy_files_to_clipboard(paths)
-            log(f"复制文件到剪贴板: {len(paths)} 个，结果={ok}")
-            return {"ok": ok, "count": len(paths)}
+            has_img = any(Path(p).suffix.lower() in IMAGE_EXTS for p in paths)
+            image_set = False
+            ok = False
+            if has_img:
+                try:
+                    res = copy_files_with_image_to_clipboard(paths)
+                    ok = bool(res.get("ok"))
+                    image_set = bool(res.get("image"))
+                except Exception as exc:
+                    log(f"合并复制图片+文件失败，回退纯文件: {exc}")
+            if not ok:
+                ok = copy_files_to_clipboard(paths)
+            log(f"复制到剪贴板: {len(paths)} 个（含位图={image_set}），结果={ok}")
+            return {"ok": ok, "count": len(paths), "image": image_set}
         except Exception as e:
             log(f"复制文件失败: {e}")
             return {"ok": False, "error": str(e)}
+
+    def read_clipboard_files(self):
+        """读取系统剪贴板里的文件路径，供自己的聊天框 Ctrl+V 导入发送"""
+        try:
+            return {"ok": True, "paths": read_clipboard_files()}
+        except Exception as e:
+            log(f"读取剪贴板文件失败: {e}")
+            return {"ok": False, "paths": [], "error": str(e)}
 
     def read_clipboard_text(self):
         """读取系统剪贴板文本，供输入框右键「粘贴」直接插入（不再要求 Ctrl+V）"""

@@ -83,7 +83,7 @@
       rgba(242, 243, 245, 0.72) 52%,
       rgba(242, 243, 245, 0) 100%
     );
-    transition: background .25s ease;
+    transition: background .25s ease, opacity .2s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .app.has-bg .top-fade {
     background: linear-gradient(
@@ -123,7 +123,9 @@
     gap: 6px;
     flex-shrink: 0;
     z-index: 15;
-    transition: background .25s ease, border-color .25s ease, box-shadow .25s ease;
+    transition: background .25s ease, border-color .25s ease, box-shadow .25s ease,
+                opacity .2s cubic-bezier(0.22, 1, 0.36, 1),
+                transform .2s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .app.has-bg .header {
     background: rgba(255, 255, 255, 0.66);
@@ -731,34 +733,51 @@
   .modal-btns { display: flex; gap: 10px; margin-top: 18px; }
   .modal-btns > * { flex: 1; }
 
-  /* 在线设备列表 */
-  .dev-list { margin: 14px 0 4px; max-height: 230px; overflow-y: auto; text-align: left; }
+  /* 在线设备列表：只留图标 + 名称 + 本机小标，安静不抢眼 */
+  .dev-card { max-width: 300px; padding: 18px 18px 16px; }
+  .dev-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .dev-head .modal-title { margin-bottom: 0; }
+  .dev-list { margin: 2px 0 4px; max-height: 230px; overflow-y: auto; text-align: left; }
   .dev-item {
     display: flex; align-items: center; gap: 10px;
-    padding: 9px 10px; border-radius: 10px;
+    padding: 9px 6px; border-radius: 10px;
   }
-  .dev-item + .dev-item { margin-top: 2px; }
-  .dev-item.me { background: rgba(7, 193, 96, 0.08); }
+  .dev-item + .dev-item { margin-top: 1px; }
+  .dev-item.me { background: rgba(7, 193, 96, 0.07); }
   .dev-ico {
-    width: 32px; height: 32px; border-radius: 9px;
-    background: #F2F3F5;
+    width: 30px; height: 30px; border-radius: 9px;
+    background: #F3F4F6;
     display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
-  .dev-ico svg { width: 18px; height: 18px; stroke: #555; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .dev-ico svg { width: 17px; height: 17px; stroke: #555; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .dev-name { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dev-tag { font-size: 11px; color: var(--sub); flex-shrink: 0; }
+  .dev-tag {
+    font-size: 10px; color: #07A653; background: rgba(7, 193, 96, 0.10);
+    border-radius: 7px; padding: 2px 6px; flex-shrink: 0; line-height: 1.3;
+  }
   .dev-empty { font-size: 13px; color: var(--sub); text-align: center; padding: 18px 0; }
-  .dev-edit { display: flex; gap: 8px; margin-top: 12px; }
+  .dev-edit {
+    display: flex; gap: 6px; margin-top: 10px; padding-top: 12px;
+    border-top: 0.5px solid rgba(0, 0, 0, 0.06);
+  }
   .dev-input {
-    flex: 1; min-width: 0; height: 38px;
-    padding: 0 12px;
-    border: 1px solid rgba(0, 0, 0, 0.1);
-    border-radius: 10px;
+    flex: 1; min-width: 0; height: 34px;
+    padding: 0 10px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 9px;
     background: #F7F8FA;
-    font-size: 14px; outline: none;
+    font-size: 13px; outline: none;
     user-select: text; -webkit-user-select: text;
   }
-  .dev-input:focus { border-color: rgba(0, 0, 0, 0.18); background: #fff; }
+  .dev-input:focus { border-color: rgba(0, 0, 0, 0.16); background: #fff; }
+  .dev-save {
+    height: 34px; padding: 0 14px; flex-shrink: 0;
+    border: none; border-radius: 9px;
+    background: #1F2329; color: #fff;
+    font: inherit; font-size: 13px; font-weight: 500;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .dev-save:active { opacity: .82; }
 
   /* ===== 全屏看图：常驻预览层，只允许 transform / opacity 动画 ===== */
   .viewer {
@@ -823,22 +842,27 @@
   }
   .iv-spin.show { display: block; }
   @keyframes ivSpin { to { transform: rotate(360deg); } }
-  /* 看图期间平滑隐藏高对比度悬浮顶栏/输入栏/回底按钮/搜索收藏顶栏，消除开图双层 UI 透出与退图末帧 Z-order 硬压盖 */
-  body.viewer-chrome-hidden .header,
+  /* 看图期间平滑隐藏高对比度悬浮顶栏/输入栏/回底按钮/搜索收藏顶栏：
+     打开 200ms 淡出 + 轻微位移，关闭最后 180ms 淡入归位，和黑底交叉过渡，绝不瞬切 */
+  body.viewer-chrome-hidden .header {
+    opacity: 0 !important;
+    transform: translate3d(0, -8px, 0);
+    pointer-events: none !important;
+  }
+  body.viewer-chrome-hidden .input-area {
+    opacity: 0 !important;
+    transform: translate3d(0, 10px, 0);
+    pointer-events: none !important;
+  }
   body.viewer-chrome-hidden .top-fade,
-  body.viewer-chrome-hidden .input-area,
   body.viewer-chrome-hidden .jump-bottom.show,
   body.viewer-chrome-hidden .search-head {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transition: none !important;   /* 开图同帧立刻收掉顶栏，绝不参与飞行/缩放动画 */
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
-  body.viewer-chrome-restoring .header,
-  body.viewer-chrome-restoring .top-fade,
-  body.viewer-chrome-restoring .input-area,
-  body.viewer-chrome-restoring .jump-bottom.show,
-  body.viewer-chrome-restoring .search-head {
-  transition: opacity 85ms ease-out !important;
+  .top-fade, .search-head {
+    transition: opacity .2s cubic-bezier(0.22, 1, 0.36, 1),
+                background .2s ease, border-color .2s ease, box-shadow .2s ease;
   }
 
   /* ===== 看图长按浮层：浅色液态玻璃（与全局菜单同款，布局仿微信：功能组 + 独立取消） ===== */
@@ -1132,7 +1156,8 @@
   gap: 8px;
   flex-shrink: 0;
   z-index: 20;
-  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease,
+              opacity .2s cubic-bezier(0.22, 1, 0.36, 1);
   }
   /* 桌面宽屏跟主页一样留 12px */
   @media (min-width: 601px) {
@@ -1862,12 +1887,54 @@
   @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
   /* 我的设备圈邀请面板与加入弹窗（沿用现有色值与圆角 Token） */
-  .invite-code-box { margin: 14px 0 6px; text-align: center; }
-  .invite-code-label { font-size: 12px; color: #62676D; }
-  .invite-code-num { font-size: 26px; font-weight: 600; letter-spacing: 0.15em; color: #191919; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .invite-btn-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
-  .invite-btn-row .chip { font-size: 13px; padding: 8px 12px; }
-  .invite-rotate-btn { color: #62676D; }
+  .invite-card { max-width: 330px; padding: 18px 20px 16px; }
+  .invite-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .invite-head .modal-title { margin-bottom: 0; }
+  .invite-close {
+    width: 30px; height: 30px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: none; border-radius: 50%; background: transparent;
+    color: #8A9098; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .invite-close:active { background: rgba(0, 0, 0, 0.05); }
+  .invite-close svg {
+    width: 17px; height: 17px; fill: none; stroke: currentColor;
+    stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .invite-qr-wrap { display: flex; justify-content: center; padding: 10px 0 4px; }
+  .invite-card .invite-qr-wrap img {
+    width: 196px; height: 196px; margin: 0; display: block; border-radius: 12px;
+  }
+  .invite-device {
+    font-size: 12px; line-height: 1.4; color: #8A9098;
+    text-align: center; margin-top: 2px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .invite-code-box { margin: 16px 0 14px; text-align: center; }
+  .invite-code-label { font-size: 11px; letter-spacing: 0.08em; color: #9AA0A7; }
+  .invite-code-num {
+    font-size: 30px; font-weight: 600; letter-spacing: 0.22em;
+    color: #191919; margin-top: 5px; padding-left: 0.22em;
+    font-variant-numeric: tabular-nums;
+  }
+  .invite-actions { display: flex; gap: 10px; }
+  .invite-btn {
+    flex: 1; height: 42px; border: none; border-radius: 12px;
+    background: #F2F3F5; color: #1F2329;
+    font: inherit; font-size: 14px; font-weight: 500;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: opacity .15s, transform .15s, background .15s;
+  }
+  .invite-btn.primary { background: var(--green); color: #fff; }
+  .invite-btn:active { transform: scale(0.98); opacity: .86; }
+  .invite-links { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 12px; }
+  .invite-link {
+    border: none; background: transparent; padding: 6px 8px;
+    font: inherit; font-size: 12px; color: #8A9098;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .invite-link:active { color: #1F2329; }
+  .invite-dot { font-size: 12px; color: #C7CBD1; }
   .join-group-input { width: 100%; box-sizing: border-box; margin-top: 14px; font-size: 14px; }
   .file-state-tag { font-size: 12px; line-height: 1.35; color: #62676D; margin-top: 4px; max-width: 240px; }
   .file-state-tag.err { color: #FA5151; cursor: pointer; }
