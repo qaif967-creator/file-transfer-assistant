@@ -8,12 +8,12 @@
     {
       "name": "T007_manifest_service_not_exported_dataSync",
       "status": "passed",
-      "duration_s": 11.672
+      "duration_s": 11.063
     },
     {
       "name": "T007_bridge_new_methods_present_and_old_kept",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.016
     },
     {
       "name": "T007_mainactivity_default_local_self_host_load",
@@ -33,7 +33,7 @@
     {
       "name": "T007_node_core_standalone_without_android_framework_on_jvm",
       "status": "passed",
-      "duration_s": 5.531
+      "duration_s": 6.218
     }
   ],
   "passed": 7,

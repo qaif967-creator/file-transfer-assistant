@@ -189,3 +189,5 @@
   - [static] `tests/test_pairing_persist.py`：T013_static_boot_receiver_seed_persistence_and_icon_assets
   - [e2e] `tests/test_ui_polish.py`：T011_e2e_device_circle_panel_layout_and_more_menu_clean, T011_e2e_device_modal_minimal_and_count_1tai
   - [integration] `tests/test_web_assets.py`：T001_css_js_split_complete, T001_static_css_js_200_mime
+  - [e2e] `tests/test_ui_e2e.py`：T008_e2e_longpress_text_vibrates_once_on_mobile
+- 验收前补修（2026-12-28）：长按文字无震动——`enterTextSelect` 入口补 `haptic()`，覆盖主界面/搜索/收藏三处长按文字；真浏览器 E2E 数原生桥震动次数（长按文字恰好 1 次、选字态内不重复震、500ms 防抖内不连震、图片长按对照 1 次），截图 `longpress_text_vibrate.png`；EXE/APK 已重打并重过产物核验。

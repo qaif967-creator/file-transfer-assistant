@@ -1,7 +1,7 @@
 {
   "version": "1.7.4",
   "prd_version": "3.2.0",
-  "updated_at": 1798409948418,
+  "updated_at": 1798411281164,
   "tasks": [
     {
       "id": "T-001",
@@ -3101,10 +3101,17 @@
             "T001_css_js_split_complete",
             "T001_static_css_js_200_mime"
           ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T008_e2e_longpress_text_vibrates_once_on_mobile"
+          ]
         }
       ],
       "status": "待验收",
-      "change_summary": "v1.7.4：①一次配对永久记住——PC /api/pair 成功后把手机 IP/端口存为 seed，任何认证过的 push/pull/beacon 也持久化对方地址；Java joinByInvite/joinByCode 带 node_id/port/name/platform，registerPeer 对真实节点 rememberSeed；新增 kickSync + onResume 立即重连 + BootReceiver 开机自启；网页 onResume 非安卓端调 /api/sync/reconcile，设备圈面板新增「已配对」行。②品牌视觉：双滴图标全套（ICO 16-256、安卓 legacy/adaptive/monochrome、SVG 源、apple-touch-icon），--green #07C160→#0B8F5A、--self #95EC69→#9EEBC9，.dev-save 纯黑改品牌绿，apple-touch-icon 由打包 PNG 提供（PC FileResponse / Java openWebAsset）。③版本统一 1.7.4 / versionCode 45，重打 EXE/APK（证书与旧版一致）。",
+      "change_summary": "v1.7.4：①一次配对永久记住——PC /api/pair 成功后把手机 IP/端口存为 seed，任何认证过的 push/pull/beacon 也持久化对方地址；Java joinByInvite/joinByCode 带 node_id/port/name/platform，registerPeer 对真实节点 rememberSeed；新增 kickSync + onResume 立即重连 + BootReceiver 开机自启；网页 onResume 非安卓端调 /api/sync/reconcile，设备圈面板新增「已配对」行。②品牌视觉：双滴图标全套（ICO 16-256、安卓 legacy/adaptive/monochrome、SVG 源、apple-touch-icon），--green #07C160→#0B8F5A、--self #95EC69→#9EEBC9，.dev-save 纯黑改品牌绿，apple-touch-icon 由打包 PNG 提供（PC FileResponse / Java openWebAsset）。③版本统一 1.7.4 / versionCode 45，重打 EXE/APK（证书与旧版一致）。 ④验收前修复：长按文字无震动——enterTextSelect 入口补 haptic()（覆盖主界面/搜索/收藏三处，复用 500ms 防抖与原生震动桥），新增真浏览器 E2E T008_e2e_longpress_text_vibrates_once_on_mobile（安卓 UA+触摸+假原生桥数震动次数：长按文字恰好 1 次、选字态内不重复、防抖内不连震、图片长按对照 1 次）。",
       "changed_files": [
         "android/AndroidManifest.xml",
         "android/res/mipmap-hdpi/ic_launcher.png",
@@ -3184,7 +3191,7 @@
         "tools/build_icons.py",
         "web/apple-touch-icon.png"
       ],
-      "impact_check": "关联模块影响检查：消息/文件契约字段未变；test_win_store 11 项、test_win_sync 10 项、test_java_core 10 项、test_java_server 9 项、test_file_transfer 12 项、test_cross_lang_cluster 8 项、test_v172 4 项全过，同步/下载/去重/续传行为不变；test_web_assets 9 项、test_ui_polish 8 项、test_ui_e2e 7 项、test_android_runtime 7 项全过，界面仅换色未动布局交互（PC1280/移动375 无横向溢出）；test_release_artifacts 5 项全过（EXE 真启动服务、APK 签名证书一致 versionCode 45）；桌面真实 history.json（130 条）与用户文件未触碰，测试均在隔离临时目录运行。遗留：/api/background 未设自定义背景时按设计返回 404（前端已处理，非缺陷）；手机真机「退后台/重启不再配对」待用户安装新 APK 后确认。",
+      "impact_check": "关联模块影响检查：消息/文件契约字段未变；test_win_store 11 项、test_win_sync 10 项、test_java_core 10 项、test_java_server 9 项、test_file_transfer 12 项、test_cross_lang_cluster 8 项、test_v172 4 项全过，同步/下载/去重/续传行为不变；test_web_assets 9 项、test_ui_polish 8 项、test_ui_e2e 7 项、test_android_runtime 7 项全过，界面仅换色未动布局交互（PC1280/移动375 无横向溢出）；test_release_artifacts 5 项全过（EXE 真启动服务、APK 签名证书一致 versionCode 45）；桌面真实 history.json（130 条）与用户文件未触碰，测试均在隔离临时目录运行。遗留：/api/background 未设自定义背景时按设计返回 404（前端已处理，非缺陷）；手机真机「退后台/重启不再配对」待用户安装新 APK 后确认。 震动修复仅 enterTextSelect 一处入口加一行，交互逻辑未变；test_ui_e2e 8 项、test_ui_polish 8 项、test_web_assets 9 项、test_pairing_persist 4 项、test_v172 4 项及其余 67 项回归重跑全过；EXE/APK 已用修复后代码重打并重过产物核验 5 项。",
       "test_runs": [
         {
           "kind": "related",
@@ -3228,36 +3235,6 @@
         },
         {
           "kind": "related",
-          "at": 1798409361088,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-013/after_web_assets.json",
-          "report_sha256": "f5f0366a5175f677443f3f0d763d09663c74f9c62cc65b33a4e6817c0a9e345f"
-        },
-        {
-          "kind": "related",
-          "at": 1798409367361,
-          "exit_code": 0,
-          "passed": 7,
-          "failed": 0,
-          "total": 7,
-          "report_path": "docs/tasks/reports/T-013/after_android.json",
-          "report_sha256": "e7288a9da9c7ec01a288d5793c54a9448d061caeab496040640253b1b519b5b3"
-        },
-        {
-          "kind": "related",
-          "at": 1798409382277,
-          "exit_code": 0,
-          "passed": 8,
-          "failed": 0,
-          "total": 8,
-          "report_path": "docs/tasks/reports/T-013/after_ui_polish.json",
-          "report_sha256": "92c3e977ee5a239bd66e9c7a61dbb8af87118f993e7dd83b01bfac1da5037d8c"
-        },
-        {
-          "kind": "related",
           "at": 1798409413138,
           "exit_code": 0,
           "passed": 7,
@@ -3265,96 +3242,6 @@
           "total": 7,
           "report_path": "docs/tasks/reports/T-013/after_ui_e2e.json",
           "report_sha256": "6ace08099a6d9e32da43ef80a5af38b906003360cce33dd5020aa725650503ce"
-        },
-        {
-          "kind": "task",
-          "at": 1798409428900,
-          "exit_code": 0,
-          "passed": 4,
-          "failed": 0,
-          "total": 4,
-          "report_path": "docs/tasks/reports/T-013/after_pairing.json",
-          "report_sha256": "cdfe54c6e8a66e6204a8aed02f790c4bffe9a6b1d2e00141820093102f2c180c"
-        },
-        {
-          "kind": "related",
-          "at": 1798409567880,
-          "exit_code": 0,
-          "passed": 5,
-          "failed": 0,
-          "total": 5,
-          "report_path": "docs/tasks/reports/T-013/release_artifacts_v174.json",
-          "report_sha256": "7f2c47b8fc8eb0260dc9841c2a0a777f0c1f403fcfb900b7e9a471c243d95108"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798409737871,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-013/reg_java_server.json",
-          "report_sha256": "db126efb6c466917a390601f11c5e00e422dd05b4c8e17cd5dfafb95994a2393"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798409741969,
-          "exit_code": 0,
-          "passed": 4,
-          "failed": 0,
-          "total": 4,
-          "report_path": "docs/tasks/reports/T-013/reg_v172.json",
-          "report_sha256": "2393b7727c86fe476f554d8c1254d70cd612b7a81a0a3f9412723c7f9ec5bdde"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798409753450,
-          "exit_code": 0,
-          "passed": 11,
-          "failed": 0,
-          "total": 11,
-          "report_path": "docs/tasks/reports/T-013/reg_win_store.json",
-          "report_sha256": "3d077c5b69a263a31bde271034f343347bb39cdfb59f131a8e13bfaffa6b2a5f"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798409780523,
-          "exit_code": 0,
-          "passed": 12,
-          "failed": 0,
-          "total": 12,
-          "report_path": "docs/tasks/reports/T-013/reg_file_transfer.json",
-          "report_sha256": "17bee45e6fdc8bcf686ca6bb042d95c379b113fa7de76f7907caf66544a62107"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798409821355,
-          "exit_code": 0,
-          "passed": 8,
-          "failed": 0,
-          "total": 8,
-          "report_path": "docs/tasks/reports/T-013/reg_cross_lang.json",
-          "report_sha256": "5cd4a33b90fddd09027c7e9a625cd517716171b9645bbe67dd1f94413fcc93e8"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798409822446,
-          "exit_code": 0,
-          "passed": 10,
-          "failed": 0,
-          "total": 10,
-          "report_path": "docs/tasks/reports/T-013/reg_win_sync.json",
-          "report_sha256": "81794343b49016c5a73fa7c799c5af4a2ca9d1c46576ea046c07ab0f83e0f018"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798409860650,
-          "exit_code": 0,
-          "passed": 10,
-          "failed": 0,
-          "total": 10,
-          "report_path": "docs/tasks/reports/T-013/reg_java_core.json",
-          "report_sha256": "87579c52f8236a46515b89ace2b2b0c11b7c4ad9b18ecdea95db5d91293f9169"
         },
         {
           "kind": "task",
@@ -3368,16 +3255,6 @@
         },
         {
           "kind": "related",
-          "at": 1798410051435,
-          "exit_code": 0,
-          "passed": 7,
-          "failed": 0,
-          "total": 7,
-          "report_path": "docs/tasks/reports/T-013/task_ui_e2e.json",
-          "report_sha256": "22cecbde3c5bc9b27110246b4228d28d92be6f44ad0226f03ac21e541f21c4d9"
-        },
-        {
-          "kind": "related",
           "at": 1798410064767,
           "exit_code": 0,
           "passed": 4,
@@ -3385,6 +3262,136 @@
           "total": 4,
           "report_path": "docs/tasks/reports/T-013/task_v172.json",
           "report_sha256": "a86d5c8eb2ac7de3c65c5bf67a4a05921ad8242bbf6191fec41e9d5cfb13bca8"
+        },
+        {
+          "kind": "related",
+          "at": 1798410719322,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-013/task_ui_e2e.json",
+          "report_sha256": "7083c3fd1c07f56c5524a7ed67804ea940121aa4aa13c7a55b6cb303256d790c"
+        },
+        {
+          "kind": "related",
+          "at": 1798410755714,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-013/after_ui_polish.json",
+          "report_sha256": "f6878e8ddf5667c4a0f58d0d699d1349cbd92cc2659b309eae58ea2ff823e8d8"
+        },
+        {
+          "kind": "related",
+          "at": 1798410767872,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-013/after_web_assets.json",
+          "report_sha256": "74e16b4b188489e70b1f74d39a944528bed4d0832907bb65f9229fcd181227aa"
+        },
+        {
+          "kind": "task",
+          "at": 1798410787058,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-013/after_pairing.json",
+          "report_sha256": "6062e350517608ec48334ea93efc2e792cb5399f93eb77b5609240b568bdfb64"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410803355,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-013/reg_v172.json",
+          "report_sha256": "05c41a93baf6fe76145b76206cb02340ee88a7fc960792bb5e894bf55e8ef6f5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410869941,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-013/reg_win_store.json",
+          "report_sha256": "feda6bd8cba9f181358903a93d1f9cd74127662449084b647b5b2de4a86fffa7"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410941022,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-013/reg_win_sync.json",
+          "report_sha256": "461551926c4d42d298467e8b0aa3c7697601357324f31bc04672d352ca2666b6"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410980328,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-013/reg_java_core.json",
+          "report_sha256": "3943e776213d48aefedbc41bdae2b28ad64b32417178fee3a1e5288ca0799521"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410991797,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-013/reg_java_server.json",
+          "report_sha256": "9a4ca8de1bed3f1e4caeb4b628d893d4c611978d6c1e36878347ebbb75a91d5d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798411034175,
+          "exit_code": 0,
+          "passed": 12,
+          "failed": 0,
+          "total": 12,
+          "report_path": "docs/tasks/reports/T-013/reg_file_transfer.json",
+          "report_sha256": "12317ddf8e50194ef6d15ee5e0f92e0cc6ba9fd3f4ec5aa441ccc382d51b64df"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798411081335,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-013/reg_cross_lang.json",
+          "report_sha256": "2b46c7a4505f053b05b15e45530af34da8c6666206b584a1b5ad3a28650a194e"
+        },
+        {
+          "kind": "related",
+          "at": 1798411098999,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-013/after_android.json",
+          "report_sha256": "4a9973d20fcb841ff79878cf618c106434ae66aab73196ae44ad6ca95a5dc9b2"
+        },
+        {
+          "kind": "related",
+          "at": 1798411264503,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-013/release_artifacts_v174.json",
+          "report_sha256": "741414a9893673e72a381bec89c4f2f58e10bd46bfd62aed8d1d1161a0bea3a9"
         }
       ],
       "evidence": [
@@ -3409,8 +3416,12 @@
           "sha256": "5e868c922d04d7c3184c481bb62b890e53203639275580e2501d256631a1f6b3"
         },
         {
+          "path": "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+          "sha256": "0703ba666408784ccd2a04aa36772020e1db4e0de8e490fed2e63e07d9496857"
+        },
+        {
           "path": "docs/tasks/evidence/T-013/paired_device_panel.png",
-          "sha256": "deca4f5eb3c3f345baf2db80bc06df34adc6e6643114f14a6ef4d3d8c4aef13d"
+          "sha256": "864fe9db6549aa47751fdc93067b71f764f5fb47f7081d84afda63b3c094ad9e"
         },
         {
           "path": "docs/tasks/evidence/T-013/ui_m375_chat.png",
@@ -3469,10 +3480,31 @@
           "at": 1798409948418,
           "by": "ai",
           "note": "全量回归 0 失败，EXE/APK 产物核验通过，截图证据已登记"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798410472904,
+          "by": "ai",
+          "note": "用户验收前反馈：长按文本没有震动，补 enterTextSelect 震动 + E2E"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798411281163,
+          "by": "ai",
+          "note": "震动修复 E2E 通过，全部回归重跑 0 失败"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798411281164,
+          "by": "ai",
+          "note": "EXE/APK 重打并产物核验通过，截图证据已登记"
         }
       ],
       "created_at": 1798409463981,
-      "updated_at": 1798410073067
+      "updated_at": 1798411281164
     }
   ]
 }

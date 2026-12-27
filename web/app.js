@@ -4136,6 +4136,8 @@
 
   // 进入某条文字气泡的局部选择态（手机端长按文字直接进入；桌面端从右键菜单「选择文字」进入）
   function enterTextSelect(msg, bubbleEl) {
+  // 长按文字与长按图片/文件一样给一次轻震（haptic 内置 500ms 防抖，全程只震 1 次）
+  if (!isDesktop) haptic();
   let target = bubbleEl || null;
   if (!target) {
   const wrapEl = chatBox.querySelector(`.msg-wrap[data-id="${msg.id}"]`);

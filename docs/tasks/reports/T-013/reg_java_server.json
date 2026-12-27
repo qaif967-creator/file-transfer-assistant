@@ -3,27 +3,27 @@
     {
       "name": "T004_java_server_binds_and_serves_index_and_static",
       "status": "passed",
-      "duration_s": 3.156
+      "duration_s": 3.61
     },
     {
       "name": "T004_java_api_info_peer_platform_android",
       "status": "passed",
-      "duration_s": 2.469
+      "duration_s": 1.921
     },
     {
       "name": "T004_java_ws_text_save_and_broadcast",
       "status": "passed",
-      "duration_s": 0.39
+      "duration_s": 0.375
     },
     {
       "name": "T004_java_upload_multipart_and_serve_file",
       "status": "passed",
-      "duration_s": 0.516
+      "duration_s": 0.563
     },
     {
       "name": "T004_java_sync_push_pull_and_dedup",
       "status": "passed",
-      "duration_s": 1.187
+      "duration_s": 1.312
     },
     {
       "name": "T004_java_pair_ticket_and_code_flow",
@@ -33,17 +33,17 @@
     {
       "name": "T004_java_non_loopback_401_without_key_and_200_with_key",
       "status": "passed",
-      "duration_s": 0.453
+      "duration_s": 0.5
     },
     {
       "name": "T004_java_range_206_and_416",
       "status": "passed",
-      "duration_s": 0.375
+      "duration_s": 0.406
     },
     {
       "name": "T004_java_android_bootclasspath_compile_clean",
       "status": "passed",
-      "duration_s": 1.828
+      "duration_s": 2.047
     }
   ],
   "passed": 9,

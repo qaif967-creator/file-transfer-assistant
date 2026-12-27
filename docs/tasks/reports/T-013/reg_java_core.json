@@ -3,52 +3,52 @@
     {
       "name": "T002_ldjson_roundtrip_unicode_escape",
       "status": "passed",
-      "duration_s": 4.172
+      "duration_s": 4.985
     },
     {
       "name": "T002_ldjson_reject_truncated",
       "status": "passed",
-      "duration_s": 4.328
+      "duration_s": 4.156
     },
     {
       "name": "T002_peerstore_dedup_idempotent",
       "status": "passed",
-      "duration_s": 4.203
+      "duration_s": 4.594
     },
     {
       "name": "T002_tombstone_blocks_late_msg",
       "status": "passed",
-      "duration_s": 3.813
+      "duration_s": 4.718
     },
     {
       "name": "T002_star_lww_by_star_ts",
       "status": "passed",
-      "duration_s": 4.39
+      "duration_s": 4.016
     },
     {
       "name": "T002_lamport_order_deterministic_under_skew",
       "status": "passed",
-      "duration_s": 3.766
+      "duration_s": 3.594
     },
     {
       "name": "T002_lamport_advances_after_remote_50",
       "status": "passed",
-      "duration_s": 3.844
+      "duration_s": 3.703
     },
     {
       "name": "T002_bak_fallback_and_double_corrupt_refuse",
       "status": "passed",
-      "duration_s": 4.078
+      "duration_s": 3.609
     },
     {
       "name": "T002_legacy_migration_fields_filled",
       "status": "passed",
-      "duration_s": 3.516
+      "duration_s": 3.813
     },
     {
       "name": "T002_android_bootclasspath_compile_clean",
       "status": "passed",
-      "duration_s": 1.89
+      "duration_s": 1.843
     }
   ],
   "passed": 10,

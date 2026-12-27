@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _runner import NodeProc, multipart_body, run_cases
+from _runner import NodeProc, REPO, multipart_body, run_cases
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -428,6 +428,104 @@ def T008_e2e_file_status_hints_render_and_no_console_errors():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def T008_e2e_longpress_text_vibrates_once_on_mobile():
+    """手机端长按文字必须和图片/文件一样震一次：真浏览器派发 WebView 长按事件，数原生桥 haptic 调用。"""
+    with NodeProc() as n:
+        tm = post_text(n, "长按震动测试文本", "u")
+        body, ct = multipart_body({"sender_id": "u", "device_name": "手机"}, "file", "vib.png", make_png())
+        st, _, up, _ = n.jreq("POST", "/api/upload", body=body, headers={"Content-Type": ct})
+        assert st == 200
+        im = up["message"]
+        browser = _ensure_shared_browser()
+        ctx = browser.new_context(
+            viewport={"width": 375, "height": 812}, locale="zh-CN", has_touch=True, is_mobile=True,
+            user_agent="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        try:
+            page.add_init_script("""
+              window.__hapticCalls = 0;
+              window.Android = {
+                receiveFile: function () {},
+                openFile: function () { return 'download'; },
+                requestFile: function () { return 'queued'; },
+                hasPublic: function () { return ''; },
+                getGroupInfo: function () { return '{}'; },
+                haptic: function () { window.__hapticCalls++; }
+              };
+            """)
+            page.goto(f"http://127.0.0.1:{n.port}/", wait_until="domcontentloaded", timeout=20000)
+            page.wait_for_selector(f'.msg-wrap[data-id="{tm["id"]}"] .text-bubble', timeout=10000)
+            page.wait_for_selector(f'.msg-wrap[data-id="{im["id"]}"] img', timeout=10000)
+            page.wait_for_timeout(600)
+
+            def longpress(sel):
+                # WebView 长按落到网页就是一个落在气泡中心的 contextmenu 事件
+                page.evaluate("""(sel) => {
+                  const el = document.querySelector(sel);
+                  const r = el.getBoundingClientRect();
+                  el.dispatchEvent(new MouseEvent('contextmenu', {
+                    bubbles: true, cancelable: true, view: window,
+                    clientX: r.left + r.width / 2, clientY: r.top + r.height / 2
+                  }));
+                }""", sel)
+
+            text_sel = f'.msg-wrap[data-id="{tm["id"]}"] .text-bubble'
+            # 1) 长按文字：恰好震 1 次，且真实进入选字态
+            page.evaluate("window.__hapticCalls = 0")
+            longpress(text_sel)
+            page.wait_for_timeout(300)
+            assert page.evaluate("window.__hapticCalls") == 1, "长按文字必须震一次"
+            assert page.evaluate(f"document.querySelector('{text_sel}').classList.contains('selectable')"), "应进入选字态"
+            ev = REPO / "docs" / "tasks" / "evidence" / "T-013"
+            ev.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(ev / "longpress_text_vibrate.png"))
+            # 2) 选字态里再长按：不重复震
+            longpress(text_sel)
+            page.wait_for_timeout(200)
+            assert page.evaluate("window.__hapticCalls") == 1, "选字态内长按不得重复震"
+            # 3) 点空白退出选字态（真实退出方式）；防抖过后再长按震第 2 次
+            def tap_blank():
+                page.evaluate("""() => {
+                  const el = document.getElementById('chatBox');
+                  const r = el.getBoundingClientRect();
+                  el.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, view: window,
+                    clientX: r.left + 5, clientY: r.top + 5}));
+                }""")
+            tap_blank()
+            page.wait_for_function(f"!document.querySelector('{text_sel}').classList.contains('selectable')", timeout=5000)
+            page.wait_for_timeout(600)
+            longpress(text_sel)
+            page.wait_for_timeout(300)
+            assert page.evaluate("window.__hapticCalls") == 2, "防抖过后再次长按应再震一次"
+            # 4) 同一帧内退出并立刻再长按：落在 500ms 防抖窗口内，不得连震
+            page.evaluate("""(sel) => {
+              const box = document.getElementById('chatBox');
+              const br = box.getBoundingClientRect();
+              box.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, view: window,
+                clientX: br.left + 5, clientY: br.top + 5}));
+              const el = document.querySelector(sel);
+              const r = el.getBoundingClientRect();
+              el.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, view: window,
+                clientX: r.left + r.width / 2, clientY: r.top + r.height / 2}));
+            }""", text_sel)
+            page.wait_for_timeout(200)
+            assert page.evaluate("window.__hapticCalls") == 2, "500ms 防抖内不得连震"
+            tap_blank()
+            page.wait_for_function(f"!document.querySelector('{text_sel}').classList.contains('selectable')", timeout=5000)
+            # 5) 长按图片：横栏出现且同样只震 1 次（对照组，确认没把图片震成 2 次）
+            page.wait_for_timeout(600)
+            page.evaluate("window.__hapticCalls = 0")
+            longpress(f'.msg-wrap[data-id="{im["id"]}"] .bubble')
+            page.wait_for_timeout(300)
+            assert page.evaluate("window.__hapticCalls") == 1, "长按图片只震一次"
+            assert page.evaluate("document.getElementById('ctxBar').classList.contains('show')"), "图片长按横栏应出现"
+            assert errors == [], f"uncaught JS errors: {errors}"
+        finally:
+            ctx.close()
 
 
 CASES = {k: v for k, v in globals().items() if k.startswith("T008_")}
