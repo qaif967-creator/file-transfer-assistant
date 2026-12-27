@@ -18,6 +18,7 @@ r_ids: ["R-01", "R-09", "R-11"]
   - 品牌色：`--green` `#07C160`→竹青 `#0B8F5A`，`--self` 气泡 `#95EC69`→薄荷 `#9EEBC9`；`.dev-save` 纯黑改品牌绿；Java 原生 `0xFF07C160` 同步。布局/间距/交互未动。
   - `app.py` apple-touch-icon 优先返回打包 PNG；Java `PeerHttpServer`/`AndroidNodeRuntime` 从 assets 提供同一 PNG。
 - 版本：Windows/Android 均 `1.7.4`，Android `versionCode=45`；PRD 维持 `3.2.0`（需求落在既有 R-09/R-11/R-01，无新业务规则）。
+- **验收前补修（用户反馈：长按文本没有震动）**：根因是手机端长按文字走 `enterTextSelect`（直接进选字态），这条路径漏了震动；图片/文件走 `showCtxBar` 有震。修复：`enterTextSelect` 入口补 `if (!isDesktop) haptic();`，一处覆盖主界面/搜索/收藏三处长按文字，复用原生震动桥与 500ms 防抖。新增真浏览器 E2E `T008_e2e_longpress_text_vibrates_once_on_mobile`（安卓 UA+触摸+假原生桥数震动次数：长按文字恰好 1 次、选字态内不重复、防抖内不连震、图片长按对照 1 次），截图 `longpress_text_vibrate.png`。EXE/APK 已用修复后代码重打（证书不变），桌面已换新包并重启，历史 161 条逐 ID 核对零丢失。
 - 桌面已切换：旧 v1.5.2 进程已停，31 个旧安装包收进 `桌面\LinkDrop_旧版本\`，`LinkDrop.lnk` 指向 `LinkDrop_v1.7.4_Windows.exe`；新实例 `/api/info` 返回 1.7.4，历史 157 条与磁盘逐 ID 核对零丢失，`group_key` 保留。
 
 ## 2. 测试结果（真实报告在 `docs/tasks/reports/T-013/`）
@@ -27,7 +28,7 @@ r_ids: ["R-01", "R-09", "R-11"]
 - `test_pairing_persist.py` 4 项：Java 配对后重启仍自动同步、PC 配对记住手机 seed 跨重启、已配对启动不弹配对框且面板显示已配对、BootReceiver/seed/图标静态核验。
 - 打包核验 `test_release_artifacts.py` 5 项：EXE 真启动服务聊天、APK 签名证书 `b2dc7816…` 一致、versionCode 45、assets/web 齐全。
 - 校验器：`verify_tasks.py --diff-check` `RESULT: PASS (0 errors)`；T-009 集群测试层级由误标 e2e 更正为 integration（纯节点测试，无浏览器）。
-- 本地提交 `0c86d5c`（80 文件），未 push（仓库规则：用户未明确要求）。
+- 本地提交 `0c86d5c`（80 文件）；震动修复补提交 `2d8e293`（20 文件），全部回归重跑 0 失败，`verify_tasks.py --diff-check` `RESULT: PASS (0 errors)`。未手动 push（自动存档钩子按全局约定处理）。
 
 ## 3. 未解 Bug 与限制
 
