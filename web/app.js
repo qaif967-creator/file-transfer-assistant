@@ -26,7 +26,7 @@
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.7.2';
+  const PAGE_VERSION = '1.7.3';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -45,6 +45,14 @@
       if (res.ok) {
         const data = await res.json();
         if (data && data.version && data.version !== PAGE_VERSION) {
+          // 安卓：页面资源与本机 Java 节点在同一个 APK 里，版本不一致属于打包 bug；
+          // reload 只会拿到同一份旧资源并无限闪屏，所以这里绝不刷新。
+          if (hasAndroidBridge()) return;
+          // 桌面端也最多只刷新一次到目标版本，避免任何版本自检造成循环刷新。
+          let reloadedFor = '';
+          try { reloadedFor = sessionStorage.getItem('ft_page_reload_for') || ''; } catch (err) {}
+          if (reloadedFor === data.version) return;
+          try { sessionStorage.setItem('ft_page_reload_for', data.version); } catch (err) {}
           location.reload();
           return;
         }

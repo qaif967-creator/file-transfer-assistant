@@ -1,54 +1,19 @@
 {
   "tests": [
     {
-      "name": "T011_e2e_viewer_chrome_fades_and_restores_smoothly",
-      "status": "passed",
-      "duration_s": 6.297
-    },
-    {
-      "name": "T011_e2e_device_circle_panel_layout_and_more_menu_clean",
-      "status": "passed",
-      "duration_s": 3.407
-    },
-    {
-      "name": "T011_e2e_search_and_fav_show_time_once_minimal",
-      "status": "passed",
-      "duration_s": 3.046
-    },
-    {
-      "name": "T011_e2e_copy_menu_merged_and_multiselect_removed",
-      "status": "passed",
-      "duration_s": 3.391
-    },
-    {
-      "name": "T011_e2e_device_modal_minimal_and_count_1tai",
-      "status": "passed",
-      "duration_s": 3.375
-    },
-    {
-      "name": "T011_import_local_creates_messages_and_copies_bytes",
-      "status": "passed",
-      "duration_s": 2.469
-    },
-    {
-      "name": "T011_import_local_rejects_missing_dir_and_empty_paths",
-      "status": "passed",
-      "duration_s": 2.328
-    },
-    {
-      "name": "T011_copy_and_menu_static_structure",
-      "status": "passed",
-      "duration_s": 0.0
-    },
-    {
       "name": "T012_e2e_android_native_single_downloader_and_no_noise",
       "status": "passed",
-      "duration_s": 4.64
+      "duration_s": 6.891
     },
     {
       "name": "T012_e2e_waiting_peer_stays_visually_clean",
       "status": "passed",
-      "duration_s": 4.032
+      "duration_s": 4.141
+    },
+    {
+      "name": "T012_e2e_android_version_mismatch_does_not_reload_loop",
+      "status": "passed",
+      "duration_s": 5.609
     },
     {
       "name": "T012_static_public_export_and_single_downloader",
@@ -56,399 +21,64 @@
       "duration_s": 0.0
     },
     {
-      "name": "T008_e2e_chat_page_loads_static_and_history",
-      "status": "passed",
-      "duration_s": 3.75
-    },
-    {
-      "name": "T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept",
-      "status": "passed",
-      "duration_s": 3.156
-    },
-    {
-      "name": "T008_e2e_invite_modal_shows_qr_and_6digit_code",
-      "status": "passed",
-      "duration_s": 3.109
-    },
-    {
-      "name": "T008_e2e_join_group_success_and_invalid_code_toast",
-      "status": "passed",
-      "duration_s": 7.235
-    },
-    {
-      "name": "T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows",
-      "status": "passed",
-      "duration_s": 3.234
-    },
-    {
-      "name": "T008_e2e_search_fav_and_image_viewer_entry_preserved",
-      "status": "passed",
-      "duration_s": 5.891
-    },
-    {
-      "name": "T008_e2e_file_status_hints_render_and_no_console_errors",
-      "status": "passed",
-      "duration_s": 5.359
-    },
-    {
-      "name": "T001_extract_files_exist_non_empty",
-      "status": "passed",
-      "duration_s": 0.0
-    },
-    {
-      "name": "T001_css_js_split_complete",
-      "status": "passed",
-      "duration_s": 0.016
-    },
-    {
-      "name": "T001_node_syntax_check_ok",
-      "status": "passed",
-      "duration_s": 0.14
-    },
-    {
-      "name": "T001_index_html_served_200",
-      "status": "passed",
-      "duration_s": 2.422
-    },
-    {
-      "name": "T001_static_css_js_200_mime",
-      "status": "passed",
-      "duration_s": 2.391
-    },
-    {
-      "name": "T001_static_traversal_404",
-      "status": "passed",
-      "duration_s": 2.375
-    },
-    {
-      "name": "T001_missing_static_404",
-      "status": "passed",
-      "duration_s": 2.359
-    },
-    {
-      "name": "T001_spec_and_apk_script_pack_web",
-      "status": "passed",
-      "duration_s": 0.0
-    },
-    {
-      "name": "T001_index_no_inline_megabyte_script",
-      "status": "passed",
-      "duration_s": 0.0
-    },
-    {
-      "name": "T003_config_generated_stable",
-      "status": "passed",
-      "duration_s": 0.031
-    },
-    {
-      "name": "T003_migrate_60_legacy_preserves_ids_and_fills_fields",
-      "status": "passed",
-      "duration_s": 0.079
-    },
-    {
-      "name": "T003_bak_fallback_on_corrupt_main",
-      "status": "passed",
-      "duration_s": 0.093
-    },
-    {
-      "name": "T003_double_corrupt_refuses_write",
-      "status": "passed",
-      "duration_s": 0.032
-    },
-    {
-      "name": "T003_lamport_order_and_clock_advance",
-      "status": "passed",
-      "duration_s": 0.062
-    },
-    {
-      "name": "T003_tombstone_no_resurrect_and_keeps_disk_file",
-      "status": "passed",
-      "duration_s": 0.047
-    },
-    {
-      "name": "T003_star_lww_sync_merge",
-      "status": "passed",
-      "duration_s": 0.047
-    },
-    {
-      "name": "T003_api_info_peer_fields",
-      "status": "passed",
-      "duration_s": 2.437
-    },
-    {
-      "name": "T003_api_text_and_history_sorted",
-      "status": "passed",
-      "duration_s": 2.422
-    },
-    {
-      "name": "T003_api_star_and_delete_broadcast_tombstone",
-      "status": "passed",
-      "duration_s": 2.406
-    },
-    {
-      "name": "T003_delete_batch_and_clear_keep_files",
-      "status": "passed",
-      "duration_s": 2.594
-    },
-    {
-      "name": "T005_three_node_push_pull_converge",
-      "status": "passed",
-      "duration_s": 7.375
-    },
-    {
-      "name": "T005_node_down_remaining_two_keep_syncing",
-      "status": "passed",
-      "duration_s": 9.625
-    },
-    {
-      "name": "T005_offline_30_msgs_2_deleted_catchup_exact",
-      "status": "passed",
-      "duration_s": 17.234
-    },
-    {
-      "name": "T005_duplicate_and_ring_push_no_loop_no_dup",
-      "status": "passed",
-      "duration_s": 13.0
-    },
-    {
-      "name": "T005_pair_by_ticket_and_6digit_code_and_cookie",
-      "status": "passed",
-      "duration_s": 2.391
-    },
-    {
-      "name": "T005_non_loopback_unauthorized_401_all_endpoints",
-      "status": "passed",
-      "duration_s": 2.953
-    },
-    {
-      "name": "T005_pair_wrong_code_cooldown_after_limit",
-      "status": "passed",
-      "duration_s": 2.422
-    },
-    {
-      "name": "T005_pair_expired_ticket_401",
-      "status": "passed",
-      "duration_s": 2.343
-    },
-    {
-      "name": "T005_udp_beacon_no_group_key_and_hmac_filter",
-      "status": "passed",
-      "duration_s": 4.219
-    },
-    {
-      "name": "T005_background_sync_between_nodes_and_oversize_rejected",
-      "status": "passed",
-      "duration_s": 5.016
-    },
-    {
-      "name": "T002_ldjson_roundtrip_unicode_escape",
-      "status": "passed",
-      "duration_s": 3.343
-    },
-    {
-      "name": "T002_ldjson_reject_truncated",
-      "status": "passed",
-      "duration_s": 4.36
-    },
-    {
-      "name": "T002_peerstore_dedup_idempotent",
-      "status": "passed",
-      "duration_s": 3.187
-    },
-    {
-      "name": "T002_tombstone_blocks_late_msg",
-      "status": "passed",
-      "duration_s": 3.625
-    },
-    {
-      "name": "T002_star_lww_by_star_ts",
-      "status": "passed",
-      "duration_s": 3.016
-    },
-    {
-      "name": "T002_lamport_order_deterministic_under_skew",
-      "status": "passed",
-      "duration_s": 3.047
-    },
-    {
-      "name": "T002_lamport_advances_after_remote_50",
-      "status": "passed",
-      "duration_s": 5.625
-    },
-    {
-      "name": "T002_bak_fallback_and_double_corrupt_refuse",
-      "status": "passed",
-      "duration_s": 4.375
-    },
-    {
-      "name": "T002_legacy_migration_fields_filled",
-      "status": "passed",
-      "duration_s": 4.547
-    },
-    {
-      "name": "T002_android_bootclasspath_compile_clean",
-      "status": "passed",
-      "duration_s": 2.078
-    },
-    {
       "name": "T004_java_server_binds_and_serves_index_and_static",
       "status": "passed",
-      "duration_s": 3.406
+      "duration_s": 2.812
     },
     {
       "name": "T004_java_api_info_peer_platform_android",
       "status": "passed",
-      "duration_s": 2.578
+      "duration_s": 1.766
     },
     {
       "name": "T004_java_ws_text_save_and_broadcast",
       "status": "passed",
-      "duration_s": 0.688
+      "duration_s": 0.437
     },
     {
       "name": "T004_java_upload_multipart_and_serve_file",
       "status": "passed",
-      "duration_s": 0.734
+      "duration_s": 0.516
     },
     {
       "name": "T004_java_sync_push_pull_and_dedup",
       "status": "passed",
-      "duration_s": 1.484
+      "duration_s": 1.109
     },
     {
       "name": "T004_java_pair_ticket_and_code_flow",
       "status": "passed",
-      "duration_s": 0.688
+      "duration_s": 0.469
     },
     {
       "name": "T004_java_non_loopback_401_without_key_and_200_with_key",
       "status": "passed",
-      "duration_s": 0.594
+      "duration_s": 0.547
     },
     {
       "name": "T004_java_range_206_and_416",
       "status": "passed",
-      "duration_s": 0.453
+      "duration_s": 0.438
     },
     {
       "name": "T004_java_android_bootclasspath_compile_clean",
       "status": "passed",
-      "duration_s": 3.218
-    },
-    {
-      "name": "T006_win_multi_source_fallback_when_origin_offline",
-      "status": "passed",
-      "duration_s": 7.234
-    },
-    {
-      "name": "T006_win_download_dedup_same_file_id_5_times",
-      "status": "passed",
-      "duration_s": 7.328
-    },
-    {
-      "name": "T006_win_range_resume_from_half_part",
-      "status": "passed",
-      "duration_s": 3.719
-    },
-    {
-      "name": "T006_win_atomic_part_no_partial_final_file",
-      "status": "passed",
-      "duration_s": 5.61
-    },
-    {
-      "name": "T006_win_priority_user_tap_first",
-      "status": "passed",
-      "duration_s": 3.984
-    },
-    {
-      "name": "T006_java_range_resume_from_half_part",
-      "status": "passed",
-      "duration_s": 5.937
-    },
-    {
-      "name": "T006_java_multi_source_fallback",
-      "status": "passed",
-      "duration_s": 0.922
-    },
-    {
-      "name": "T006_java_download_dedup_and_priority",
-      "status": "passed",
-      "duration_s": 6.875
-    },
-    {
-      "name": "T006_state_enum_all_valid_and_failed_after_retries",
-      "status": "passed",
-      "duration_s": 6.766
-    },
-    {
-      "name": "T012_java_401_404_never_reports_waiting_peer",
-      "status": "passed",
-      "duration_s": 1.641
-    },
-    {
-      "name": "T012_java_retries_waiting_file_when_peer_comes_online",
-      "status": "passed",
-      "duration_s": 0.89
-    },
-    {
-      "name": "T012_java_single_native_downloader_static",
-      "status": "passed",
-      "duration_s": 0.0
-    },
-    {
-      "name": "T009_cluster_1py_2java_all_converge_ids_and_order",
-      "status": "passed",
-      "duration_s": 6.922
-    },
-    {
-      "name": "T009_cluster_kill_origin_remaining_py_and_java_keep_sync",
-      "status": "passed",
-      "duration_s": 6.0
-    },
-    {
-      "name": "T009_cluster_java_offline_catchup_messages_and_tombstones",
-      "status": "passed",
-      "duration_s": 6.64
-    },
-    {
-      "name": "T009_cluster_java_sends_text_and_file_py_receives_and_downloads",
-      "status": "passed",
-      "duration_s": 5.11
-    },
-    {
-      "name": "T009_cluster_py_sends_file_java_downloads_bytes_exact",
-      "status": "passed",
-      "duration_s": 4.281
-    },
-    {
-      "name": "T009_cluster_multi_source_after_origin_leaves",
-      "status": "passed",
-      "duration_s": 8.625
-    },
-    {
-      "name": "T009_cluster_cross_key_isolation_and_nonloopback_401",
-      "status": "passed",
-      "duration_s": 5.156
-    },
-    {
-      "name": "T009_cluster_star_lww_and_background_converge",
-      "status": "passed",
-      "duration_s": 4.766
+      "duration_s": 2.359
     },
     {
       "name": "T007_manifest_version_41_and_permissions_and_service",
       "status": "passed",
-      "duration_s": 0.015
+      "duration_s": 0.0
     },
     {
       "name": "T007_manifest_service_not_exported_dataSync",
       "status": "passed",
-      "duration_s": 10.407
+      "duration_s": 9.438
     },
     {
       "name": "T007_bridge_new_methods_present_and_old_kept",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.016
     },
     {
       "name": "T007_mainactivity_default_local_self_host_load",
@@ -468,12 +98,107 @@
     {
       "name": "T007_node_core_standalone_without_android_framework_on_jvm",
       "status": "passed",
-      "duration_s": 5.39
+      "duration_s": 5.89
+    },
+    {
+      "name": "T006_win_multi_source_fallback_when_origin_offline",
+      "status": "passed",
+      "duration_s": 6.594
+    },
+    {
+      "name": "T006_win_download_dedup_same_file_id_5_times",
+      "status": "passed",
+      "duration_s": 7.062
+    },
+    {
+      "name": "T006_win_range_resume_from_half_part",
+      "status": "passed",
+      "duration_s": 5.406
+    },
+    {
+      "name": "T006_win_atomic_part_no_partial_final_file",
+      "status": "passed",
+      "duration_s": 5.532
+    },
+    {
+      "name": "T006_win_priority_user_tap_first",
+      "status": "passed",
+      "duration_s": 2.906
+    },
+    {
+      "name": "T006_java_range_resume_from_half_part",
+      "status": "passed",
+      "duration_s": 4.625
+    },
+    {
+      "name": "T006_java_multi_source_fallback",
+      "status": "passed",
+      "duration_s": 0.953
+    },
+    {
+      "name": "T006_java_download_dedup_and_priority",
+      "status": "passed",
+      "duration_s": 6.937
+    },
+    {
+      "name": "T006_state_enum_all_valid_and_failed_after_retries",
+      "status": "passed",
+      "duration_s": 5.891
+    },
+    {
+      "name": "T012_java_401_404_never_reports_waiting_peer",
+      "status": "passed",
+      "duration_s": 1.703
+    },
+    {
+      "name": "T012_java_retries_waiting_file_when_peer_comes_online",
+      "status": "passed",
+      "duration_s": 0.922
+    },
+    {
+      "name": "T012_java_single_native_downloader_static",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T008_e2e_chat_page_loads_static_and_history",
+      "status": "passed",
+      "duration_s": 4.828
+    },
+    {
+      "name": "T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept",
+      "status": "passed",
+      "duration_s": 4.0
+    },
+    {
+      "name": "T008_e2e_invite_modal_shows_qr_and_6digit_code",
+      "status": "passed",
+      "duration_s": 3.672
+    },
+    {
+      "name": "T008_e2e_join_group_success_and_invalid_code_toast",
+      "status": "passed",
+      "duration_s": 6.719
+    },
+    {
+      "name": "T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows",
+      "status": "passed",
+      "duration_s": 3.203
+    },
+    {
+      "name": "T008_e2e_search_fav_and_image_viewer_entry_preserved",
+      "status": "passed",
+      "duration_s": 5.859
+    },
+    {
+      "name": "T008_e2e_file_status_hints_render_and_no_console_errors",
+      "status": "passed",
+      "duration_s": 5.406
     },
     {
       "name": "T010_versions_aligned_1_7_0",
       "status": "passed",
-      "duration_s": 2.5
+      "duration_s": 2.391
     },
     {
       "name": "T010_spec_hiddenimports_and_web_datas",
@@ -483,20 +208,300 @@
     {
       "name": "T010_test_matrix_all_covered",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.015
     },
     {
       "name": "T010_exe_built_contains_web_and_starts_serves_chat",
       "status": "passed",
-      "duration_s": 8.688
+      "duration_s": 133.469
     },
     {
       "name": "T010_apk_built_signed_cert_match_version_41_contains_assets_web",
       "status": "passed",
-      "duration_s": 0.437
+      "duration_s": 1.766
+    },
+    {
+      "name": "T011_e2e_viewer_chrome_fades_and_restores_smoothly",
+      "status": "passed",
+      "duration_s": 7.609
+    },
+    {
+      "name": "T011_e2e_device_circle_panel_layout_and_more_menu_clean",
+      "status": "passed",
+      "duration_s": 4.188
+    },
+    {
+      "name": "T011_e2e_search_and_fav_show_time_once_minimal",
+      "status": "passed",
+      "duration_s": 3.375
+    },
+    {
+      "name": "T011_e2e_copy_menu_merged_and_multiselect_removed",
+      "status": "passed",
+      "duration_s": 3.687
+    },
+    {
+      "name": "T011_e2e_device_modal_minimal_and_count_1tai",
+      "status": "passed",
+      "duration_s": 4.297
+    },
+    {
+      "name": "T011_import_local_creates_messages_and_copies_bytes",
+      "status": "passed",
+      "duration_s": 2.922
+    },
+    {
+      "name": "T011_import_local_rejects_missing_dir_and_empty_paths",
+      "status": "passed",
+      "duration_s": 2.594
+    },
+    {
+      "name": "T011_copy_and_menu_static_structure",
+      "status": "passed",
+      "duration_s": 0.015
+    },
+    {
+      "name": "T001_extract_files_exist_non_empty",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T001_css_js_split_complete",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T001_node_syntax_check_ok",
+      "status": "passed",
+      "duration_s": 0.11
+    },
+    {
+      "name": "T001_index_html_served_200",
+      "status": "passed",
+      "duration_s": 2.578
+    },
+    {
+      "name": "T001_static_css_js_200_mime",
+      "status": "passed",
+      "duration_s": 2.906
+    },
+    {
+      "name": "T001_static_traversal_404",
+      "status": "passed",
+      "duration_s": 2.906
+    },
+    {
+      "name": "T001_missing_static_404",
+      "status": "passed",
+      "duration_s": 2.891
+    },
+    {
+      "name": "T001_spec_and_apk_script_pack_web",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T001_index_no_inline_megabyte_script",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T003_config_generated_stable",
+      "status": "passed",
+      "duration_s": 0.078
+    },
+    {
+      "name": "T003_migrate_60_legacy_preserves_ids_and_fills_fields",
+      "status": "passed",
+      "duration_s": 0.078
+    },
+    {
+      "name": "T003_bak_fallback_on_corrupt_main",
+      "status": "passed",
+      "duration_s": 0.125
+    },
+    {
+      "name": "T003_double_corrupt_refuses_write",
+      "status": "passed",
+      "duration_s": 0.094
+    },
+    {
+      "name": "T003_lamport_order_and_clock_advance",
+      "status": "passed",
+      "duration_s": 0.094
+    },
+    {
+      "name": "T003_tombstone_no_resurrect_and_keeps_disk_file",
+      "status": "passed",
+      "duration_s": 0.047
+    },
+    {
+      "name": "T003_star_lww_sync_merge",
+      "status": "passed",
+      "duration_s": 0.047
+    },
+    {
+      "name": "T003_api_info_peer_fields",
+      "status": "passed",
+      "duration_s": 2.421
+    },
+    {
+      "name": "T003_api_text_and_history_sorted",
+      "status": "passed",
+      "duration_s": 2.485
+    },
+    {
+      "name": "T003_api_star_and_delete_broadcast_tombstone",
+      "status": "passed",
+      "duration_s": 4.047
+    },
+    {
+      "name": "T003_delete_batch_and_clear_keep_files",
+      "status": "passed",
+      "duration_s": 3.047
+    },
+    {
+      "name": "T005_three_node_push_pull_converge",
+      "status": "passed",
+      "duration_s": 8.594
+    },
+    {
+      "name": "T005_node_down_remaining_two_keep_syncing",
+      "status": "passed",
+      "duration_s": 12.406
+    },
+    {
+      "name": "T005_offline_30_msgs_2_deleted_catchup_exact",
+      "status": "passed",
+      "duration_s": 17.297
+    },
+    {
+      "name": "T005_duplicate_and_ring_push_no_loop_no_dup",
+      "status": "passed",
+      "duration_s": 12.844
+    },
+    {
+      "name": "T005_pair_by_ticket_and_6digit_code_and_cookie",
+      "status": "passed",
+      "duration_s": 2.984
+    },
+    {
+      "name": "T005_non_loopback_unauthorized_401_all_endpoints",
+      "status": "passed",
+      "duration_s": 2.922
+    },
+    {
+      "name": "T005_pair_wrong_code_cooldown_after_limit",
+      "status": "passed",
+      "duration_s": 3.0
+    },
+    {
+      "name": "T005_pair_expired_ticket_401",
+      "status": "passed",
+      "duration_s": 2.922
+    },
+    {
+      "name": "T005_udp_beacon_no_group_key_and_hmac_filter",
+      "status": "passed",
+      "duration_s": 4.89
+    },
+    {
+      "name": "T005_background_sync_between_nodes_and_oversize_rejected",
+      "status": "passed",
+      "duration_s": 6.282
+    },
+    {
+      "name": "T002_ldjson_roundtrip_unicode_escape",
+      "status": "passed",
+      "duration_s": 3.531
+    },
+    {
+      "name": "T002_ldjson_reject_truncated",
+      "status": "passed",
+      "duration_s": 4.656
+    },
+    {
+      "name": "T002_peerstore_dedup_idempotent",
+      "status": "passed",
+      "duration_s": 3.844
+    },
+    {
+      "name": "T002_tombstone_blocks_late_msg",
+      "status": "passed",
+      "duration_s": 4.313
+    },
+    {
+      "name": "T002_star_lww_by_star_ts",
+      "status": "passed",
+      "duration_s": 3.453
+    },
+    {
+      "name": "T002_lamport_order_deterministic_under_skew",
+      "status": "passed",
+      "duration_s": 4.359
+    },
+    {
+      "name": "T002_lamport_advances_after_remote_50",
+      "status": "passed",
+      "duration_s": 3.859
+    },
+    {
+      "name": "T002_bak_fallback_and_double_corrupt_refuse",
+      "status": "passed",
+      "duration_s": 3.516
+    },
+    {
+      "name": "T002_legacy_migration_fields_filled",
+      "status": "passed",
+      "duration_s": 4.141
+    },
+    {
+      "name": "T002_android_bootclasspath_compile_clean",
+      "status": "passed",
+      "duration_s": 1.828
+    },
+    {
+      "name": "T009_cluster_1py_2java_all_converge_ids_and_order",
+      "status": "passed",
+      "duration_s": 8.438
+    },
+    {
+      "name": "T009_cluster_kill_origin_remaining_py_and_java_keep_sync",
+      "status": "passed",
+      "duration_s": 6.125
+    },
+    {
+      "name": "T009_cluster_java_offline_catchup_messages_and_tombstones",
+      "status": "passed",
+      "duration_s": 7.094
+    },
+    {
+      "name": "T009_cluster_java_sends_text_and_file_py_receives_and_downloads",
+      "status": "passed",
+      "duration_s": 3.14
+    },
+    {
+      "name": "T009_cluster_py_sends_file_java_downloads_bytes_exact",
+      "status": "passed",
+      "duration_s": 2.969
+    },
+    {
+      "name": "T009_cluster_multi_source_after_origin_leaves",
+      "status": "passed",
+      "duration_s": 6.953
+    },
+    {
+      "name": "T009_cluster_cross_key_isolation_and_nonloopback_401",
+      "status": "passed",
+      "duration_s": 3.781
+    },
+    {
+      "name": "T009_cluster_star_lww_and_background_converge",
+      "status": "passed",
+      "duration_s": 4.328
     }
   ],
-  "passed": 99,
+  "passed": 100,
   "failed": 0,
-  "total": 99
+  "total": 100
 }

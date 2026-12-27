@@ -94,6 +94,35 @@ def T012_e2e_waiting_peer_stays_visually_clean():
             b.close()
 
 
+def T012_e2e_android_version_mismatch_does_not_reload_loop():
+    """The v1.7.2 phone flicker: page 1.7.2 vs Java /api/info 1.7.0 caused endless reloads."""
+    with NodeProc() as n:
+        b = BrowserHarness()
+        try:
+            b.page.add_init_script("""
+              window.Android = {
+                receiveFile: function () {},
+                openFile: function () { return 'download'; },
+                hasPublic: function () { return ''; },
+                getGroupInfo: function () { return '{}'; }
+              };
+            """)
+            b.page.route("**/api/info*", lambda route: route.fulfill(
+                status=200, content_type="application/json",
+                body='{"url":"http://127.0.0.1","service":"file-transfer-assistant","version":"1.7.0","ip":"127.0.0.1","port":1,"node_id":"x","node_name":"x","platform":"android","role":"peer","proto":1}',
+            ))
+            navs = []
+            b.page.on("framenavigated", lambda frame: navs.append(frame.url) if frame == b.page.main_frame else None)
+            b.goto(f"http://127.0.0.1:{n.port}/")
+            b.page.wait_for_function("document.getElementById('chatBox') && document.getElementById('msgInput')", timeout=10000)
+            b.page.wait_for_timeout(2600)
+            assert len(navs) <= 1, f"Android page reload-loop still present: {navs}"
+            assert b.page.evaluate("document.body.innerText.indexOf('LinkDrop') >= 0")
+            assert b.page_errors == [], f"JS errors: {b.page_errors}"
+        finally:
+            b.close()
+
+
 def T012_static_public_export_and_single_downloader():
     root = REPO
     store = (root / "android/src/com/filetransfer/app/PublicStore.java").read_text(encoding="utf-8")
@@ -111,7 +140,7 @@ def T012_static_public_export_and_single_downloader():
     assert "status == 401 || status == 403 || status == 404) return 3" in engine
     manifest = (root / "android/AndroidManifest.xml").read_text(encoding="utf-8")
     assert "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in manifest
-    assert 'android:versionCode="43"' in manifest and 'android:versionName="1.7.2"' in manifest
+    assert 'android:versionCode="44"' in manifest and 'android:versionName="1.7.3"' in manifest
 
     js = (root / "web/app.js").read_text(encoding="utf-8")
     assert "if (!hasAndroidBridge()) return;\n    return;" in js  # maybeAutoReceive no-op
@@ -121,6 +150,18 @@ def T012_static_public_export_and_single_downloader():
     py = (root / "app.py").read_text(encoding="utf-8")
     assert "NotifyIcon" in py and "window.events.closing" in py and "_ld_quitting" in py
     assert "/api/show_window" in py
+
+    # Android page assets and local Java node share one APK: /api/info version must match PAGE_VERSION,
+    # otherwise checkPageVersion reloads forever (the v1.7.2 phone flicker bug).
+    import re as _re
+    js_ver = _re.search(r"const PAGE_VERSION = '([^']+)'", js).group(1)
+    py_ver = _re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', py, _re.M).group(1)
+    node_util = (root / "android/src/com/filetransfer/node/NodeUtil.java").read_text(encoding="utf-8")
+    assert 'APP_VERSION = "' + js_ver + '"' in node_util
+    server = (root / "android/src/com/filetransfer/node/PeerHttpServer.java").read_text(encoding="utf-8")
+    assert 'm.put("version", NodeUtil.APP_VERSION)' in server
+    assert 'm.put("version", "1.7.0")' not in server
+    assert js_ver == py_ver
 
 
 CASES = {k: v for k, v in globals().items() if k.startswith("T012_")}

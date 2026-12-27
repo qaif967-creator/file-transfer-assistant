@@ -24,6 +24,8 @@ import javax.crypto.spec.SecretKeySpec;
  * Pure Java 8 utility methods (no Android framework imports, Android API 24+ safe).
  */
 public final class NodeUtil {
+    /** Single source of truth for the Java node version reported by /api/info. Keep in sync with web/app.js PAGE_VERSION. */
+    public static final String APP_VERSION = "1.7.3";
     private static final char[] HEX = "0123456789abcdef".toCharArray();
     private static final String B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     private static final SecureRandom RNG = new SecureRandom();

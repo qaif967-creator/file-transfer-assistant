@@ -29,7 +29,7 @@ from starlette.concurrency import run_in_threadpool
 import peer_sync
 
 # ================= 配置区域 =================
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.7.3"
 PORT = int(os.environ.get("LINKDROP_PORT", "8000"))
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 

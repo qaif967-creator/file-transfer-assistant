@@ -28,7 +28,7 @@
 | T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待验收 | T-008 | 3 个 | task:8/8(exit=0)；related:80/80(exit=0)；full_regression:80/80(exit=0) |
 | T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待验收 | T-009 | 4 个 | task:5/5(exit=0)；related:85/85(exit=0)；full_regression:85/85(exit=0) |
 | T-011 | v1.7.1 体验整改：看图 chrome 过渡、设备圈面板重排、搜索收藏单时间、复制粘贴闭环、设备弹窗精简与 1.7.1 打包 | M4 | P0 | R-01, R-03, R-09 | 待验收 | T-010 | 20 个 | task:27/27(exit=0)；related:85/85(exit=0)；full_regression:93/93(exit=0) |
-| T-012 | v1.7.2 文件传输回归秒到直存：安卓原生单一下载器写公共目录、去状态噪音、401/404 误判修复、上线即补与电脑托盘常驻 | M4 | P0 | R-07, R-08, R-11 | 待验收 | T-011 | 23 个 | task:34/34(exit=0)；related:99/99(exit=0)；full_regression:99/99(exit=0) |
+| T-012 | v1.7.3 文件传输回归秒到直存 + 手机版本自检无限刷新修复（原生单一下载器写公共目录、去状态噪音、401/404 误判、上线即补、电脑托盘常驻） | M4 | P0 | R-07, R-08, R-11 | 待验收 | T-011 | 26 个 | task:44/44(exit=0)；related:100/100(exit=0)；full_regression:100/100(exit=0) |
 
 ## 任务详情（验收标准与绑定用例）
 
@@ -158,7 +158,7 @@
 
 ## v1.7.2 任务详情
 
-### T-012 v1.7.2 文件传输回归秒到直存：安卓原生单一下载器写公共目录、去状态噪音、401/404 误判修复、上线即补与电脑托盘常驻
+### T-012 v1.7.3 文件传输回归秒到直存 + 手机版本自检无限刷新修复：安卓原生单一下载器写公共目录、去状态噪音、401/404 误判修复、上线即补与电脑托盘常驻
 - 当前状态：待验收（user_approved=False）
 - 关联需求：R-07, R-08, R-11；AC：AC-13, AC-15, AC-16, AC-21
 - 改前必读：android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/MainActivity.java, android/src/com/filetransfer/app/PublicStore.java, web/app.js, app.py, tests/test_file_transfer.py

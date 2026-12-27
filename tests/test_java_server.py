@@ -61,6 +61,14 @@ def T004_java_api_info_peer_platform_android():
         assert st == 200 and info["role"] == "peer" and info["platform"] == "android"
         assert info["node_id"] == n.node_id and info["node_name"] == "平板Java"
         assert info["port"] == n.port and info["proto"] == 1 and info["service"] == "file-transfer-assistant"
+        # Android page assets and the local Java node ship in the same APK; a version mismatch
+        # makes the web page reload in a loop. Keep /api/info in sync with PAGE_VERSION.
+        import re as _re
+        js = (REPO / "web" / "app.js").read_text(encoding="utf-8")
+        page_ver = _re.search(r"const PAGE_VERSION = '([^']+)'", js).group(1)
+        py = (REPO / "app.py").read_text(encoding="utf-8")
+        app_ver = _re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', py, _re.M).group(1)
+        assert info["version"] == page_ver == app_ver, (info["version"], page_ver, app_ver)
         _verify_udp_beacon_security()
 
 

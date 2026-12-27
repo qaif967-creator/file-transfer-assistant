@@ -427,7 +427,7 @@ public class PeerHttpServer {
             Map<String, Object> m = new LinkedHashMap<String, Object>();
             m.put("url", "http://" + ip + ":" + engine.getPort());
             m.put("service", "file-transfer-assistant");
-            m.put("version", "1.7.0");
+            m.put("version", NodeUtil.APP_VERSION);
             m.put("ip", ip);
             m.put("port", (long) engine.getPort());
             m.put("node_id", engine.getNodeId());
