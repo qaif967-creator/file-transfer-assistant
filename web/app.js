@@ -26,7 +26,7 @@
   if (isIOS) document.body.classList.add('ios');
   // 桌面端（含 Windows 打包版与桌面浏览器）单独打标：文字气泡放开左键拖选复制、鼠标右键走自定义菜单
   if (deviceType === 'desktop') document.body.classList.add('is-desktop');
-  const PAGE_VERSION = '1.7.1';
+  const PAGE_VERSION = '1.7.2';
   (function initQrBtnLabel() {
     const qb = document.getElementById('qrBtn');
     if (!qb) return;
@@ -184,10 +184,15 @@
       if (msg.type === 'online_devices') { renderDevices(msg.devices || []); return; }
       if (msg.type === 'pong') return;
       if (msg.type === 'recv_progress') {
+        const fm = msgMap.get(msg.id) || allMessages.find(x => x && x.id === msg.id);
         const pct = Math.max(0, Math.min(100, Math.round(Number(msg.pct) || 0)));
+        // v1.7.2: 普通文件不再显示进度条；只有超过 200MB 的超大文件才保留一点点反馈
+        if (!fm || Number(fm.size || 0) < AUTO_LIMIT) {
+          if (pct >= 100) recvClear(msg.id);
+          return;
+        }
         if (pct >= 100) { recvClear(msg.id); return; }
         recvBarSet(msg.id, pct);
-        setBubbleFileTag(msg.id, '接收中 ' + pct + '%', false, null);
         return;
       }
       if (msg.type === 'file_ready') {
@@ -195,11 +200,17 @@
         const fm = msgMap.get(msg.id) || allMessages.find(x => x && x.id === msg.id);
         if (fm) {
           fm._fileReady = true;
-          const tag = (hasAndroidBridge() && fm.type === 'image') ? '已存相册' : '已存本地';
-          setBubbleFileTag(msg.id, tag, false, null);
+          setBubbleFileTag(msg.id, '', false, null);
           const wrap = chatBox.querySelector(`.msg-wrap[data-id="${CSS.escape(String(msg.id))}"]`);
           const im = wrap && wrap.querySelector('.img-bubble img');
           if (im && fm.saved_name && (!im.complete || !im.naturalWidth)) im.src = `/files/${encodeURIComponent(fm.saved_name)}?inline=1&_r=${Date.now()}`;
+          if (recvWantOpen.has(msg.id)) {
+            recvWantOpen.delete(msg.id);
+            setTimeout(() => {
+              const live = msgMap.get(msg.id) || allMessages.find(x => x && x.id === msg.id);
+              if (live) openWithSystem(live);
+            }, 80);
+          }
         }
         return;
       }
@@ -207,9 +218,8 @@
         const fst = String(msg.state || '');
         const fid = msg.file_id || (msgMap.get(msg.id) || {}).file_id || '';
         const mid = msg.id || '';
-        if (fst === 'waiting_peer') setBubbleFileTag(mid, '源设备不在附近 · 上线自动收', false, null);
-        else if (fst === 'failed') setBubbleFileTag(mid, '接收失败 · 点击重试', true, () => manualFetchFile(fid, mid));
-        else if (fst === 'local_ready') { recvClear(mid); setBubbleFileTag(mid, '已存本地', false, null); }
+        if (fst === 'failed') setBubbleFileTag(mid, '接收失败 · 点击重试', true, () => retryFile(fid, mid));
+        else setBubbleFileTag(mid, '', false, null);
         return;
       }
       if (msg.type === 'sync_batch') { applySyncBatchFrame(msg); return; }
@@ -700,20 +710,11 @@
     }
   }
 
-  // 历史记录加载 / 新消息到达时：公共目录已有就跳过，否则按体积决定自动拉还是等点击
+  // 历史记录加载 / 新消息到达时：v1.7.2 起安卓统一由原生节点后台拉取并直接写入相册/Download，
+  // 网页不再重复下载（两套下载器会互相抢进度，出现卡 97% / 假“不在附近”）。
   function maybeAutoReceive(msg) {
     if (!hasAndroidBridge()) return;
-    if (!msg || !msg.saved_name || msg._pending) return;
-    if (msg.type === 'text') return;
-    if (msg.sender_id === senderId) return;             // 本机自己发的不用再存一遍
-    if (autoRecvTried.has(msg.id)) return;              // 本次会话只自动尝试一次，重绘不再重复排队
-    autoRecvTried.add(msg.id);
-    if (publicUri(msg)) return;                         // 公共目录里已经有了
-    if ((msg.size || 0) > AUTO_LIMIT) {
-      recvHint(msg.id, '文件较大 · 点击接收', false);
-      return;
-    }
-    startReceive(msg, false);
+    return;
   }
 
   // 首次/重新加载历史时：只自动拉最近几条消息，历史里更早的文件按需点击下载，避免下载风暴
@@ -766,7 +767,33 @@
         }
         if (level === 'local' || level === 'public') return;
       }
-      // 第三级兜底：原文件没了 / 权限失效 / 超 200MB 大文件，卡片内走进度条，下完自动打开
+      // v1.7.2: 未就绪时交给原生单一队列下载，完成后 file_ready 自动打开；不再走网页进度条
+      if (msg.id && window.Android && typeof window.Android.requestFile === 'function') {
+        recvWantOpen.add(msg.id);
+        let st = '';
+        try {
+          st = window.Android.requestFile(msg.id, msg.saved_name || '',
+                                          msg.filename || '', mediaKind(msg), msg.size || 0) || '';
+        } catch (err) { st = 'failed'; }
+        if (st === 'local_ready') {
+          setTimeout(() => {
+            try {
+              const lv = window.Android.openFile(msg.id, msg.saved_name || '',
+                                                 msg.filename || '', mediaKind(msg), msg.size || 0);
+              if (lv === 'local' || lv === 'public') recvWantOpen.delete(msg.id);
+            } catch (err) {}
+          }, 80);
+          return;
+        }
+        if (st === 'not_found') {
+          recvWantOpen.delete(msg.id);
+          toast('文件已不在设备圈');
+          return;
+        }
+        toast('正在后台接收，完成后自动打开');
+        return;
+      }
+      // 旧版 App 兜底：仍走原来的网页下载通道
       startReceive(msg, true);
       return;
     }
@@ -5152,7 +5179,7 @@ return wrap;
     try { wrap = chatBox.querySelector(`.msg-wrap[data-id="${CSS.escape(String(msgId))}"]`); } catch (e) {}
     if (!wrap) return;
     let tag = wrap.querySelector('.file-state-tag');
-    if (!text) { if (tag) tag.remove(); return; }
+    if (!text || !isErr) { if (tag) tag.remove(); return; }
     if (!tag) {
       tag = document.createElement('div');
       tag.className = 'file-state-tag';
@@ -5163,9 +5190,21 @@ return wrap;
     tag.onclick = onClick ? (e) => { e.stopPropagation(); onClick(); } : null;
   }
 
+  function retryFile(fileId, msgId) {
+    const m = msgId ? (msgMap.get(msgId) || allMessages.find(x => x && x.id === msgId)) : null;
+    if (m && hasAndroidBridge() && window.Android && typeof window.Android.requestFile === 'function') {
+      recvWantOpen.add(m.id);
+      try {
+        window.Android.requestFile(m.id, m.saved_name || '', m.filename || '', mediaKind(m), m.size || 0);
+        toast('正在后台接收，完成后自动打开');
+      } catch (err) {}
+      return;
+    }
+    manualFetchFile(fileId, msgId);
+  }
+
   function manualFetchFile(fileId, msgId) {
     const body = fileId ? { file_id: fileId } : { msg_id: msgId };
-    if (msgId) setBubbleFileTag(msgId, '接收中 0%', false, null);
     fetch('/api/file_fetch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     }).then(r => r.json()).then(d => {

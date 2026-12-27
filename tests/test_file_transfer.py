@@ -20,9 +20,9 @@ from _runner import JavaNodeProc, NodeProc, free_port, run_cases
 class MockPeer:
     """Configurable real HTTP peer for observing Range headers, download counts and failure modes."""
 
-    def __init__(self, files=None):
+    def __init__(self, files=None, port=0):
         self.files = dict(files or {})
-        self.modes = {}          # name -> "ok" | "abort_first_half" | "always_500" | "hang_partial"
+        self.modes = {}          # name -> "ok" | "abort_first_half" | "always_500" | "always_401" | "always_404" | "hang_partial"
         self.delays = {}         # name -> seconds before sending response headers
         self.abort_pct = 0.5
         self.hang_sec = 2.0
@@ -68,6 +68,18 @@ class MockPeer:
                     pct = outer.abort_pct
                     hang = outer.hang_sec
                 if data is None:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if mode == "always_401":
+                    payload = b'{"detail":"mock unauthorized","code":"UNAUTHORIZED"}'
+                    self.send_response(401)
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+                if mode == "always_404":
                     self.send_response(404)
                     self.send_header("Content-Length", "0")
                     self.end_headers()
@@ -140,7 +152,7 @@ class MockPeer:
             def handle_error(self, request, client_address):
                 pass  # intentional abort tests close sockets mid-transfer
 
-        self.httpd = QuietHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = QuietHTTPServer(("127.0.0.1", port), Handler)
         self.httpd.daemon_threads = True
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -498,7 +510,74 @@ def T006_state_enum_all_valid_and_failed_after_retries():
         m2.stop()
 
 
-CASES = {k: v for k, v in globals().items() if k.startswith("T006_")}
+def T012_java_401_404_never_reports_waiting_peer():
+    """401/403/404 must be treated as "file unavailable", never as "device not nearby"."""
+    for mode in ("always_401", "always_404"):
+        data = b"auth-or-missing" * 4000
+        sn = "j_" + mode + ".bin"
+        m = MockPeer({sn: data})
+        m.modes[sn] = mode
+        m.start()
+        try:
+            with JavaNodeProc(group_key="9" * 48, extra_args=["fastRetry"]) as j:
+                fid = "jfid-" + mode
+                msg = fmsg("jmsg-" + mode, fid, sn, len(data), origin_id="jAuthPeer")
+                register_peer_and_push(j, "jAuthPeer", m.port, [msg], "android")
+                wait_until(
+                    mode + " classified as failed, not waiting_peer",
+                    lambda: j.jreq("GET", "/api/file_states")[2].get(fid) == "failed",
+                    timeout=15,
+                )
+                assert not _j_local_file(j, sn).is_file()
+        finally:
+            m.stop()
+
+
+def T012_java_retries_waiting_file_when_peer_comes_online():
+    """A file left in waiting_peer must resume as soon as the same peer is seen online again."""
+    data = b"PEER-COMES-ONLINE-LATER" * 5000
+    sn = "j_online_later.bin"
+    dead_port = free_port()
+    with JavaNodeProc(group_key="a" * 48, extra_args=["fastRetry"]) as j:
+        fid = "jfid-online-later"
+        msg = fmsg("jmsg-online-later", fid, sn, len(data), origin_id="jLatePeer")
+        register_peer_and_push(j, "jLatePeer", dead_port, [msg], "android")
+        wait_until(
+            "file enters waiting_peer while peer is offline",
+            lambda: j.jreq("GET", "/api/file_states")[2].get(fid) == "waiting_peer",
+            timeout=10,
+        )
+        m = MockPeer({sn: data}, port=dead_port).start()
+        try:
+            # Same peer pushes a text message -> engine registers it as online and retries waiting files.
+            dummy = {
+                "id": "jmsg-late-peer-online", "type": "text", "content": "peer online",
+                "sender_id": "src", "origin_id": "jLatePeer", "lamport": 2, "ts": int(time.time()),
+            }
+            register_peer_and_push(j, "jLatePeer", dead_port, [dummy], "android")
+            p = _j_local_file(j, sn)
+            wait_until(
+                "waiting file fetched immediately after peer online",
+                lambda: p.is_file() and p.read_bytes() == data,
+                timeout=15,
+            )
+            assert j.jreq("GET", "/api/file_states")[2].get(fid) == "local_ready"
+        finally:
+            m.stop()
+
+
+def T012_java_single_native_downloader_static():
+    src = (Path(__file__).resolve().parent.parent / "android" / "src" / "com" / "filetransfer" / "node" / "PeerNodeEngine.java").read_text(encoding="utf-8")
+    assert "newFixedThreadPool(2" in src, "background download queue is still single-threaded"
+    seg = src[src.index("private int downloadFromPeerCode"):src.index("private static String readCrLfLine")]
+    assert "status == 401 || status == 403 || status == 404) return 3" in seg
+    assert "sock.setSoTimeout(15000)" in src
+    assert "retryWaitingFilesNow" in src and "scheduleRecentMissingFiles" in src
+    runtime = (Path(__file__).resolve().parent.parent / "android" / "src" / "com" / "filetransfer" / "app" / "AndroidNodeRuntime.java").read_text(encoding="utf-8")
+    assert "PublicStore.export" in runtime and "onFileReady" in runtime
+
+
+CASES = {k: v for k, v in globals().items() if k.startswith(("T006_", "T012_"))}
 
 if __name__ == "__main__":
     run_cases(CASES)

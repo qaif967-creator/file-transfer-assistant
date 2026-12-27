@@ -1,6 +1,6 @@
 {
-  "version": "1.7.1",
-  "prd_version": "3.1.0",
+  "version": "1.7.2",
+  "prd_version": "3.2.0",
   "domains": [
     {
       "id": "D-01",
@@ -102,12 +102,14 @@
       "existing_tests": [
         "tests/test_cross_lang_cluster.py",
         "tests/test_file_transfer.py",
-        "tests/test_java_server.py"
+        "tests/test_java_server.py",
+        "tests/test_v172.py"
       ],
       "task_ids": [
         "T-004",
         "T-006",
-        "T-009"
+        "T-009",
+        "T-012"
       ]
     },
     {
@@ -116,11 +118,13 @@
       "status": "covered",
       "existing_tests": [
         "tests/test_android_runtime.py",
-        "tests/test_file_transfer.py"
+        "tests/test_file_transfer.py",
+        "tests/test_v172.py"
       ],
       "task_ids": [
         "T-006",
-        "T-007"
+        "T-007",
+        "T-012"
       ]
     },
     {
@@ -129,11 +133,13 @@
       "status": "covered",
       "existing_tests": [
         "tests/test_file_transfer.py",
-        "tests/test_ui_e2e.py"
+        "tests/test_ui_e2e.py",
+        "tests/test_v172.py"
       ],
       "task_ids": [
         "T-006",
-        "T-008"
+        "T-008",
+        "T-012"
       ]
     },
     {
@@ -183,10 +189,12 @@
       "name": "安卓原生壳与前台服务（本机自托管加载、NodeService 保活、扫码入圈路由）",
       "status": "covered",
       "existing_tests": [
-        "tests/test_android_runtime.py"
+        "tests/test_android_runtime.py",
+        "tests/test_v172.py"
       ],
       "task_ids": [
-        "T-007"
+        "T-007",
+        "T-012"
       ]
     },
     {
@@ -293,22 +301,26 @@
       "status": "covered",
       "automated_tests": [
         "tests/test_cross_lang_cluster.py",
-        "tests/test_file_transfer.py"
+        "tests/test_file_transfer.py",
+        "tests/test_v172.py"
       ],
       "task_ids": [
         "T-006",
-        "T-009"
+        "T-009",
+        "T-012"
       ]
     },
     "R-08": {
       "status": "covered",
       "automated_tests": [
         "tests/test_android_runtime.py",
-        "tests/test_file_transfer.py"
+        "tests/test_file_transfer.py",
+        "tests/test_v172.py"
       ],
       "task_ids": [
         "T-006",
-        "T-007"
+        "T-007",
+        "T-012"
       ]
     },
     "R-09": {
@@ -343,11 +355,13 @@
       "status": "covered",
       "automated_tests": [
         "tests/test_android_runtime.py",
-        "tests/test_release_artifacts.py"
+        "tests/test_release_artifacts.py",
+        "tests/test_v172.py"
       ],
       "task_ids": [
         "T-007",
-        "T-010"
+        "T-010",
+        "T-012"
       ]
     },
     "R-12": {

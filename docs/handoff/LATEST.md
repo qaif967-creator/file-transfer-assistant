@@ -1,41 +1,43 @@
 ---
-prd_version: "3.1.0"
+prd_version: "3.2.0"
 date: "2026-12-27"
-r_ids: ["R-01", "R-03", "R-09"]
+r_ids: ["R-01", "R-07", "R-08", "R-11"]
 ---
 
-# LinkDrop v1.7.1 交接文档（当前唯一需求入口：`docs/prd/00_INDEX.md` 与 `00_manifest.json`）
+# LinkDrop v1.7.2 交接文档（唯一需求入口：`docs/prd/00_INDEX.md` 与 `00_manifest.json`）
 
-## 1. 代码进度（v1.7.1 体验整改已到「待验收」，等待用户点头）
+## 1. 代码进度（T-012 已到「待验收」，等用户真机点头）
 
-- 任务 `T-011`（PRD 3.1.0）已完成开发与测试，状态 `待验收`，`user_approved=false`；`T-001`～`T-010` 仍为 `待验收`。
-- 看图 chrome 过渡：`web/app.css` 去掉 `transition: none` 瞬切；打开时顶栏上移 8px、输入栏下移 10px 并在 200ms 淡出；关闭时 `scheduleViewerChromeRestore` 在飞行结束前 180ms 开始淡入，落地即完成。系统状态栏仍瞬时切换，图片弹簧飞行参数未改。
-- 我的设备圈：面板重排为 `标题+× / 居中 196px 二维码 / 设备名·IP:端口 / 配对码大号 / 复制邀请 + 次按钮（手机扫一扫加入、电脑加入设备圈）/ 刷新二维码·更换密钥` 两个小文字链接；`moreMenu` 去掉重复的邀请/加入；`qrBtn` 图标保持手机扫一扫、电脑二维码。
-- 搜索/收藏：分隔条仅 `日期 + 星期`，气泡 meta 改为 `设备名 · HH:MM`（新增 `formatClock`），日期不再重复；主聊天不变。
-- 复制/粘贴与菜单：`app.py` 新增 `copy_files_with_image_to_clipboard`（WinForms GUI 线程 `DataObject` 同时 `SetFileDropList` + `SetImage`），`DesktopApi.copy_files` 对图片自动带位图；菜单合并为一个 `复制`，去掉 `复制图片`/`复制文件` 分立与各处菜单的 `多选`（顶栏多选保留）。新增 `read_clipboard_files`（CF_HDROP）与 `POST /api/import_local`，前端 `Ctrl+V`/右键粘贴优先导入剪贴板文件。
-- 在线设备与设备弹窗：`onlineCount` 统一显示 `N台`（1 台为 `1台`）；弹窗标题 `设备`，无副标题，每行图标+名称，仅本机显示 `本机` 小标，底部一行改名。
-- 版本：`APP_VERSION`/`PAGE_VERSION` = `1.7.1`，Android `versionCode=42` / `versionName=1.7.1`，spec 输出 `LinkDrop_v1.7.1_Windows`，APK 输出 `LinkDrop_v1.7.1_Android.apk`。
-- PRD 已按用户拍板增量升 `3.1.0`（00_INDEX、03、05 内容与变更记录更新，00～07 frontmatter 与 manifest 版本一致）。
+- 问题根因：v1.7.0/1.7.1 把文件落地改成“消息先同步、各节点再排队下载”，同时网页 JS 和 Java 节点各跑一套下载器；Java 下载只存 App 私有目录且 `onFileReady` 为空，网页那套又写公共目录，两套进度互相打架，出现卡 97%。此外 `401/403/404` 被统一当成“对方不在附近”，后台队列还是单线程，一个连接卡住就会堵死后续文件。
+- v1.7.2 修复：
+  - 新增 `PublicStore.java`：Java 节点下载完成后立即通过 MediaStore `IS_PENDING` 原子写入 `Pictures/LinkDrop`（图片/视频）或 `Download/LinkDrop`（其它文件），并写入与 `MainActivity` 相同的 `filetransfer/received_map`，点击秒开。
+  - `maybeAutoReceive` 在安卓上停用，只保留 Java 原生单一下载器；`AndroidNodeRuntime.onFileReady` 调 `PublicStore.export`；旧版已下载的私有文件在点击时由 `MainActivity.openFile` 补导出。
+  - `PeerNodeEngine`：401/403/404 返回 code=3（failed），不再误报 waiting_peer；后台下载线程池 2 并发、读超时 15s、补 416/完整 `.part` 收尾；peer push/心跳上线立即 `retryWaitingFilesNow`；App 启动自动补拉最近 10 个缺失文件。
+  - UI：普通文件不再显示 `接收中/源设备不在附近/已存本地/已存相册` 小字和进度条，只有 `failed` 显示一条 `接收失败 · 点击重试`；未就绪文件点击走 `Android.requestFile` 原生高优先队列，完成后 `file_ready` 自动打开。
+  - Windows：`NotifyIcon` 系统托盘常驻，关闭窗口只隐藏并 balloon 提示，后台继续同步；托盘双击恢复、右键退出；第二次启动 EXE 通过 `POST /api/show_window` 唤起已隐藏窗口。
+  - Android：首次启动引导 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`；版本 `1.7.2` / `versionCode 43`。
+- PRD 升 `3.2.0`（02 文件落盘流程、03 文件状态与托盘、05 `/api/show_window` 与 WS 处理同步修订）。
 
-## 2. 测试结果（真实报告在 `docs/tasks/reports/T-011/`）
+## 2. 测试结果（真实报告在 `docs/tasks/reports/T-012/`）
 
-- 专项用例：`tests/test_ui_polish.py` 8 项（5 项 Playwright Chrome E2E + 2 项导入接口集成 + 1 项静态结构）；`tests/test_ui_e2e.py` 已按新入口与新文案更新并 7/7 通过。
-- `task`：27/27 通过；`related`：85/85 通过；`full_regression`：93/93 通过（11 个测试文件实跑合并），三类报告均 `exit_code=0`、`failed=0` 且 SHA-256 登记一致。
-  - 备注：关联阶段 `T005_background_sync_between_nodes_and_oversize_rejected` 首次出现 15s 等待超时，未改任何代码重跑 `test_win_sync.py` 10/10 通过，随后全量回归也通过，判为时序抖动。
-- 打包核验：`T010_exe_built_contains_web_and_starts_serves_chat`、`T010_apk_built_signed_cert_match_version_41_contains_assets_web` 通过；APK 证书 SHA-256 仍为 `b2dc7816…`，`versionCode=42`，可覆盖安装；桌面真实 `history.json` 只读副本迁移测试通过、原文件哈希未变。
-- 校验器：`verify_prd.py`、`verify_tasks.py`（含 `--task T-011 --diff-check` 与全量）全部 `RESULT: PASS`。
-- 产物：`dist/LinkDrop_v1.7.1_Windows.exe`（19,940,885 B）与 `dist/LinkDrop_v1.7.1_Android.apk`（554,807 B），已复制到 `C:\Users\25802\Desktop\`。
-- 运行实例：桌面旧 v1.7.0（PID 20316/24312）已退出，v1.7.1 已通过 WMI 独立启动并监听 8000 端口，`/api/info` 返回 `1.7.1`；切换前后桌面历史均为 126 条、原 ID 零丢失。另在本机 8765 端口开了只含 APK 的临时下载目录，供手机同 Wi-Fi 直接下载。
+- `task`：34/34；`related`：99/99；`full_regression`：99/99（12 个测试文件实跑合并），三类均 `exit_code=0, failed=0`，SHA-256 已登记。
+- 新增：`test_v172.py` 3 项（安卓单一下载器不重复下载、卡片零状态噪音、公共落盘/托盘静态）、`test_file_transfer.py` 3 项（401/404 不误报、上线即补拉、单一下载器静态）；`test_ui_e2e` 文件状态用例已改为“等待中不显示任何小字”。
+- 打包：`T010_exe_built...`、`T010_apk_built...` 通过；APK 证书 SHA-256 仍为 `b2dc7816…`，`versionCode=43`，DEX 含 `PublicStore`，可覆盖安装。
+- 校验器：`verify_prd.py`、`verify_tasks.py`（含 T-012 `--diff-check` 与全量）全部 `RESULT: PASS`。
+- 产物：`dist/LinkDrop_v1.7.2_Windows.exe`、`dist/LinkDrop_v1.7.2_Android.apk`，已复制到桌面。
+- 运行实例：桌面 v1.7.1 已退出，v1.7.2 已通过 WMI 启动，`/api/info` 返回 `1.7.2`；切换前后历史均为 129 条、原 ID 零丢失；启动日志已确认「系统托盘已启用」。
+- 隔离托盘测试：`LINKDROP_PORT=8124` 独立数据目录启动，日志出现 `系统托盘已启用，关闭窗口后仍在后台同步`，随后已清理测试进程。
 
 ## 3. 未解 Bug 与限制
 
-- 合并剪贴板「文件+位图」的双格式 DataObject 在自动化里做了代码结构断言，但真实「粘进微信出图片 / 粘进资源管理器出文件 / 本机聊天框 Ctrl+V 粘贴」需要用户在桌面正在运行的 v1.7.1 窗口里实测确认。
-- 手机端必须安装 v1.7.1 APK（或先装 ≥1.7.0 的新版）并扫码/配对加入电脑设备圈后才能验证真机自托管同步；旧版手机 App 下载不带 `group_key` 导致的 `HTTP 401` 在旧包上无法修复。
-- 安卓真机的 ROM 后台省电策略、锁屏接收仍属真机手测项。
-- 8765 临时 APK 下载服务若被 Windows 防火墙拦截，可直接用微信/数据线把桌面 APK 发到手机。
+- 手机当前仍是 v1.7.0，必须安装 v1.7.2 APK 才能获得“原生单一下载器 + 直接写相册/Download + 401/404 修复”。旧包上卡住的记录无法在旧代码里修复。
+- MediaStore 真机写入、锁屏后台接收、荣耀 MagicOS 省电策略需用户真机实测；自动化只能覆盖纯 Java 下载/状态机和静态结构。
+- 8765 临时 APK 下载口在部分 Windows 防火墙/网络配置下从手机访问会失败（本机 127.0.0.1 已验证 200）；失败时用微信/数据线把桌面 APK 发到手机。
+- 桌面旧 `waiting_peer` 的 APK 记录在手机升级 v1.7.2 后会由 `scheduleRecentMissingFiles(10)` 自动补拉；重复的 `(1)` 记录保留，不自动删用户文件。
 
 ## 4. 下一步
 
-1. 用户在桌面 v1.7.1 窗口逐项验收本版交互（退出看图、设备圈、搜索/收藏时间、复制粘贴、在线设备弹窗），并在手机安装 APK 配对实测。
-2. 用户明确验收后，再将对应任务标记 `已完成`（`user_approved=true`、`by="user"`）。
-3. 是否 `git push` 或发布 Release 由用户明确决定（当前全部提交仅在本地）。
+1. 手机安装桌面 `LinkDrop_v1.7.2_Android.apk`，与电脑「我的设备圈」扫码配对。
+2. 真机验证：电脑发图片/APK → 手机不打开 App、锁屏，几秒后相册/`Download/LinkDrop` 直接出现；文件卡片全程无状态小字；点击秒开。
+3. 电脑点 × 应收进托盘，托盘双击恢复、右键退出；关窗期间手机仍能收电脑文件。
+4. 用户明确验收后再把任务标 `已完成`；`git push`/Release 由用户决定（当前全部提交仅本地）。

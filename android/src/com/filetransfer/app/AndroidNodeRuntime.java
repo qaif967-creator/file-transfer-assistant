@@ -109,9 +109,27 @@ public final class AndroidNodeRuntime {
             }
 
             @Override public void onFileReady(String fileId, String savedName, File localFile, long size) {
-                // Persist file_id -> local cache mapping so completed downloads never repeat.
+                // Keep the private copy for multi-source serving, then immediately publish the
+                // user-visible copy into Pictures/LinkDrop or Download/LinkDrop.
                 if (fileId != null && localFile != null) {
                     prefs.edit().putString("fid_" + fileId, localFile.getAbsolutePath()).apply();
+                }
+                if (localFile == null || !localFile.isFile()) return;
+                String msgId = "";
+                try {
+                    PeerNodeEngine eng = AndroidNodeRuntime.this.engine;
+                    if (eng != null) {
+                        java.util.Map<String, Object> m = eng.findMessageBySavedName(savedName);
+                        if (m != null) msgId = LdJson.str(m, "id", "");
+                    }
+                } catch (Exception ignored) {
+                }
+                try {
+                    String kind = PublicStore.kindForName(savedName);
+                    PublicStore.export(appCtx, localFile, savedName, kind, msgId, localFile.length());
+                    Log.i(TAG, "published to public: " + savedName);
+                } catch (Exception e) {
+                    Log.w(TAG, "public export failed for " + savedName + ": " + e.getMessage());
                 }
             }
 
@@ -132,6 +150,36 @@ public final class AndroidNodeRuntime {
         } catch (IOException e) {
             try { eng.stop(); } catch (Exception ignored) { }
             throw new RuntimeException("本机同步端口绑定失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** Private node cache file for a saved_name, if already downloaded. */
+    public File localFileFor(String savedName) {
+        if (savedName == null || savedName.length() == 0) return null;
+        File f = new File(new File(appCtx.getFilesDir(), "node/files"), new File(savedName).getName());
+        return f.isFile() ? f : null;
+    }
+
+    /** Publish a private node file to Pictures/LinkDrop or Download/LinkDrop; null if already done. */
+    public Uri exportToPublic(String msgId, File local, String displayName, String kind, long size) {
+        if (local == null || !local.isFile()) return null;
+        try {
+            return PublicStore.export(appCtx, local, displayName, kind, msgId, size > 0 ? size : local.length());
+        } catch (Exception e) {
+            Log.w(TAG, "exportToPublic failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** User tapped a not-yet-ready file: put it on the native urgent queue (single downloader). */
+    public String requestFile(String msgId, String savedName, long size) {
+        try {
+            ensureStarted(null);
+            if (engine == null) return "not_ready";
+            return engine.requestManualFetch(msgId, null);
+        } catch (Exception e) {
+            Log.w(TAG, "requestFile failed: " + e.getMessage());
+            return "failed";
         }
     }
 

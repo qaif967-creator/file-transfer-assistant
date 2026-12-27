@@ -1,5 +1,5 @@
 ---
-prd_version: "3.1.0"
+prd_version: "3.2.0"
 book: "01"
 title: "产品总纲与需求全景"
 status: "Frozen"

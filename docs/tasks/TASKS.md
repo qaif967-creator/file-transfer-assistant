@@ -1,4 +1,4 @@
-# LinkDrop 开发任务看板（PRD v3.1.0）
+# LinkDrop 开发任务看板（PRD v3.2.0）
 
 - 状态机：`待开发 → 开发中 → 待测试 → 待验收`（测试失败回开发中；`已完成` 只能用户点头后标记）。
 - 同一时刻最多 1 个 `开发中`；AI 最高只推进到 `待验收`（`user_approved=false`）。
@@ -28,6 +28,7 @@
 | T-009 | 跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试 | M4 | P0 | R-02, R-03, R-04, R-07, R-09, R-10 | 待验收 | T-008 | 3 个 | task:8/8(exit=0)；related:80/80(exit=0)；full_regression:80/80(exit=0) |
 | T-010 | 版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归 | M4 | P0 | R-01, R-11 | 待验收 | T-009 | 4 个 | task:5/5(exit=0)；related:85/85(exit=0)；full_regression:85/85(exit=0) |
 | T-011 | v1.7.1 体验整改：看图 chrome 过渡、设备圈面板重排、搜索收藏单时间、复制粘贴闭环、设备弹窗精简与 1.7.1 打包 | M4 | P0 | R-01, R-03, R-09 | 待验收 | T-010 | 20 个 | task:27/27(exit=0)；related:85/85(exit=0)；full_regression:93/93(exit=0) |
+| T-012 | v1.7.2 文件传输回归秒到直存：安卓原生单一下载器写公共目录、去状态噪音、401/404 误判修复、上线即补与电脑托盘常驻 | M4 | P0 | R-07, R-08, R-11 | 待验收 | T-011 | 23 个 | task:34/34(exit=0)；related:99/99(exit=0)；full_regression:99/99(exit=0) |
 
 ## 任务详情（验收标准与绑定用例）
 
@@ -154,3 +155,22 @@
   - [static] `tests/test_release_artifacts.py`：T010_versions_aligned_1_7_0, T010_spec_hiddenimports_and_web_datas, T010_test_matrix_all_covered
   - [integration] `tests/test_release_artifacts.py`：T010_exe_built_contains_web_and_starts_serves_chat, T010_apk_built_signed_cert_match_version_41_contains_assets_web
   - [static] `tests/test_android_runtime.py`：T007_manifest_version_41_and_permissions_and_service
+
+## v1.7.2 任务详情
+
+### T-012 v1.7.2 文件传输回归秒到直存：安卓原生单一下载器写公共目录、去状态噪音、401/404 误判修复、上线即补与电脑托盘常驻
+- 当前状态：待验收（user_approved=False）
+- 关联需求：R-07, R-08, R-11；AC：AC-13, AC-15, AC-16, AC-21
+- 改前必读：android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/MainActivity.java, android/src/com/filetransfer/app/PublicStore.java, web/app.js, app.py, tests/test_file_transfer.py
+- 允许修改：android/AndroidManifest.xml, android/src/com/filetransfer/app/PublicStore.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/MainActivity.java, android/src/com/filetransfer/node/PeerNodeEngine.java, web/app.js, app.py, build_apk.sh, 文件传输助手.spec, tests/test_v172.py, tests/test_file_transfer.py, tests/test_ui_e2e.py, tests/test_android_runtime.py, tests/test_release_artifacts.py, tests/_runner.py, docs/prd/*.md, docs/prd/00_manifest.json, docs/tasks/**
+- 修改说明：按用户确认方案修复“越改越难用/发不出去”：①新增 PublicStore，Java 节点下载完成后立即用 MediaStore 原子写入 Pictures/LinkDrop 或 Download/LinkDrop，onFileReady 不再空实现；②网页 maybeAutoReceive 在安卓上停用，只保留 Java 原生单一下载器，消除两套下载器抢进度导致的卡 97%；③401/403/404 改为 code=3 明确“文件不可用”，不再误报“源设备不在附近”；后台下载线程池改 2 并发、读超时 15s、补 416/已完整 .part 的原子收尾；④收到 peer push/心跳上线立即 retryWaitingFilesNow，App 启动自动补拉最近 10 个缺失文件；⑤UI 去掉接收中/不在附近/已存本地/已存相册全部小字与普通文件进度条，只有 failed 显示一条重试；⑥未就绪文件点击改走 Android.requestFile 原生队列，完成后 file_ready 自动打开；⑦Windows 关窗最小化到系统托盘（NotifyIcon），后台继续同步，二次启动唤起已隐藏窗口；⑧首启引导忽略电池优化；⑨版本统一 1.7.2 / versionCode 43，PRD 升 3.2.0。
+- 关联影响检查：关联模块影响检查：/api/upload 与消息字段未变；Windows/Java 文件状态枚举与 /api/file_states 契约未变，仅错误归类和重试策略调整；test_file_transfer 全部 T006 12 项通过（含 Range 续传、多源回退、优先级、去重）；test_ui_e2e 7 项通过（含设备圈/看图/搜索）；PublicStore 复用 MainActivity 的 filetransfer/received_map 映射，旧版已下载的私有文件在点击时也能补导出；桌面真实 history.json 与用户文件未触碰；网页普通文件不再显示进度，>200MB 超大文件仍保留最小反馈，未删除任何用户数据。
+- 变更清单：android/AndroidManifest.xml, android/src/com/filetransfer/app/PublicStore.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, android/src/com/filetransfer/app/MainActivity.java, android/src/com/filetransfer/node/PeerNodeEngine.java, web/app.js, app.py, build_apk.sh, 文件传输助手.spec, tests/test_v172.py, tests/test_file_transfer.py, tests/test_ui_e2e.py, tests/test_android_runtime.py, tests/test_release_artifacts.py, docs/prd/00_INDEX.md, docs/prd/00_manifest.json, docs/prd/01_Product_Charter_PRD_Overview.md, docs/prd/02_Business_Flow_Functional_Spec.md, docs/prd/03_Page_Interaction_DualPlatform_Spec.md, docs/prd/04_Tech_Architecture_Stack.md, docs/prd/05_Data_API_Tool_Contracts.md, docs/prd/06_Security_Risk_Control_Fallback.md, docs/prd/07_Acceptance_Spec_RedLines.md
+  - [integration] `tests/test_file_transfer.py`：T012_java_401_404_never_reports_waiting_peer, T012_java_retries_waiting_file_when_peer_comes_online
+  - [static] `tests/test_file_transfer.py`：T012_java_single_native_downloader_static
+  - [e2e] `tests/test_v172.py`：T012_e2e_android_native_single_downloader_and_no_noise, T012_e2e_waiting_peer_stays_visually_clean
+  - [static] `tests/test_v172.py`：T012_static_public_export_and_single_downloader
+  - [e2e] `tests/test_ui_e2e.py`：T008_e2e_file_status_hints_render_and_no_console_errors
+  - [static] `tests/test_android_runtime.py`：T007_manifest_version_41_and_permissions_and_service
+  - [static] `tests/test_release_artifacts.py`：T010_versions_aligned_1_7_0, T010_spec_hiddenimports_and_web_datas, T010_test_matrix_all_covered
+  - [integration] `tests/test_release_artifacts.py`：T010_exe_built_contains_web_and_starts_serves_chat, T010_apk_built_signed_cert_match_version_41_contains_assets_web

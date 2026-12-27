@@ -1,0 +1,177 @@
+{
+  "tests": [
+    {
+      "name": "T012_e2e_android_native_single_downloader_and_no_noise",
+      "status": "passed",
+      "duration_s": 4.781
+    },
+    {
+      "name": "T012_e2e_waiting_peer_stays_visually_clean",
+      "status": "passed",
+      "duration_s": 3.969
+    },
+    {
+      "name": "T012_static_public_export_and_single_downloader",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T006_win_multi_source_fallback_when_origin_offline",
+      "status": "passed",
+      "duration_s": 4.921
+    },
+    {
+      "name": "T006_win_download_dedup_same_file_id_5_times",
+      "status": "passed",
+      "duration_s": 5.5
+    },
+    {
+      "name": "T006_win_range_resume_from_half_part",
+      "status": "passed",
+      "duration_s": 3.704
+    },
+    {
+      "name": "T006_win_atomic_part_no_partial_final_file",
+      "status": "passed",
+      "duration_s": 4.921
+    },
+    {
+      "name": "T006_win_priority_user_tap_first",
+      "status": "passed",
+      "duration_s": 3.016
+    },
+    {
+      "name": "T006_java_range_resume_from_half_part",
+      "status": "passed",
+      "duration_s": 4.313
+    },
+    {
+      "name": "T006_java_multi_source_fallback",
+      "status": "passed",
+      "duration_s": 0.89
+    },
+    {
+      "name": "T006_java_download_dedup_and_priority",
+      "status": "passed",
+      "duration_s": 6.266
+    },
+    {
+      "name": "T006_state_enum_all_valid_and_failed_after_retries",
+      "status": "passed",
+      "duration_s": 5.812
+    },
+    {
+      "name": "T012_java_401_404_never_reports_waiting_peer",
+      "status": "passed",
+      "duration_s": 1.985
+    },
+    {
+      "name": "T012_java_retries_waiting_file_when_peer_comes_online",
+      "status": "passed",
+      "duration_s": 1.156
+    },
+    {
+      "name": "T012_java_single_native_downloader_static",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T008_e2e_chat_page_loads_static_and_history",
+      "status": "passed",
+      "duration_s": 4.969
+    },
+    {
+      "name": "T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept",
+      "status": "passed",
+      "duration_s": 3.172
+    },
+    {
+      "name": "T008_e2e_invite_modal_shows_qr_and_6digit_code",
+      "status": "passed",
+      "duration_s": 3.156
+    },
+    {
+      "name": "T008_e2e_join_group_success_and_invalid_code_toast",
+      "status": "passed",
+      "duration_s": 6.75
+    },
+    {
+      "name": "T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows",
+      "status": "passed",
+      "duration_s": 3.234
+    },
+    {
+      "name": "T008_e2e_search_fav_and_image_viewer_entry_preserved",
+      "status": "passed",
+      "duration_s": 6.016
+    },
+    {
+      "name": "T008_e2e_file_status_hints_render_and_no_console_errors",
+      "status": "passed",
+      "duration_s": 5.844
+    },
+    {
+      "name": "T007_manifest_version_41_and_permissions_and_service",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_manifest_service_not_exported_dataSync",
+      "status": "passed",
+      "duration_s": 9.297
+    },
+    {
+      "name": "T007_bridge_new_methods_present_and_old_kept",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_mainactivity_default_local_self_host_load",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_qr_invite_json_routed_to_pair_not_loadServer",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_all_java_sources_compile_with_android_jar_and_d8",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_node_core_standalone_without_android_framework_on_jvm",
+      "status": "passed",
+      "duration_s": 5.797
+    },
+    {
+      "name": "T010_versions_aligned_1_7_0",
+      "status": "passed",
+      "duration_s": 2.5
+    },
+    {
+      "name": "T010_spec_hiddenimports_and_web_datas",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T010_test_matrix_all_covered",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T010_exe_built_contains_web_and_starts_serves_chat",
+      "status": "passed",
+      "duration_s": 8.688
+    },
+    {
+      "name": "T010_apk_built_signed_cert_match_version_41_contains_assets_web",
+      "status": "passed",
+      "duration_s": 0.437
+    }
+  ],
+  "passed": 34,
+  "failed": 0,
+  "total": 34
+}

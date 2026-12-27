@@ -107,8 +107,8 @@ def _full_build_compile_d8():
 def T007_manifest_version_41_and_permissions_and_service():
     tree = ET.parse(MANIFEST)
     root = tree.getroot()
-    assert root.attrib.get(NS_A + "versionCode") == "42", f"versionCode={root.attrib.get(NS_A + 'versionCode')}"
-    assert root.attrib.get(NS_A + "versionName") == "1.7.1"
+    assert root.attrib.get(NS_A + "versionCode") == "43", f"versionCode={root.attrib.get(NS_A + 'versionCode')}"
+    assert root.attrib.get(NS_A + "versionName") == "1.7.2"
     perms = {el.attrib.get(NS_A + "name") for el in root.findall("uses-permission")}
     for req in ("android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.POST_NOTIFICATIONS"):
         assert req in perms, f"missing permission {req}"

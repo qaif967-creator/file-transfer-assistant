@@ -380,23 +380,31 @@ def T008_e2e_file_status_hints_render_and_no_console_errors():
                 b.goto(f"http://127.0.0.1:{n.port}/")
                 b.page.wait_for_function("document.getElementById('onlineCount').textContent === '1台'", timeout=10000)
 
-                # 1) Offline source -> waiting_peer state via real download queue -> WS file_state -> tag 源设备不在附近 · 上线自动收
+                # 1) Offline source -> node waits quietly; v1.7.2 不再显示“源设备不在附近”噪音
                 msg_wp = {"id": "ui-msg-wp", "type": "file", "file_id": "ui-fid-wp", "saved_name": "不在附近的文件.bin",
                           "filename": "不在附近的文件.bin", "size": 8888, "sender_id": "otherDev", "device_name": "另一台手机",
                           "origin_id": "offlineOriginNode", "lamport": 50, "ts": int(time.time())}
                 n.jreq("POST", "/api/sync/push", body={"proto": 1, "msgs": [], "from": {"id": "offlineOriginNode", "port": closed_port, "platform": "windows"}})
                 n.jreq("POST", "/api/sync/push", body={"proto": 1, "msgs": [msg_wp], "from": {"id": "offlineOriginNode", "port": closed_port, "platform": "windows"}})
-                b.page.wait_for_function("const w = document.querySelector('.msg-wrap[data-id=\"ui-msg-wp\"]'); w && w.querySelector('.file-state-tag') && w.querySelector('.file-state-tag').textContent === '源设备不在附近 · 上线自动收'", timeout=15000)
+                b.page.wait_for_function("!!document.querySelector('.msg-wrap[data-id=\"ui-msg-wp\"]')", timeout=15000)
+                b.page.wait_for_timeout(500)
+                assert b.page.evaluate("!document.querySelector('.msg-wrap[data-id=\"ui-msg-wp\"] .file-state-tag')"), "waiting_peer tag should stay hidden"
 
-                # 2) Online slow source -> bubble arrives over WS, downloads to ReceivedFiles, file_ready updates tag to 已存本地
+                # 2) Online slow source -> bubble arrives over WS, downloads to ReceivedFiles, card stays clean
                 msg_ok = {"id": "ui-msg-ok", "type": "file", "file_id": "ui-fid-ok", "saved_name": "自动落盘测试.dat",
                           "filename": "自动落盘测试.dat", "size": len(file_bytes), "sender_id": "otherDev", "device_name": "平板",
                           "origin_id": "onlineMockPeer", "lamport": 60, "ts": int(time.time())}
                 n.jreq("POST", "/api/sync/push", body={"proto": 1, "msgs": [msg_ok], "from": {"id": "onlineMockPeer", "port": mock_port, "platform": "windows"}})
                 # Bubble appears without page reload via WS message frame
                 b.page.wait_for_function("!!document.querySelector('.msg-wrap[data-id=\"ui-msg-ok\"]')", timeout=10000)
-                b.page.wait_for_function("const w = document.querySelector('.msg-wrap[data-id=\"ui-msg-ok\"]'); w && w.querySelector('.file-state-tag') && w.querySelector('.file-state-tag').textContent === '已存本地'", timeout=15000)
-                assert (n.dir / "ReceivedFiles" / "自动落盘测试.dat").is_file()
+                b.page.wait_for_function("true")
+                deadline = time.time() + 15
+                target_file = n.dir / "ReceivedFiles" / "自动落盘测试.dat"
+                while time.time() < deadline and not target_file.is_file():
+                    b.page.wait_for_timeout(200)
+                assert target_file.is_file(), "auto download did not land in ReceivedFiles"
+                b.page.wait_for_timeout(500)
+                assert b.page.evaluate("!document.querySelector('.msg-wrap[data-id=\"ui-msg-ok\"] .file-state-tag')"), "local_ready tag should stay hidden"
 
                 # Protected DOM entries still present
                 for sel in ("#searchBtn", "#favBtn", "#qrBtn", "#moreBtn", "#chatBox", "#msgInput"):

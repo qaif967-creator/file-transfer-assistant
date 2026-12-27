@@ -5,6 +5,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -27,6 +28,7 @@ import android.os.CancellationSignal;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.MediaStore;
@@ -208,12 +210,60 @@ public class MainActivity extends Activity {
             AndroidNodeRuntime rt = AndroidNodeRuntime.get(this);
             rt.ensureStarted(deviceName());
             NodeService.start(this);
+            maybeAskBatteryOptimization();
             loadServer(rt.getLocalBaseUrl());
         } catch (Exception e) {
             Log.e("LinkDrop", "本机节点启动失败", e);
             showConnect(true);
             statusText.setText("本机节点启动失败：" + e.getMessage());
         }
+    }
+
+    /** First-run hint: allow background sync so files arrive while the app is not open. */
+    private void maybeAskBatteryOptimization() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        if (prefs.getBoolean("battery_prompt_done", false)) return;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                prefs.edit().putBoolean("battery_prompt_done", true).apply();
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        ui.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (isFinishing()) return;
+                try {
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("保持后台收发")
+                            .setMessage("允许 LinkDrop 在后台运行，锁屏或不打开 App 时也能自动接收电脑发来的文件。")
+                            .setPositiveButton("去设置", new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface d, int w) {
+                                    prefs.edit().putBoolean("battery_prompt_done", true).apply();
+                                    try {
+                                        startActivity(new Intent(
+                                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                Uri.parse("package:" + getPackageName())));
+                                    } catch (Exception e) {
+                                        try {
+                                            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.parse("package:" + getPackageName())));
+                                        } catch (Exception ignored) {
+                                        }
+                                    }
+                                }
+                            })
+                            .setNegativeButton("以后再说", new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface d, int w) {
+                                    prefs.edit().putBoolean("battery_prompt_done", true).apply();
+                                }
+                            })
+                            .show();
+                } catch (Exception ignored) {
+                }
+            }
+        }, 1200);
     }
 
     @Override
@@ -1701,8 +1751,29 @@ public class MainActivity extends Activity {
                 openUri(pub, display, "");
                 return "public";
             }
-            // 第三级：原文件没了 / 权限失效 / 大文件未接收，交给网页走进度条
+            // v1.7.2: Java 节点已下载但还没导出到公共目录时，这里补一次导出，点击立即可开
+            File nodeLocal = AndroidNodeRuntime.get(MainActivity.this).localFileFor(savedName);
+            if (nodeLocal != null && nodeLocal.isFile()) {
+                Uri exported = AndroidNodeRuntime.get(MainActivity.this).exportToPublic(
+                        msgId, nodeLocal, display, kind == null ? "file" : kind, expectedSize);
+                if (exported != null) {
+                    openUri(exported, display, "");
+                    return "public";
+                }
+            }
+            // 第三级：原文件没了 / 权限失效 / 大文件未接收，交给网页请求原生队列
             return "download";
+        }
+
+        /** 用户点击尚未就绪的文件：交给 Java 节点单一原生队列下载，完成后再自动打开。 */
+        @JavascriptInterface
+        public String requestFile(final String msgId, final String savedName,
+                                  final String fileName, final String kind, final long size) {
+            try {
+                return AndroidNodeRuntime.get(MainActivity.this).requestFile(msgId, savedName, size);
+            } catch (Exception e) {
+                return "failed";
+            }
         }
 
         /** 长按看图时的一次轻微震动 */

@@ -29,7 +29,7 @@ from starlette.concurrency import run_in_threadpool
 import peer_sync
 
 # ================= 配置区域 =================
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.7.2"
 PORT = int(os.environ.get("LINKDROP_PORT", "8000"))
 DISCOVERY_PORT = 53317  # 手机 App 自动发现电脑端用的 UDP 广播端口
 
@@ -241,6 +241,7 @@ _history_lock = STORE._lock
 SYNC_ENGINE = None
 PAIR_GUARD = peer_sync.PairGuard()
 _LOOP = None
+SHOW_WINDOW_HOOK = None
 
 
 def _threadsafe_broadcast(msg: dict) -> None:
@@ -709,6 +710,20 @@ async def clipboard_image(token: str):
         except OSError:
             pass
     return Response(content=data, media_type="image/png")
+
+
+@app.post("/api/show_window")
+async def show_window():
+    """只供本机第二次启动时唤醒托盘里的主窗口（回环访问，不含任何用户数据）"""
+    hook = SHOW_WINDOW_HOOK
+    if hook is None:
+        return {"ok": False}
+    try:
+        hook()
+        return {"ok": True}
+    except Exception as e:
+        log(f"唤醒窗口失败: {e}")
+        return {"ok": False}
 
 
 @app.get("/api/history")
@@ -1355,6 +1370,21 @@ def _describe_port_occupier() -> str:
     return f"端口 {PORT} 被其他程序占用，请关闭占用该端口的程序后重试"
 
 
+def _notify_running_instance() -> bool:
+    """Second launch: ask the already-running window to come back from the tray."""
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{PORT}/api/show_window",
+            data=b"{}",
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
 def run_server():
     """在后台线程中启动 Web 服务"""
     # 先检查是否已有实例在运行，避免两个实例同时占用端口。
@@ -1367,6 +1397,8 @@ def run_server():
         pass  # 端口没人监听，继续绑定
     else:
         detail = _describe_port_occupier()
+        if _notify_running_instance():
+            detail += "（已唤起窗口）"
         SERVER_ERROR.append(detail)
         log(f"端口 {PORT} 已被占用：{detail}")
         SERVER_FAILED.set()
@@ -2083,6 +2115,109 @@ class DesktopApi:
             return False
 
 
+def _install_tray(window):
+    """Windows 托盘常驻：关闭窗口只隐藏，后台节点继续收发；托盘双击恢复，右键可真正退出。"""
+    try:
+        import clr
+
+        clr.AddReference("System.Windows.Forms")
+        clr.AddReference("System.Drawing")
+        from System.Drawing import Icon, SystemIcons
+        from System.Windows.Forms import (
+            ContextMenuStrip, NotifyIcon, ToolStripMenuItem, ToolStripSeparator, ToolTipIcon,
+        )
+
+        def restore(sender=None, args=None):
+            try:
+                window.show()
+            except Exception:
+                try:
+                    native = getattr(window, "native", None)
+                    if native is not None:
+                        native.Show()
+                        native.Activate()
+                except Exception:
+                    pass
+
+        tray = NotifyIcon()
+        tray.Text = "LinkDrop 文件传输助手"
+        icon = None
+        try:
+            if getattr(sys, "frozen", False):
+                icon = Icon.ExtractAssociatedIcon(sys.executable)
+            else:
+                icon_path = Path(__file__).resolve().parent / "app_icon.ico"
+                if icon_path.is_file():
+                    icon = Icon(str(icon_path))
+        except Exception:
+            icon = None
+        tray.Icon = icon if icon is not None else SystemIcons.Application
+
+        menu = ContextMenuStrip()
+        open_item = ToolStripMenuItem("打开 LinkDrop")
+        quit_item = ToolStripMenuItem("退出")
+        open_item.Click += restore
+
+        def quit_app(sender=None, args=None):
+            try:
+                window._ld_quitting = True
+            except Exception:
+                pass
+            try:
+                tray.Visible = False
+                tray.Dispose()
+            except Exception:
+                pass
+            try:
+                menu.Dispose()
+            except Exception:
+                pass
+            try:
+                window.destroy()
+            except Exception:
+                try:
+                    getattr(window, "native", None).Close()
+                except Exception:
+                    pass
+
+        quit_item.Click += quit_app
+        menu.Items.Add(open_item)
+        menu.Items.Add(ToolStripSeparator())
+        menu.Items.Add(quit_item)
+        tray.ContextMenuStrip = menu
+        tray.DoubleClick += restore
+        tray.Visible = True
+
+        # Keep managed objects alive for the whole GUI lifetime.
+        window._ld_tray = tray
+        window._ld_tray_menu = menu
+        window._ld_tray_icon = icon
+
+        def on_closing():
+            if getattr(window, "_ld_quitting", False):
+                return True
+            try:
+                window.hide()
+                tray.ShowBalloonTip(1500, "LinkDrop", "已最小化到托盘，后台继续同步", ToolTipIcon.Info)
+            except Exception:
+                try:
+                    window.hide()
+                except Exception:
+                    pass
+            return False
+
+        window.events.closing += on_closing
+
+        def show_from_second_launch():
+            restore()
+
+        global SHOW_WINDOW_HOOK
+        SHOW_WINDOW_HOOK = show_from_second_launch
+        log("系统托盘已启用：关闭窗口后仍在后台同步")
+    except Exception as e:
+        log(f"系统托盘不可用（{type(e).__name__}: {e}），关闭窗口将退出")
+
+
 def open_window():
     """打开独立应用窗口：优先原生窗口，其次浏览器应用模式，最后普通浏览器"""
     url = f"http://127.0.0.1:{PORT}"
@@ -2092,7 +2227,7 @@ def open_window():
         log("使用原生窗口（pywebview）")
         # 允许下载：右键"另存为"时弹出系统保存对话框
         webview.settings["ALLOW_DOWNLOADS"] = True
-        webview.create_window(
+        window = webview.create_window(
             "LinkDrop",
             url,
             width=460,
@@ -2100,7 +2235,10 @@ def open_window():
             min_size=(420, 560),
             js_api=DesktopApi(),
         )
-        webview.start()
+        window._ld_quitting = False
+        webview.start(_install_tray, window)
+        global SHOW_WINDOW_HOOK
+        SHOW_WINDOW_HOOK = None
         log("窗口已关闭，程序退出")
         return
     except Exception as e:
@@ -2154,6 +2292,8 @@ if __name__ == "__main__":
                 "LinkDrop已经在运行了。\n\n"
                 "请直接使用已经打开的那个窗口；如果没看到窗口，请在任务栏或任务管理器里查找。"
             )
+        elif detail.startswith("已有实例在运行") and "已唤起" in detail:
+            log("已唤起正在运行的 LinkDrop 窗口，本实例退出")
         else:
             show_error(
                 f"服务启动失败，端口 {PORT} 无法监听。\n"

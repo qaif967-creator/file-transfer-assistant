@@ -207,7 +207,7 @@ public class PeerNodeEngine {
         this.boundPort = hs.getPort();
         running = true;
         netExecutor = Executors.newCachedThreadPool(daemonFactory("ld-net"));
-        fileExecutor = Executors.newSingleThreadExecutor(daemonFactory("ld-file-dl"));
+        fileExecutor = Executors.newFixedThreadPool(2, daemonFactory("ld-file-dl"));
         fileHighExecutor = Executors.newSingleThreadExecutor(daemonFactory("ld-file-urgent"));
         scheduler = Executors.newScheduledThreadPool(2, daemonFactory("ld-sched"));
 
@@ -222,6 +222,9 @@ public class PeerNodeEngine {
             @Override public void run() { safeRetryWaitingTick(); }
         }, 2, 1, TimeUnit.SECONDS);
         if (udpEnabled) startUdp();
+        // v1.7.2: on every app launch, quietly resume the newest missing files that were
+        // left behind by older builds (e.g. stuck waiting_peer after a restart).
+        scheduleRecentMissingFiles(10);
         return boundPort;
     }
 
@@ -659,6 +662,11 @@ public class PeerNodeEngine {
                     p.lastSeenMs = System.currentTimeMillis();
                     boolean isNew = fromId.length() > 0 && peers.get("id:" + fromId) == null;
                     registerPeer(p);
+                    enqueueNetTask(new Runnable() {
+                        @Override public void run() {
+                            try { retryWaitingFilesNow(); } catch (Exception ignored) { }
+                        }
+                    });
                     if (isNew) {
                         final PeerInfo np = p;
                         enqueueNetTask(new Runnable() { @Override public void run() { try { pullAndPushWithPeer(np); } catch (Exception ignored) {} } });
@@ -971,9 +979,19 @@ public class PeerNodeEngine {
         p.port = port;
         p.name = fromIp;
         p.platform = platform;
-        p.lastSeenMs = System.currentTimeMillis();
-        boolean isNew = peers.get("id:" + senderNodeId) == null;
+        long now = System.currentTimeMillis();
+        p.lastSeenMs = now;
+        PeerInfo old = peers.get("id:" + senderNodeId);
+        boolean cameOnline = old == null || old.lastSeenMs <= 0 || (now - old.lastSeenMs > PEER_HEARTBEAT_TTL_MS);
+        boolean isNew = old == null;
         registerPeer(p);
+        if (cameOnline) {
+            enqueueNetTask(new Runnable() {
+                @Override public void run() {
+                    try { retryWaitingFilesNow(); } catch (Exception ignored) { }
+                }
+            });
+        }
         if (isNew) {
             broadcastOnlineDevices();
             final PeerInfo np = p;
@@ -1103,7 +1121,9 @@ public class PeerNodeEngine {
             if (!running) return;
             setFileState(fid, mid, "downloading");
             List<PeerInfo> ordered = orderedSourcesFor(msg);
-            int worst = 1;
+            boolean sawUnreachable = false;
+            boolean sawNotFound = false;
+            boolean sawTransferError = false;
             for (PeerInfo p : ordered) {
                 int code = downloadFromPeerCode(p, msg);
                 if (code == 0) {
@@ -1114,11 +1134,20 @@ public class PeerNodeEngine {
                     broadcastFileReady(msg);
                     return;
                 }
-                if (code == 2) worst = 2;
+                if (code == 1) sawUnreachable = true;
+                else if (code == 3) sawNotFound = true;
+                else sawTransferError = true;
             }
-            if (worst == 1) {
+            if (ordered.isEmpty() || (!sawTransferError && !sawNotFound && sawUnreachable)) {
+                // Nobody is reachable right now: this is the only true "wait for the peer" case.
                 setFileState(fid, mid, "waiting_peer");
                 waitingNextCheckMs.put(fid, System.currentTimeMillis() + waitingRetryMs);
+                return;
+            }
+            if (!sawTransferError && sawNotFound) {
+                // A reachable peer answered 401/403/404: the file is genuinely unavailable there.
+                // Do not lie to the user that the device is "not nearby".
+                setFileState(fid, mid, "failed");
                 return;
             }
             if (attempt + 1 < FILE_DOWNLOAD_MAX_RETRIES) {
@@ -1144,7 +1173,7 @@ public class PeerNodeEngine {
         return downloadFromPeerCode(p, msg) == 0;
     }
 
-    /** Returns 0 success, 1 unavailable/offline/404, 2 transfer error (reachable but failed/truncated). */
+    /** Returns 0 success, 1 unreachable, 2 transfer error, 3 reachable but file missing/unauthorized. */
     private int downloadFromPeerCode(PeerInfo p, Map<String, Object> msg) {
         String sn = safeFileName(LdJson.str(msg, "saved_name", ""));
         String fid = LdJson.str(msg, "file_id", sn);
@@ -1162,6 +1191,14 @@ public class PeerNodeEngine {
         File part = new File(dir, sn + "." + fid.substring(0, Math.min(8, fid.length())) + ".part");
         long existing = part.isFile() ? part.length() : 0L;
         if (expected > 0 && existing > expected) { part.delete(); existing = 0L; }
+        if (expected > 0 && existing == expected) {
+            if (dest.exists() && !dest.delete()) return 2;
+            if (!part.renameTo(dest)) return 2;
+            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+            setFileState(fid, msgId, "local_ready");
+            adapter.onFileReady(fid, sn, dest, dest.length());
+            return 0;
+        }
 
         java.net.Socket sock = null;
         OutputStream out = null;
@@ -1172,7 +1209,7 @@ public class PeerNodeEngine {
             } catch (Exception connErr) {
                 return 1; // peer offline / unreachable
             }
-            sock.setSoTimeout(60000);
+            sock.setSoTimeout(15000);
             sock.setTcpNoDelay(true);
             StringBuilder req = new StringBuilder();
             req.append("GET /files/").append(NodeUtil.urlEncode(sn)).append(" HTTP/1.1\r\n");
@@ -1198,7 +1235,18 @@ public class PeerNodeEngine {
                 int c = line.indexOf(':');
                 if (c > 0) rh.put(line.substring(0, c).trim().toLowerCase(Locale.ROOT), line.substring(c + 1).trim());
             }
-            if (status == 404 || status == 401 || status == 403) return 1;
+            if (status == 416) {
+                if (existing > 0 && expected > 0 && existing == expected) {
+                    if (dest.exists() && !dest.delete()) return 2;
+                    if (!part.renameTo(dest)) return 2;
+                    store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+                    setFileState(fid, msgId, "local_ready");
+                    adapter.onFileReady(fid, sn, dest, dest.length());
+                    return 0;
+                }
+                return 2;
+            }
+            if (status == 401 || status == 403 || status == 404) return 3;
             if (status != 200 && status != 206) return 2;
 
             long bodyToRead = 0L;
@@ -1345,6 +1393,43 @@ public class PeerNodeEngine {
                 }
             }
         }
+    }
+
+    /** Peer just came online: retry every waiting file immediately instead of waiting for the 20s timer. */
+    public void retryWaitingFilesNow() {        if (!running) return;
+        List<Map<String, Object>> todo = new ArrayList<Map<String, Object>>();
+        for (Map<String, Object> m : store.listMessages()) {
+            String type = LdJson.str(m, "type", "text");
+            String sn = LdJson.str(m, "saved_name", "");
+            if ("text".equals(type) || sn.length() == 0) continue;
+            String fid = LdJson.str(m, "file_id", sn);
+            String st = fileStates.get(fid);
+            if ("waiting_peer".equals(st) || "queued".equals(st)) {
+                waitingNextCheckMs.remove(fid);
+                todo.add(m);
+            }
+        }
+        if (!todo.isEmpty()) scheduleAutoFetchForFiles(todo);
+    }
+
+    /** Resume only the newest N missing file messages, so old backlog never becomes a download storm. */
+    public void scheduleRecentMissingFiles(int limit) {
+        if (limit <= 0) return;
+        List<Map<String, Object>> all = store.listMessages();
+        List<Map<String, Object>> recent = new ArrayList<Map<String, Object>>();
+        for (int i = all.size() - 1; i >= 0 && recent.size() < limit; i--) {
+            Map<String, Object> m = all.get(i);
+            String type = LdJson.str(m, "type", "text");
+            String sn = LdJson.str(m, "saved_name", "");
+            if ("text".equals(type) || sn.length() == 0) continue;
+            long expected = LdJson.lng(m, "size", 0L);
+            File local = adapter.localFile(sn);
+            if (local != null && local.isFile() && (expected <= 0 || local.length() == expected)) {
+                continue;
+            }
+            recent.add(m);
+        }
+        if (!recent.isEmpty()) scheduleAutoFetchForFiles(recent);
     }
 
     private void broadcastFileReady(Map<String, Object> msg) {

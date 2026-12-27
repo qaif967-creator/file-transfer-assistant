@@ -1,7 +1,7 @@
 {
-  "version": "1.7.1",
-  "prd_version": "3.1.0",
-  "updated_at": 1798351682498,
+  "version": "1.7.2",
+  "prd_version": "3.2.0",
+  "updated_at": 1798356360579,
   "tasks": [
     {
       "id": "T-001",
@@ -2666,6 +2666,271 @@
           "at": 1798350808707,
           "chars": 4300,
           "sha256": "4c4e8550de884256"
+        }
+      ]
+    },
+    {
+      "id": "T-012",
+      "title": "v1.7.2 文件传输回归秒到直存：安卓原生单一下载器写公共目录、去状态噪音、401/404 误判修复、上线即补与电脑托盘常驻",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-07",
+        "R-08",
+        "R-11"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-15",
+        "AC-16",
+        "AC-21"
+      ],
+      "depends_on": [
+        "T-011"
+      ],
+      "read_first_files": [
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/app/PublicStore.java",
+        "web/app.js",
+        "app.py",
+        "tests/test_file_transfer.py"
+      ],
+      "allowed_files": [
+        "android/AndroidManifest.xml",
+        "android/src/com/filetransfer/app/PublicStore.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "web/app.js",
+        "app.py",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "tests/test_v172.py",
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "tests/_runner.py",
+        "docs/prd/*.md",
+        "docs/prd/00_manifest.json",
+        "docs/tasks/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T012_java_401_404_never_reports_waiting_peer",
+            "T012_java_retries_waiting_file_when_peer_comes_online"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T012_java_single_native_downloader_static"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_v172.py",
+          "names": [
+            "T012_e2e_android_native_single_downloader_and_no_noise",
+            "T012_e2e_waiting_peer_stays_visually_clean"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_v172.py",
+          "names": [
+            "T012_static_public_export_and_single_downloader"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T008_e2e_file_status_hints_render_and_no_console_errors"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_android_runtime.py",
+          "names": [
+            "T007_manifest_version_41_and_permissions_and_service"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_versions_aligned_1_7_0",
+            "T010_spec_hiddenimports_and_web_datas",
+            "T010_test_matrix_all_covered"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_exe_built_contains_web_and_starts_serves_chat",
+            "T010_apk_built_signed_cert_match_version_41_contains_assets_web"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "按用户确认方案修复“越改越难用/发不出去”：①新增 PublicStore，Java 节点下载完成后立即用 MediaStore 原子写入 Pictures/LinkDrop 或 Download/LinkDrop，onFileReady 不再空实现；②网页 maybeAutoReceive 在安卓上停用，只保留 Java 原生单一下载器，消除两套下载器抢进度导致的卡 97%；③401/403/404 改为 code=3 明确“文件不可用”，不再误报“源设备不在附近”；后台下载线程池改 2 并发、读超时 15s、补 416/已完整 .part 的原子收尾；④收到 peer push/心跳上线立即 retryWaitingFilesNow，App 启动自动补拉最近 10 个缺失文件；⑤UI 去掉接收中/不在附近/已存本地/已存相册全部小字与普通文件进度条，只有 failed 显示一条重试；⑥未就绪文件点击改走 Android.requestFile 原生队列，完成后 file_ready 自动打开；⑦Windows 关窗最小化到系统托盘（NotifyIcon），后台继续同步，二次启动唤起已隐藏窗口；⑧首启引导忽略电池优化；⑨版本统一 1.7.2 / versionCode 43，PRD 升 3.2.0。",
+      "changed_files": [
+        "android/AndroidManifest.xml",
+        "android/src/com/filetransfer/app/PublicStore.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "web/app.js",
+        "app.py",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "tests/test_v172.py",
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "docs/prd/00_INDEX.md",
+        "docs/prd/00_manifest.json",
+        "docs/prd/01_Product_Charter_PRD_Overview.md",
+        "docs/prd/02_Business_Flow_Functional_Spec.md",
+        "docs/prd/03_Page_Interaction_DualPlatform_Spec.md",
+        "docs/prd/04_Tech_Architecture_Stack.md",
+        "docs/prd/05_Data_API_Tool_Contracts.md",
+        "docs/prd/06_Security_Risk_Control_Fallback.md",
+        "docs/prd/07_Acceptance_Spec_RedLines.md"
+      ],
+      "impact_check": "关联模块影响检查：/api/upload 与消息字段未变；Windows/Java 文件状态枚举与 /api/file_states 契约未变，仅错误归类和重试策略调整；test_file_transfer 全部 T006 12 项通过（含 Range 续传、多源回退、优先级、去重）；test_ui_e2e 7 项通过（含设备圈/看图/搜索）；PublicStore 复用 MainActivity 的 filetransfer/received_map 映射，旧版已下载的私有文件在点击时也能补导出；桌面真实 history.json 与用户文件未触碰；网页普通文件不再显示进度，>200MB 超大文件仍保留最小反馈，未删除任何用户数据。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "python -X utf8 tests/test_v172.py ; test_file_transfer.py ; test_ui_e2e.py ; test_android_runtime.py ; test_release_artifacts.py（含 PublicStore DEX 核验）",
+          "at": 1798356411300,
+          "exit_code": 0,
+          "passed": 34,
+          "failed": 0,
+          "total": 34,
+          "report_path": "docs/tasks/reports/T-012/task_final.json",
+          "report_sha256": "5671a8fe40f192851fac27b43bbe76cbbe958b406eea07e87c6cd767ae575d5f"
+        },
+        {
+          "kind": "related",
+          "command": "python -X utf8 任务测试5文件+关联7文件合并真实 JSON 报告",
+          "at": 1798356411403,
+          "exit_code": 0,
+          "passed": 99,
+          "failed": 0,
+          "total": 99,
+          "report_path": "docs/tasks/reports/T-012/related_final.json",
+          "report_sha256": "ad4e2abd58f4f25a9f59b407335cc025b55a73737a4dc17f3a3505d143a71156"
+        },
+        {
+          "kind": "full_regression",
+          "command": "python -X utf8 全部 12 个测试文件分批实跑并合并真实 JSON 报告（含 PublicStore DEX 核验）",
+          "at": 1798356411515,
+          "exit_code": 0,
+          "passed": 99,
+          "failed": 0,
+          "total": 99,
+          "report_path": "docs/tasks/reports/T-012/full_regression_final.json",
+          "report_sha256": "dc8a1b21b708fe63ff7d9d12d3eb5ef62c99cd6454468538243957bd554a7363"
+        }
+      ],
+      "evidence": [
+        "docs/tasks/reports/T-012/task_final.json",
+        "docs/tasks/reports/T-012/related_final.json",
+        "docs/tasks/reports/T-012/full_regression_final.json",
+        "dist/LinkDrop_v1.7.2_Windows.exe 与 dist/LinkDrop_v1.7.2_Android.apk（证书与 v1.6.7 一致，versionCode=43）"
+      ],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798355515538,
+          "by": "ai",
+          "note": "用户反馈 v1.7.1 文件传输卡 97%/假“源设备不在附近”，确认 v1.7.2 方案后建任务；PRD 同步升 3.2.0"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798355515548,
+          "by": "ai",
+          "note": "开始开发（已阅读 PeerNodeEngine/AndroidNodeRuntime/MainActivity/app.js 与文件传输测试）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798355515558,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段（补录账本，如实记录当前进度）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798356360579,
+          "by": "ai",
+          "note": "task(34/34)、related(99/99)、full_regression(99/99) 真实测试全过，报告 SHA-256 已登记，待用户真机验收"
+        }
+      ],
+      "created_at": 1798355515538,
+      "updated_at": 1798356411537,
+      "read_log": [
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798355515538,
+          "chars": 73469,
+          "sha256": "ec15c2f464e2fff9"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798355515539,
+          "chars": 12231,
+          "sha256": "e14a933e6bb095e1"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/MainActivity.java",
+          "at": 1798355515540,
+          "chars": 129230,
+          "sha256": "8dedaee3f74b1314"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/PublicStore.java",
+          "at": 1798355515541,
+          "chars": 10630,
+          "sha256": "f844833b9dfd9f16"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798355515542,
+          "chars": 206444,
+          "sha256": "c48e15727cb07e0d"
+        },
+        {
+          "file": "app.py",
+          "at": 1798355515543,
+          "chars": 77043,
+          "sha256": "028bc0625f0a3da6"
+        },
+        {
+          "file": "tests/test_file_transfer.py",
+          "at": 1798355515544,
+          "chars": 28793,
+          "sha256": "e6b358638212ae5b"
         }
       ]
     }

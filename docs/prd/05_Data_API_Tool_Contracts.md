@@ -1,5 +1,5 @@
 ---
-prd_version: "3.1.0"
+prd_version: "3.2.0"
 book: "05"
 title: "存储、接口与协议契约"
 status: "Frozen"
@@ -101,6 +101,7 @@ status: "Frozen"
 | `POST /api/delete_batch` | JSON `{ids:[...]}` | `{status:"ok", deleted:int}` | 200 | 批量加墓碑 |
 | `DELETE /api/clear` | 本机操作 | `{status:"ok"}` | 200 | 清空本机并广播墓碑（不删本地文件） |
 | `GET/POST/DELETE /api/background` | 沿用现有契约（POST multipart `file` ≤20MB，超限 400 `FILE_TOO_LARGE`） | 背景 JPEG 或 `{status:"ok", v}` | 200 / 404 / 400 | 响应头含 `X-BG-Version` 与 JSON `bg_v` |
+| `POST /api/show_window` | 本机第二次启动时 POST 空 JSON | `{ok: true}` | 200 | 仅回环调用；把已最小化到托盘的窗口唤回前台 |
 
 ### 4.2 节点间同步与配对接口（跨机访问须带圈密钥凭证）
 
@@ -125,8 +126,8 @@ status: "Frozen"
 | `"text"` / `"image"` / `"file"`（单条消息对象） | 完整消息字段 | 本机发送或对端同步入库 | 按 `id` 去重后追加；若 `type` 为文件/图片且本机 `file_states` 非 `local_ready` 显示进度并触发本机自动拉取 |
 | `online_devices` | `devices: [{device_id, device_name, device_type, ip}]` | 对等节点上线/离线变化时 | 更新顶栏在线台数与设备弹窗列表 |
 | `sync_batch` | `msgs: [...], tombstones: [...]` | 批量对账补入多条时 | 批量合并去重并按 `(lamport, id)` 排序刷新，保持底部贴底（若原本在底部） |
-| `file_ready` | `id: "<msg_id>", file_id: "<file_id>", size: n` | 后台文件下载落盘完成 | 清除进度条并刷新该气泡文件/图片引用 |
-| `recv_progress` | `id: "<msg_id>", pct: 0~100` | 后台文件下载每变化 5% 或完成时 | 更新进度条宽度 |
+| `file_ready` | `id: "<msg_id>", file_id: "<file_id>", size: n` | 后台文件下载落盘完成 | 清除进度条并刷新该气泡文件/图片引用；若用户点过未就绪文件则自动打开 |
+| `recv_progress` | `id: "<msg_id>", pct: 0~100` | 后台文件下载每变化 5% 或完成时 | 普通文件忽略不显示；仅 >200MB 超大文件更新最小进度 |
 | `background` | `bg_v: "<version>"` | 其它节点修改了聊天背景 | 调用 `syncBackgroundFromServer()` 拉取并应用 |
 | `star` | `id`, `starred` | 收藏状态同步更新 | 更新本地星标显示 |
 | `clear` | 无 | 收到清空墓碑同步 | 清空当前聊天列表 DOM |

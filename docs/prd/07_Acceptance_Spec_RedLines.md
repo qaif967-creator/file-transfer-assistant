@@ -1,5 +1,5 @@
 ---
-prd_version: "3.1.0"
+prd_version: "3.2.0"
 book: "07"
 title: "验收标准与红线"
 status: "Frozen"
