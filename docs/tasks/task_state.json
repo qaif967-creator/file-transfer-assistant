@@ -1,7 +1,7 @@
 {
   "version": "1.7.4",
   "prd_version": "3.2.0",
-  "updated_at": 1798470818128,
+  "updated_at": 1798471340815,
   "tasks": [
     {
       "id": "T-001",
@@ -3110,7 +3110,7 @@
           ]
         }
       ],
-      "status": "待验收",
+      "status": "已完成",
       "change_summary": "v1.7.4：①一次配对永久记住——PC /api/pair 成功后把手机 IP/端口存为 seed，任何认证过的 push/pull/beacon 也持久化对方地址；Java joinByInvite/joinByCode 带 node_id/port/name/platform，registerPeer 对真实节点 rememberSeed；新增 kickSync + onResume 立即重连 + BootReceiver 开机自启；网页 onResume 非安卓端调 /api/sync/reconcile，设备圈面板新增「已配对」行。②品牌视觉：双滴图标全套（ICO 16-256、安卓 legacy/adaptive/monochrome、SVG 源、apple-touch-icon），--green #07C160→#0B8F5A、--self #95EC69→#9EEBC9，.dev-save 纯黑改品牌绿，apple-touch-icon 由打包 PNG 提供（PC FileResponse / Java openWebAsset）。③版本统一 1.7.4 / versionCode 45，重打 EXE/APK（证书与旧版一致）。 ④验收前修复：长按文字无震动——enterTextSelect 入口补 haptic()（覆盖主界面/搜索/收藏三处，复用 500ms 防抖与原生震动桥），新增真浏览器 E2E T008_e2e_longpress_text_vibrates_once_on_mobile（安卓 UA+触摸+假原生桥数震动次数：长按文字恰好 1 次、选字态内不重复、防抖内不连震、图片长按对照 1 次）。",
       "changed_files": [
         "android/AndroidManifest.xml",
@@ -3449,9 +3449,9 @@
         }
       ],
       "blocker_note": "",
-      "user_approved": false,
-      "user_approved_at": null,
-      "user_approval_note": "",
+      "user_approved": true,
+      "user_approved_at": 1798471340811,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
       "history": [
         {
           "from": "",
@@ -3501,6 +3501,13 @@
           "at": 1798411281164,
           "by": "ai",
           "note": "EXE/APK 重打并产物核验通过，截图证据已登记"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340811,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
         }
       ],
       "created_at": 1798409463981,
@@ -3557,7 +3564,7 @@
           ]
         }
       ],
-      "status": "待验收",
+      "status": "已完成",
       "change_summary": "真机反馈电脑向手机发文件全部「接收失败」，定位并修复三个根因：①NodeUtil.urlEncode 用表单编码把空格变 +，电脑按字面 + 找文件返回 404→手机标 failed；实测同文件 + 编码 404、%20 编码 200，所有失败文件名都含空格。改为路径安全的百分号编码（空格→%20、+→%2B），下载请求与 Content-Disposition 两处共用均正确。②旧版残留「消息在库但无下载状态」的文件永远不会被补下载——retryWaitingFiles/retryWaitingFilesNow 新增 statelessMissingFiles 扫描，调度后即有状态不会重复。③已标 failed 的文件按 RISK-03 等手动点，升级也不自救——start() 增加版本门控一次性抢救：node_config.last_app_version 与当前版本不同时把 failed 重置为 queued 自动重试一次，同版本内 RISK-03 保持不变。APK 已用修复后代码重签（证书 b2dc7816 不变，versionCode 45）。",
       "changed_files": [
         "android/src/com/filetransfer/node/NodeUtil.java",
@@ -3729,9 +3736,9 @@
       ],
       "evidence": [],
       "blocker_note": "",
-      "user_approved": false,
-      "user_approved_at": null,
-      "user_approval_note": "",
+      "user_approved": true,
+      "user_approved_at": 1798471340812,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
       "history": [
         {
           "from": "",
@@ -3760,6 +3767,13 @@
           "at": 1798450533916,
           "by": "ai",
           "note": "全量回归 0 失败，修复版 APK 重签并产物核验通过"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340812,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
         }
       ],
       "created_at": 1798446640144,
@@ -3853,7 +3867,7 @@
           ]
         }
       ],
-      "status": "待验收",
+      "status": "已完成",
       "change_summary": "用户连否两稿后重定方向为「投递动作感」，出三版候选并做成定夺页（每版含 1024 主图 / 安卓自适应圆底 / 与微信同框桌面示意 / 16px+32px 放大 14 倍像素网格 / 浅深底 128→16 阶梯），用户选定 B「投递入位」。因网页版 Gemini 连续两轮拒答（回复『我只是一个文本 AI，在这方面没法帮到你』、且把 web/app.js 等 5 个文件以超体积为由跳过），本轮几何与生成器由本地代理自写：tools/build_icons.py 重写为参数化几何 + SVG <mask> 精确挖缝（放弃 even-odd 外扩，实测会自交出乱块）+ ASCII 点阵与数值双自检（元素数、连通块、最小笔画、元素间隙、标记最远角、占画比、16px 像素当量、中心行/列 run-length）。定稿 V2 几何=左上纸白箭头斜 45°俯冲 + 右下薄荷直角端口（L 形，粗 160），外圆角 228/1024，配色沿用竹青 #0B8F5A + 薄荷 #9EEBC9 + 纸白，无渐变/滤镜/投影/3D。全套产物已重写并核对：assets/icon 三个 SVG、android/res/mipmap-{m,h,xh,xxh,xxxh}dpi ic_launcher.png（48/72/96/144/192）、同目录 ic_launcher_foreground.png 与 ic_launcher_monochrome.png（108/162/216/324/432）、drawable/ic_launcher_bg.xml（竹青衬底）、mipmap-anydpi-v26/ic_launcher.xml（background/foreground/monochrome 三层）、app_icon.ico（16/24/32/48/64/128/256 七帧）、web/apple-touch-icon.png（180，index.html 的 favicon 与 apple-touch 都指它）。版本号保持 1.7.4 / versionCode 45。",
       "changed_files": [
         "android/res/mipmap-hdpi/ic_launcher.png",
@@ -4151,9 +4165,9 @@
         }
       ],
       "blocker_note": "",
-      "user_approved": false,
-      "user_approved_at": null,
-      "user_approval_note": "待用户：① 桌面看 Windows 托盘 16px 新图；② 浏览器标签页 16px 新图；③ 手机覆盖装新 APK 后真机看「后台下载时卡片内的进度条 + 实时速度」",
+      "user_approved": true,
+      "user_approved_at": 1798471340813,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
       "history": [
         {
           "from": "",
@@ -4224,6 +4238,13 @@
           "at": 1798470818127,
           "by": "ai",
           "note": "test_icon_assets 14 用例、test_ui_e2e 10 用例、test_release_artifacts、tools/verify_icon_assets.py 47 项、tools/verify_tray_icon.py（.NET 取 16 帧 256/256 全等简化版、24/32 保持定稿）全 PASS；16px 出货终检图与逐格点阵进证据目录"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340813,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
         }
       ],
       "created_at": 1798452041358,
@@ -4288,7 +4309,7 @@
           ]
         }
       ],
-      "status": "待验收",
+      "status": "已完成",
       "change_summary": "用户反馈手机后台收文件时前台「什么都没有，只能干等」。根因不是没广播，而是 v1.7.2 在 web/app.js 里加了 AUTO_LIMIT=200MB 闸门，普通文件的 recv_progress 直接被 return 掉，且广播里只有 pct 没有速度。本轮按 Gemini 分四段出方案、本地审核落盘：①Java 下载循环改为只累计本次连接新写字节的 250ms 瞬时采样 + 时间感知 EWMA（τ=0.8s，采样间隔 ≥2s 直接覆盖重置），广播新增 bytesPerSec，节流四规则（首帧必发 / 100% 只发一次 / 5% 跳变最快 100ms / 心跳 300ms）；②peer_sync.py 同一套算法（time.monotonic + math.exp，无新线程无第三方库），循环内不发 pct=100，交由既有收尾帧；③前端拆掉 200MB 闸门，任意大小都显示 .recv-progress > .recv-bar(.recv-fill) + .recv-meta，小字「48% · 3.2 MB/s」（≥1MB/s 一位小数、≥1KB/s 取整、再小 B/s），bytesPerSec 缺失或为 0 只显示百分比，大小未知走 .is-indeterminate 滑动态不假装停在 0%，条宽跟卡片、小字固定 16px 行高 + tabular-nums 防抖动；④按 Gemini 审稿修正三处：file_state 非 downloading 必须先 recvClear（否则失败卡片冻着一条永不动的条）、startReceive 改走 recvBarStart 不再打回 0%、recvHasKnownSize 只接受数字与非空十进制串。AndroidNodeRuntime.onProgress 按建议维持空实现。版本保持 1.7.4 / versionCode 45。",
       "changed_files": [
         "android/src/com/filetransfer/node/PeerNodeEngine.java",
@@ -4601,9 +4622,9 @@
         }
       ],
       "blocker_note": "",
-      "user_approved": false,
-      "user_approved_at": null,
-      "user_approval_note": "待用户：① 桌面看 Windows 托盘 16px 新图；② 浏览器标签页 16px 新图；③ 手机覆盖装新 APK 后真机看「后台下载时卡片内的进度条 + 实时速度」",
+      "user_approved": true,
+      "user_approved_at": 1798471340814,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
       "history": [
         {
           "from": "",
@@ -4653,6 +4674,13 @@
           "at": 1798470818127,
           "by": "ai",
           "note": "真浏览器量到条 162×3px 且在卡内、左右与卡片内容对齐、55% 已填 89px、375px 无横向溢出、JS 报错 0"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340814,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
         }
       ],
       "created_at": 1798452041358,

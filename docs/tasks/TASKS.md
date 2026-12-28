@@ -178,7 +178,7 @@
 ## v1.7.4 任务详情
 
 ### T-013 v1.7.4 一次配对永久记住自动重连 + 双滴品牌图标与品牌绿替换
-- 当前状态：待验收（user_approved=False）
+- 当前状态：已完成（user_approved=True，用户回复「欧克」验收）
 - 关联需求：R-09, R-11, R-01；AC：AC-17, AC-18, AC-21, AC-22, AC-01, AC-02
 - 改前必读：web/app.css, web/app.js, web/index.html, app.py, android/AndroidManifest.xml, tools/build_icons.py
 - 修改说明：v1.7.4：①一次配对永久记住——PC /api/pair 成功后把手机 IP/端口存为 seed，任何认证过的 push/pull/beacon 也持久化对方地址；Java joinByInvite/joinByCode 带 node_id/port/name/platform，registerPeer 对真实节点 rememberSeed；新增 kickSync + onResume 立即重连 + BootReceiver 开机自启；网页 onResume 非安卓端调 /api/sync/reconcile，设备圈面板新增「已配对」行。②品牌视觉：双滴图标全套（ICO 16-256、安卓 legacy/adaptive/monochrome、SVG 源、apple-touch-icon），--green #07C160→#0B8F5A、--self #95EC69→#9EEBC9，.dev-save 纯黑改品牌绿，apple-touch-icon 由打包 PNG 提供（PC FileResponse / Java openWebAsset）。③版本统一 1.7.4 / versionCode 45，重打 EXE/APK（证书与旧版一致）。
@@ -196,7 +196,7 @@
 ## v1.7.4 接收失败修复详情
 
 ### T-014 v1.7.4 修复手机接收失败：文件名空格编码 404 + 旧版残留无状态文件不补下载 + 升级一次性抢救 failed
-- 当前状态：开发中（user_approved=False）
+- 当前状态：已完成（user_approved=True，用户回复「欧克」验收）
 - 关联需求：R-07, R-08
 - 改前必读：android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerNodeEngine.java, app.py, tests/test_file_transfer.py
 - 修改说明：真机排查定位三个根因并修复：①NodeUtil.urlEncode 用表单编码把空格变 +，服务端按字面 + 找文件 404→failed（所有含空格文件名必失败，实测 + 编码 404 / %20 编码 200）——改为百分号编码（空格→%20，+→%2B），下载路径与 Content-Disposition 两处共用均正确；②旧版残留"在库但无下载状态"的文件从不被补下载——retryWaitingFiles/retryWaitingFilesNow 增加 statelessMissingFiles 扫描（在库、无状态、本地不存在），调度后即有状态不会重复；③已标 failed 的文件按 RISK-03 等手动点，升级修复版也不自救——start() 增加版本门控一次性抢救：node_config.last_app_version 与当前版本不同时把 failed 重置为 queued 自动重试一次，同版本内 RISK-03 不变。
@@ -205,7 +205,7 @@
   - [integration] `tests/test_file_transfer.py`：T014_java_orphan_and_space_plus_filename_auto_fetch, T014_java_upgrade_rescues_failed_files_once
 
 ### T-015 v1.7.4 品牌图标第三轮定稿：B「投递入位」（纸白箭头斜射进薄荷直角端口）
-- 当前状态：待验收（user_approved=False）
+- 当前状态：已完成（user_approved=True，用户回复「欧克」验收）
 - 关联需求：R-01
 - 改前必读：tools/build_icons.py, web/app.css, web/index.html
 - 修改说明：前两稿（双滴、榫卯直递）被用户整稿否决，根因是「两个对称同尺寸元素夹一条缝」读起来像标点不像投递。第三轮改做投递动作感，出三版非对称候选并做单文件定夺页，用户选定 B「投递入位」：左上纸白箭头斜 45° 射入右下薄荷 L 形端口。配色沿用竹青 #0B8F5A + 薄荷 #9EEBC9 + 纸白，扁平无渐变/投影/3D，外圆角 228/1024。第四轮按视觉审稿（Gemini 看图 + 本地逐像素复核）做 C 方案：32px 及以上保持定稿，只为 16px 另出像素对齐简化版——`tools/build_icons.py` 在 64 网格上作画（1 设计格 = 4 像素），斜箭头拉直成垂直下落的箭头（箭杆 3 格粗、箭头三层阶梯收口），薄荷端口竖臂/横臂各 3 格，最近邻缩到 16/32、全程不做抗锯齿；`app_icon.ico` 改为混帧写出（16 帧 = 简化版，24/32/48/64/128/256 仍是定稿大图）；打通标签页链路：`web/favicon-16.png`、`web/favicon-16@2x.png`、`index.html` 三条 link、PC 端 `/favicon-16.png` `/favicon-16@2x.png` `/favicon.ico` 路由 + 免群组密钥白名单、手机端 `PeerHttpServer` 同名路由与免密钥、`AndroidNodeRuntime.openWebAsset` 放行这两个文件名、spec `datas += [('app_icon.ico','web')]`。托盘改为优先读 `app_icon.ico` 并按 `SystemInformation.SmallIconSize` 点帧（.NET `Icon(path)` 不带尺寸会返回 32×32、交给 Windows 缩到 16 就又糊回老样子）；同时 `app_icon.ico` 必须写成 32 位 BMP/DIB 帧（`bitmap_format='bmp'`），Pillow 默认 PNG 压缩帧会被 GDI+ 解成乱码像素（实测 .NET 取 16 帧 256 色、与简化版相同 0/256，改 DIB 后 4 色、256/256 全等）；否则 `Icon.ExtractAssociatedIcon` 只给 32×32 再被 Windows 缩回糊图，C 方案等于白做。另修 `tools/render_icon_review.py` 的自适应图标预览画法（背景层铺满 + `putalpha` 再裁圆）：旧画法把带透明圆角的方图直接裁圆，圆内方外透出页面深色底，看着像图标自带一圈深炭灰厚轮廓，实测假暗色占圆内 16.56% → 修复后 0.00%，图标本体未改。
@@ -217,7 +217,7 @@
 - 测试报告：docs/tasks/reports/T-015/（task 14/0 + task 1/0、related 1/0、reg_* 14 份共 124/0）
 - 证据：docs/tasks/evidence/T-015/icon_final_v2.html（定稿全场景）、icon_variants.png（三版并排自检）、icon_review_decision.html（定夺页）、review_page_check.json（真浏览器量图 22 张全渲染）、icon_tiny_16.png（16px 简化版放大）、icon_tiny_16_ship.png（出货终检：像素取自 app_icon.ico/favicon-16.png 真身 + 浅色/深色浏览器标签页实景 + 逐格点阵）、tray_icon_net_check.json（.NET/GDI+ 托盘同款 API 实测 16 帧 256/256 全等简化版）
 ### T-016 v1.7.4 后台下载前台可见：细进度条 + 实时传输速度
-- 当前状态：待验收（user_approved=False）
+- 当前状态：已完成（user_approved=True，用户回复「欧克」验收）
 - 关联需求：R-07
 - 改前必读：android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, web/app.js, web/app.css, peer_sync.py
 - 修改说明：用户反馈手机后台收文件时前台「什么都没有只能等着」。根因不是没广播，而是 v1.7.2 在 web/app.js 里加了 AUTO_LIMIT=200MB 闸门，普通文件的 recv_progress 直接被 return 掉了，而且广播里只有 pct、没有速度。本轮：①Java 下载循环改为「只累计本次连接新写字节」的 250ms 瞬时采样 + 时间感知 EWMA（τ=0.8s，等效近 1~2s 窗口；采样间隔 ≥2s 直接覆盖，避免断流恢复残留假高速），广播新增 bytesPerSec；节流改四规则——首帧必发、100% 只发一次、5% 跳变最快 100ms、心跳兜底 300ms。②Python peer_sync 同一套算法（time.monotonic + math.exp，无线程无第三方库），100% 仍交给原有收尾帧，不重复发。③前端拆掉 200MB 闸门：不分大小都显示 .recv-progress > .recv-bar(.recv-fill) + .recv-meta，小字格式「48% · 3.2 MB/s」（≥1MB/s 一位小数 MB/s，≥1KB/s 取整 KB/s，再小取整 B/s），bytesPerSec 缺失/为 0/非法时只显示百分比；大小未知走 .is-indeterminate 滑动态不假装停在 0%；条宽跟卡片（去掉写死的 238px）、小字固定 16px 行高防气泡抖动、tabular-nums 防数字跳动；recvClear 一并清 .recv-progress/.recv-bar/.recv-meta/.recv-hint。④AndroidNodeRuntime.onProgress 按 Gemini 建议维持空实现（引擎已单通路广播，接上会变成缺速度字段的双路覆盖）。版本号保持 1.7.4 / versionCode 45。

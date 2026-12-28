@@ -6,7 +6,7 @@ r_ids: ["R-01", "R-09", "R-11"]
 
 # LinkDrop v1.7.4 交接文档（唯一需求入口：`docs/prd/00_INDEX.md` 与 `00_manifest.json`）
 
-## 1. 代码进度（T-013 已到「待验收」）
+## 1. 代码进度（T-013 / T-014 / T-015 / T-016 已由用户验收「已完成」）
 
 - **一次配对永久记住 + 自动重连**：
   - PC `app.py /api/pair` 成功后 `_remember_paired_peer()` 把手机 IP/端口存为 seed；任何认证过的 push/pull/beacon 也持久化对方地址（`peer_sync.py NodeConfig.add_seed` 过滤回环、`SyncEngine._register_peer` 自动写 seed）。
