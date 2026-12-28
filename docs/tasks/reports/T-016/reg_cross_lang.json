@@ -1,0 +1,47 @@
+{
+  "tests": [
+    {
+      "name": "T009_cluster_1py_2java_all_converge_ids_and_order",
+      "status": "passed",
+      "duration_s": 7.172
+    },
+    {
+      "name": "T009_cluster_kill_origin_remaining_py_and_java_keep_sync",
+      "status": "passed",
+      "duration_s": 5.922
+    },
+    {
+      "name": "T009_cluster_java_offline_catchup_messages_and_tombstones",
+      "status": "passed",
+      "duration_s": 6.734
+    },
+    {
+      "name": "T009_cluster_java_sends_text_and_file_py_receives_and_downloads",
+      "status": "passed",
+      "duration_s": 3.125
+    },
+    {
+      "name": "T009_cluster_py_sends_file_java_downloads_bytes_exact",
+      "status": "passed",
+      "duration_s": 3.078
+    },
+    {
+      "name": "T009_cluster_multi_source_after_origin_leaves",
+      "status": "passed",
+      "duration_s": 6.891
+    },
+    {
+      "name": "T009_cluster_cross_key_isolation_and_nonloopback_401",
+      "status": "passed",
+      "duration_s": 3.687
+    },
+    {
+      "name": "T009_cluster_star_lww_and_background_converge",
+      "status": "passed",
+      "duration_s": 4.0
+    }
+  ],
+  "passed": 8,
+  "failed": 0,
+  "total": 8
+}

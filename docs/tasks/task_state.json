@@ -4187,12 +4187,285 @@
           ]
         }
       ],
-      "status": "开发中",
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
-      "evidence": [],
+      "status": "待验收",
+      "change_summary": "用户反馈手机后台收文件时前台「什么都没有，只能干等」。根因不是没广播，而是 v1.7.2 在 web/app.js 里加了 AUTO_LIMIT=200MB 闸门，普通文件的 recv_progress 直接被 return 掉，且广播里只有 pct 没有速度。本轮按 Gemini 分四段出方案、本地审核落盘：①Java 下载循环改为只累计本次连接新写字节的 250ms 瞬时采样 + 时间感知 EWMA（τ=0.8s，采样间隔 ≥2s 直接覆盖重置），广播新增 bytesPerSec，节流四规则（首帧必发 / 100% 只发一次 / 5% 跳变最快 100ms / 心跳 300ms）；②peer_sync.py 同一套算法（time.monotonic + math.exp，无新线程无第三方库），循环内不发 pct=100，交由既有收尾帧；③前端拆掉 200MB 闸门，任意大小都显示 .recv-progress > .recv-bar(.recv-fill) + .recv-meta，小字「48% · 3.2 MB/s」（≥1MB/s 一位小数、≥1KB/s 取整、再小 B/s），bytesPerSec 缺失或为 0 只显示百分比，大小未知走 .is-indeterminate 滑动态不假装停在 0%，条宽跟卡片、小字固定 16px 行高 + tabular-nums 防抖动；④按 Gemini 审稿修正三处：file_state 非 downloading 必须先 recvClear（否则失败卡片冻着一条永不动的条）、startReceive 改走 recvBarStart 不再打回 0%、recvHasKnownSize 只接受数字与非空十进制串。AndroidNodeRuntime.onProgress 按建议维持空实现。版本保持 1.7.4 / versionCode 45。",
+      "changed_files": [
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "docs/tasks/TASKS.md",
+        "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/evidence/T-016/download_done_clean.png",
+        "docs/tasks/evidence/T-016/download_mid_1_0ms.png",
+        "docs/tasks/evidence/T-016/download_mid_2_35ms.png",
+        "docs/tasks/evidence/T-016/download_mid_3_51ms.png",
+        "docs/tasks/reports/T-016/full_regression.json",
+        "docs/tasks/reports/T-016/reg_icon_assets.json",
+        "docs/tasks/reports/T-016/reg_pairing.json",
+        "docs/tasks/reports/T-016/reg_release.json",
+        "docs/tasks/reports/T-016/reg_ui_polish.json",
+        "docs/tasks/reports/T-016/reg_v172.json",
+        "docs/tasks/reports/T-016/reg_web_assets.json",
+        "docs/tasks/reports/T-016/related_java_core.json",
+        "docs/tasks/reports/T-016/related_java_transfer.json",
+        "docs/tasks/reports/T-016/related_ui_e2e.json",
+        "docs/tasks/reports/T-016/related_ui_polish.json",
+        "docs/tasks/reports/T-016/related_v172.json",
+        "docs/tasks/reports/T-016/related_web_assets.json",
+        "docs/tasks/reports/T-016/task_e2e_progress.json",
+        "docs/tasks/reports/T-016/task_java_progress.json",
+        "docs/tasks/task_state.json",
+        "docs/tasks/test_matrix.json",
+        "peer_sync.py",
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py",
+        "web/app.css",
+        "web/app.js"
+      ],
+      "impact_check": "关联影响检查：recv_progress 只增键不改 type/id/pct，旧前端+新后端、新前端+旧后端（缺 bytesPerSec）双向兼容；T-014 修的续传 offset 与 failed 自动抢救未动，续传时 pct 从已有字节起算；v1.7.2「无广播时卡片必须干净」约束由 test_v172 4 项继续守住（recvBars=0）；file_state 终态清条只影响进度节点，不改 .file-state-tag 的既有文案逻辑；AUTO_LIMIT 常量删除前已确认无其它引用。本轮新增两个用例：真 Java 节点限速下载断言 pct 单调不减多值 + bytesPerSec 出现正数 + 最终 local_ready 且字节一致；真浏览器量条宽/视口内/未被祖先 overflow 裁掉/fill 递增/小字格式与字号/完成后残留 0/失败后残留 0/卡片压到 150px 条宽跟随/375px 无横向溢出。APK 与 EXE 已用含本改动的代码重打（图标为 T-015 定稿、证书不变）。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 1,
+          "failed": 0,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-016/task_java_progress.json",
+          "report_sha256": "04f96f9953610c0912ff688e96358b5fb4bc4b58039f89696abd6c631cc2cbd6"
+        },
+        {
+          "kind": "task",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 1,
+          "failed": 0,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-016/task_e2e_progress.json",
+          "report_sha256": "12083ef4d1dc64c5db1eb6446d5bf5797980156437e49d3ca0037666c5aca59a"
+        },
+        {
+          "kind": "related",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/related_v172.json",
+          "report_sha256": "8fe3c0edf17c6d81eac407dac17b58c9e7d92b7755032e277d3831e5cbf2c78d"
+        },
+        {
+          "kind": "related",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/related_web_assets.json",
+          "report_sha256": "1de493b20eb4f2e7be482ce897f322af47e31581e7d3352cb292d36f5f191ffe"
+        },
+        {
+          "kind": "related",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/related_ui_polish.json",
+          "report_sha256": "44c2198b02a5c04cc1cf19102ee3be8348b8a9d8f8fca37d03f51316f25801a0"
+        },
+        {
+          "kind": "related",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/related_ui_e2e.json",
+          "report_sha256": "0e69f198db77ce6cc94ee3b74de7d3926c2cdf1a6e7e38eeed3e62634cb08d23"
+        },
+        {
+          "kind": "related",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 15,
+          "failed": 0,
+          "total": 15,
+          "report_path": "docs/tasks/reports/T-016/related_java_transfer.json",
+          "report_sha256": "2774a484072d4782ecc361ebb0732ef7fbc929f25d5a71b889422b95463797a2"
+        },
+        {
+          "kind": "related",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/related_java_core.json",
+          "report_sha256": "530c4ce0dca6c5c826465e6ed49c85f1d84e95085c0e6f82de975f94a8fe10c8"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_icon_assets.json",
+          "report_sha256": "630b68b51a49a34f08e448c75232453c55536b4b1fba1ffc346668400e60ec8a"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_web_assets.json",
+          "report_sha256": "dd125cea56aaaa9a047cc25b2e61df64993f8267daab334fc9297fc3493065eb"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/reg_pairing.json",
+          "report_sha256": "52863930f4d7414163281189814336210cd132a42f9086348b9d0326dc0525db"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/reg_ui_polish.json",
+          "report_sha256": "4cb99ce7e3ae8a6b0997ede1fab2cddb7953d1b0aa66526b20537a6f14bbd135"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/reg_v172.json",
+          "report_sha256": "c4ff94e6ce85e22b0987c13870ab08926f8a4ddae8e8589f3e57e4167e25a6b1"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-016/reg_release.json",
+          "report_sha256": "6baf547d0f223139238ea69881674cf5b298dced1f3123c6cac535820085e89a"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 15,
+          "failed": 0,
+          "total": 15,
+          "report_path": "docs/tasks/reports/T-016/reg_file_transfer.json",
+          "report_sha256": "5976993afc44dfe246e8c15d22bcf1e4219447eda6151cea718eae689afea6ce"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/reg_cross_lang.json",
+          "report_sha256": "506be6a969d5970d1b174d2e53f2e633b33e2a422a9ec5e8ba4acfeca7f0b574"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/reg_win_sync.json",
+          "report_sha256": "cea10c6822d967509849cbb60fe84067e56bcc02ace58d4a2752244f34aa85fd"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-016/reg_win_store.json",
+          "report_sha256": "5b769249efe028f5af24c30474f83be0f416a2c45f880e7aaba438c6f8975adb"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/reg_java_core.json",
+          "report_sha256": "e95a573c1cc32015d2791ba0a9df8d908c1fc9b499e039f4b11704ea417de817"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_java_server.json",
+          "report_sha256": "4878e068d8efd51d1703d695df6cc3fc159cab6702118cdb2133b427cbd58f15"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-016/reg_android_runtime.json",
+          "report_sha256": "7d6e5037eb8164d777a2244585a86fa472720c8304f10e800f53edeeacbbe8b1"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798463609913,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_ui_e2e.json",
+          "report_sha256": "3c43d0fd154f839ce05fe4096c88f987ee3a9dddec83d2ac2e242ca60cbf9d41"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/tasks/evidence/T-016/download_done_clean.png",
+          "sha256": "402db762f3f92eb08850a05138fde1d86cc1a2e5d0b50d1902485679338e850f"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/download_mid_1_0ms.png",
+          "sha256": "6104813dd7a21524ff16514ba09c4fa965a892a7d637fa3ae32f2e1e609507b5"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/download_mid_2_35ms.png",
+          "sha256": "9fdececdcbb8a109d6dd15e162e7ced70b1cb009f878e514b9051131fd8dd613"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/download_mid_3_51ms.png",
+          "sha256": "9051e4407ea010109e88a76dc5a51d7df2d5565aad94235b7c55f7d0f811e869"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/linkdrop-t016-snippets.zip",
+          "sha256": "682796221ff0c9a65cc26a37240992ec8ec8c9d9ff28268fa2df8a60c968d25b"
+        }
+      ],
       "blocker_note": "",
       "user_approved": false,
       "user_approved_at": null,
@@ -4211,10 +4484,24 @@
           "at": 1798461331573,
           "by": "ai",
           "note": "Gemini 分段出方案（Java 下载循环 / Python 下载循环 / 前端渲染 / 测试），本地审核改写并落盘"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798463627716,
+          "by": "ai",
+          "note": "task 2 份 + related 6 份真实报告全过（含失败路径清条与响应式断言），全量回归 14 文件 118 用例 0 失败，证据 5 份（截图/裁片/Gemini 压缩包）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798463627717,
+          "by": "ai",
+          "note": "三类报告登记完毕（累计 175 用例 0 失败），APK/EXE 已用含本改动代码重打（包内 app.js 与仓库逐字节一致、新图标指纹差 0.00），待用户装新 APK 真机看进度条"
         }
       ],
       "created_at": 1798452041358,
-      "updated_at": 1798461331573
+      "updated_at": 1798463627717
     }
   ]
 }

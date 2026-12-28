@@ -3,12 +3,12 @@
     {
       "name": "T015_icon_assets_match_selected_variant",
       "status": "passed",
-      "duration_s": 0.016
+      "duration_s": 0.031
     },
     {
       "name": "T015_icon_android_asset_contract",
       "status": "passed",
-      "duration_s": 0.188
+      "duration_s": 0.157
     },
     {
       "name": "T015_icon_desktop_and_web_assets",
@@ -18,7 +18,7 @@
     {
       "name": "T015_icon_flat_brand_palette_only",
       "status": "passed",
-      "duration_s": 1.281
+      "duration_s": 1.688
     },
     {
       "name": "T015_icon_designed_for_corner_radius",
@@ -28,17 +28,17 @@
     {
       "name": "T015_icon_mark_fits_android_adaptive_safe_circle",
       "status": "passed",
-      "duration_s": 0.829
+      "duration_s": 0.953
     },
     {
       "name": "T015_icon_strokes_and_gaps_survive_16px",
       "status": "passed",
-      "duration_s": 0.843
+      "duration_s": 0.922
     },
     {
       "name": "T015_icon_rendered_16px_frame_stays_legible",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.015
     },
     {
       "name": "T015_icon_evidence_files_present",

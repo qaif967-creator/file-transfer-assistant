@@ -13,17 +13,17 @@
     {
       "name": "T001_node_syntax_check_ok",
       "status": "passed",
-      "duration_s": 0.156
+      "duration_s": 0.14
     },
     {
       "name": "T001_index_html_served_200",
       "status": "passed",
-      "duration_s": 2.407
+      "duration_s": 2.36
     },
     {
       "name": "T001_static_css_js_200_mime",
       "status": "passed",
-      "duration_s": 2.375
+      "duration_s": 2.39
     },
     {
       "name": "T001_static_traversal_404",
@@ -33,12 +33,12 @@
     {
       "name": "T001_missing_static_404",
       "status": "passed",
-      "duration_s": 2.359
+      "duration_s": 2.375
     },
     {
       "name": "T001_spec_and_apk_script_pack_web",
       "status": "passed",
-      "duration_s": 0.016
+      "duration_s": 0.0
     },
     {
       "name": "T001_index_no_inline_megabyte_script",

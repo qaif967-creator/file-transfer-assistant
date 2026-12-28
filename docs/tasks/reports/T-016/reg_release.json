@@ -3,27 +3,27 @@
     {
       "name": "T010_versions_aligned_1_7_0",
       "status": "passed",
-      "duration_s": 2.407
+      "duration_s": 2.406
     },
     {
       "name": "T010_spec_hiddenimports_and_web_datas",
       "status": "passed",
-      "duration_s": 0.015
+      "duration_s": 0.0
     },
     {
       "name": "T010_test_matrix_all_covered",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.031
     },
     {
       "name": "T010_exe_built_contains_web_and_starts_serves_chat",
       "status": "passed",
-      "duration_s": 190.594
+      "duration_s": 9.047
     },
     {
       "name": "T010_apk_built_signed_cert_match_version_41_contains_assets_web",
       "status": "passed",
-      "duration_s": 0.578
+      "duration_s": 0.781
     }
   ],
   "passed": 5,
