@@ -1,0 +1,47 @@
+{
+  "tests": [
+    {
+      "name": "T011_e2e_viewer_chrome_fades_and_restores_smoothly",
+      "status": "passed",
+      "duration_s": 6.188
+    },
+    {
+      "name": "T011_e2e_device_circle_panel_layout_and_more_menu_clean",
+      "status": "passed",
+      "duration_s": 3.5
+    },
+    {
+      "name": "T011_e2e_search_and_fav_show_time_once_minimal",
+      "status": "passed",
+      "duration_s": 3.062
+    },
+    {
+      "name": "T011_e2e_copy_menu_merged_and_multiselect_removed",
+      "status": "passed",
+      "duration_s": 4.422
+    },
+    {
+      "name": "T011_e2e_device_modal_minimal_and_count_1tai",
+      "status": "passed",
+      "duration_s": 3.5
+    },
+    {
+      "name": "T011_import_local_creates_messages_and_copies_bytes",
+      "status": "passed",
+      "duration_s": 2.891
+    },
+    {
+      "name": "T011_import_local_rejects_missing_dir_and_empty_paths",
+      "status": "passed",
+      "duration_s": 2.719
+    },
+    {
+      "name": "T011_copy_and_menu_static_structure",
+      "status": "passed",
+      "duration_s": 0.0
+    }
+  ],
+  "passed": 8,
+  "failed": 0,
+  "total": 8
+}

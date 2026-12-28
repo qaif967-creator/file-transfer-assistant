@@ -192,14 +192,7 @@
       if (msg.type === 'online_devices') { renderDevices(msg.devices || []); return; }
       if (msg.type === 'pong') return;
       if (msg.type === 'recv_progress') {
-        const fm = msgMap.get(msg.id) || allMessages.find(x => x && x.id === msg.id);
-        const hasSize = !!(
-          fm &&
-          typeof fm.size !== 'boolean' &&
-          Number.isFinite(Number(fm.size)) &&
-          Number(fm.size) > 0
-        );
-        recvBarSet(msg.id, msg.pct, msg.bytesPerSec, hasSize);
+        recvBarSet(msg.id, msg.pct, msg.bytesPerSec, recvHasKnownSize(msg.id));
         return;
       }
       if (msg.type === 'file_ready') {
@@ -225,6 +218,8 @@
         const fst = String(msg.state || '');
         const fid = msg.file_id || (msgMap.get(msg.id) || {}).file_id || '';
         const mid = msg.id || '';
+        // 终态（失败 / 已就绪 / 排队 / 等对端）必须先收掉进度条，否则卡片上会冻着一条永远不动的条
+        if (fst !== 'downloading') recvClear(mid);
         if (fst === 'failed') setBubbleFileTag(mid, '接收失败 · 点击重试', true, () => retryFile(fid, mid));
         else setBubbleFileTag(mid, '', false, null);
         return;
@@ -657,12 +652,11 @@
 
   function recvHasKnownSize(id) {
     const fm = msgMap.get(id) || allMessages.find(x => x && x.id === id);
-    return !!(
-      fm &&
-      typeof fm.size !== 'boolean' &&
-      Number.isFinite(Number(fm.size)) &&
-      Number(fm.size) > 0
-    );
+    if (!fm || typeof fm.size === 'boolean') return false;
+    // 只认数字与非空数字串，防 [123] / "0x10" 这类隐式转型混进来
+    const ok = typeof fm.size === 'number' ||
+               (typeof fm.size === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(fm.size));
+    return ok && Number.isFinite(Number(fm.size)) && Number(fm.size) > 0;
   }
 
   // 速度文案：>=1MB/s 留一位小数，>=1KB/s 取整，再小取整 B/s；无效或不足 1 字节返回空串
@@ -703,6 +697,18 @@
       bar.insertAdjacentElement('afterend', meta);
     }
     return bar;
+  }
+
+  // 点下载的瞬间：先给一条滑动的不确定态，避免停在假 0%；已经在走进度就不打断它
+  function recvBarStart(id) {
+    const wrap = recvFindWrap(id);
+    const bar = wrap && wrap.querySelector('.recv-bar');
+    if (bar) {
+      const fill = bar.querySelector('.recv-fill');
+      if (bar.classList.contains('is-indeterminate')) return;
+      if (fill && parseFloat(fill.style.width || '0') > 0) return;
+    }
+    recvBarSet(id, null, null, false);
   }
 
   function recvBarSet(id, rawPct, rawBps, knownSize) {

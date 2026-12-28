@@ -1,0 +1,76 @@
+{
+  "task": "T-016",
+  "kind": "full_regression",
+  "ran_at": 1798461942597,
+  "files": [
+    {
+      "name": "reg_icon_assets",
+      "file": "test_icon_assets.py",
+      "only": null,
+      "report": "docs/tasks/reports/T-016/reg_icon_assets.json",
+      "rc": 0,
+      "passed": 9,
+      "failed": 0,
+      "secs": 4.5,
+      "tail": "SUMMARY passed=9 failed=0 total=9"
+    },
+    {
+      "name": "reg_web_assets",
+      "file": "test_web_assets.py",
+      "only": null,
+      "report": "docs/tasks/reports/T-016/reg_web_assets.json",
+      "rc": 0,
+      "passed": 9,
+      "failed": 0,
+      "secs": 9.8,
+      "tail": "SUMMARY passed=9 failed=0 total=9"
+    },
+    {
+      "name": "reg_pairing",
+      "file": "test_pairing_persist.py",
+      "only": null,
+      "report": "docs/tasks/reports/T-016/reg_pairing.json",
+      "rc": 0,
+      "passed": 4,
+      "failed": 0,
+      "secs": 16.0,
+      "tail": "SUMMARY passed=4 failed=0 total=4"
+    },
+    {
+      "name": "reg_ui_polish",
+      "file": "test_ui_polish.py",
+      "only": null,
+      "report": "docs/tasks/reports/T-016/reg_ui_polish.json",
+      "rc": 0,
+      "passed": 8,
+      "failed": 0,
+      "secs": 27.4,
+      "tail": "SUMMARY passed=8 failed=0 total=8"
+    },
+    {
+      "name": "reg_v172",
+      "file": "test_v172.py",
+      "only": null,
+      "report": "docs/tasks/reports/T-016/reg_v172.json",
+      "rc": 0,
+      "passed": 4,
+      "failed": 0,
+      "secs": 15.6,
+      "tail": "SUMMARY passed=4 failed=0 total=4"
+    },
+    {
+      "name": "reg_release",
+      "file": "test_release_artifacts.py",
+      "only": null,
+      "report": "docs/tasks/reports/T-016/reg_release.json",
+      "rc": 0,
+      "passed": 5,
+      "failed": 0,
+      "secs": 193.8,
+      "tail": "SUMMARY passed=5 failed=0 total=5"
+    }
+  ],
+  "total_pass": 39,
+  "total_fail": 0,
+  "all_rc_zero": true
+}

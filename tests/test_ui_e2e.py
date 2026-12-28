@@ -451,6 +451,17 @@ def T016_e2e_download_progress_bar_and_speed_visible():
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
+            if "失败" in urllib.parse.unquote(self.path):
+                body = b'{"detail":"mock 500"}'
+                self.send_response(500)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                try:
+                    self.wfile.write(body)
+                except OSError:
+                    pass
+                return
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Length", str(len(blob)))
@@ -592,6 +603,93 @@ def T016_e2e_download_progress_bar_and_speed_visible():
                         break
                     time.sleep(0.2)
                 assert gone, "下载完成后 .recv-bar / .recv-meta / .recv-progress 仍残留在 DOM 里"
+
+                # 失败路径：下载中途失败的卡片不能冻着一条永远不动的进度条
+                fail_sn = "t016_失败文件.bin"
+                fail_msg = {"id": "t016-ui-fail", "type": "file", "file_id": "t016-ui-fid-2",
+                            "saved_name": fail_sn, "filename": fail_sn, "size": 4096,
+                            "sender_id": "otherDev", "device_name": "平板",
+                            "origin_id": "t016MockPeer", "lamport": 71, "ts": int(time.time())}
+                n.jreq("POST", "/api/sync/push", body={
+                    "proto": 1, "msgs": [fail_msg],
+                    "from": {"id": "t016MockPeer", "port": mock_port, "platform": "windows"}})
+
+                def state_of(fid):
+                    return n.jreq("GET", "/api/file_states")[2].get(fid)
+
+                hit = time.time() + 25
+                while time.time() < hit and state_of("t016-ui-fid-2") != "failed":
+                    time.sleep(0.3)
+                assert state_of("t016-ui-fid-2") == "failed", "持续 500 的源没有把文件推到 failed"
+
+                # 模拟「用户又点了一次重试、页面已经画出一条进度条」，再让源持续 500 失败
+                n.jreq("POST", "/api/file_fetch", body={"msg_id": "t016-ui-fail"})
+                time.sleep(0.4)
+                seeded = b.page.evaluate(
+                    "id => { window.__onRecvProgress(id, 35, 512000);"
+                    " return document.querySelectorAll('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"] .recv-bar').length; }",
+                    "t016-ui-fail")
+                assert seeded == 1, f"失败用例没能种出进度条: {seeded}"
+
+                def leftover():
+                    return b.page.evaluate(
+                        "id => { const w = document.querySelector('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"]');"
+                        " return w ? w.querySelectorAll('.recv-bar, .recv-meta, .recv-progress').length : -1; }",
+                        "t016-ui-fail")
+
+                cleared = False
+                endline2 = time.time() + 30
+                while time.time() < endline2:
+                    if leftover() == 0:
+                        cleared = True
+                        break
+                    time.sleep(0.3)
+                assert cleared, "下载失败后进度条残留在卡片上（会永远冻在那儿）"
+
+                tag = b.page.evaluate(
+                    "id => { const w = document.querySelector('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"]');"
+                    " const t = w && w.querySelector('.file-state-tag.err');"
+                    " return t ? (t.textContent || '').trim() : ''; }", "t016-ui-fail")
+                assert "接收失败" in tag, f"失败卡片没有可点击重试提示: {tag!r}"
+
+                # 进度条不能是写死宽度：同一视口下条宽要跟卡片宽一致，卡片被压窄时条要跟着变窄
+                seed_measure = (
+                    "id => { window.__onRecvProgress(id, 55, 900000);"
+                    " const w = document.querySelector('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"]');"
+                    " const el = w && w.querySelector('.recv-bar');"
+                    " if (!el) return {bar: -1, card: -1};"
+                    " el.scrollIntoView({block: 'nearest'});"
+                    " const c = w.querySelector('.file-card') || w;"
+                    " return {bar: Math.round(el.getBoundingClientRect().width),"
+                    "         card: Math.round(c.getBoundingClientRect().width)}; }")
+                b.page.set_viewport_size({"width": 1280, "height": 800})
+                time.sleep(0.25)
+                wide = b.page.evaluate(seed_measure, "t016-ui-msg")
+                assert wide["bar"] > 0, f"宽屏下没能种出进度条: {wide}"
+                assert abs(wide["bar"] - wide["card"]) <= 2, f"桌面条宽 {wide} 与卡片宽不一致"
+
+                b.page.set_viewport_size({"width": 375, "height": 667})
+                time.sleep(0.25)
+                narrow = b.page.evaluate(seed_measure, "t016-ui-msg")
+                overflow = b.page.evaluate(
+                    "Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth")
+                assert overflow <= 0, f"375px 视口出现横向溢出 {overflow}px"
+                assert narrow["bar"] > 0, f"手机视口下进度条消失: {narrow}"
+                assert abs(narrow["bar"] - narrow["card"]) <= 2, \
+                    f"手机条宽 {narrow['bar']}px 未跟随卡片 {narrow['card']}px"
+
+                squeezed = b.page.evaluate(
+                    "id => { const w = document.querySelector('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"]');"
+                    " const c = w.querySelector('.file-card') || w;"
+                    " c.style.width = '150px';"
+                    " const el = w.querySelector('.recv-bar');"
+                    " el.scrollIntoView({block: 'nearest'});"
+                    " return {bar: Math.round(el.getBoundingClientRect().width),"
+                    "         card: Math.round(c.getBoundingClientRect().width)}; }", "t016-ui-msg")
+                assert abs(squeezed["bar"] - 150) <= 2, \
+                    f"卡片压到 150px 后条宽仍是 {squeezed['bar']}px（宽度被写死了）"
+                assert squeezed["bar"] < wide["bar"], f"条宽不随容器收缩: {squeezed} vs {wide}"
+                b.page.set_viewport_size({"width": 1280, "height": 800})
                 assert b.page_errors == [], f"页面 JS 报错: {b.page_errors}"
             finally:
                 b.close()

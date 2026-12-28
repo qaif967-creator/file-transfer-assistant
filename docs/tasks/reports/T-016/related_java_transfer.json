@@ -1,0 +1,82 @@
+{
+  "tests": [
+    {
+      "name": "T006_win_multi_source_fallback_when_origin_offline",
+      "status": "passed",
+      "duration_s": 4.922
+    },
+    {
+      "name": "T006_win_download_dedup_same_file_id_5_times",
+      "status": "passed",
+      "duration_s": 5.36
+    },
+    {
+      "name": "T006_win_range_resume_from_half_part",
+      "status": "passed",
+      "duration_s": 3.671
+    },
+    {
+      "name": "T006_win_atomic_part_no_partial_final_file",
+      "status": "passed",
+      "duration_s": 5.375
+    },
+    {
+      "name": "T006_win_priority_user_tap_first",
+      "status": "passed",
+      "duration_s": 2.844
+    },
+    {
+      "name": "T006_java_range_resume_from_half_part",
+      "status": "passed",
+      "duration_s": 2.985
+    },
+    {
+      "name": "T006_java_multi_source_fallback",
+      "status": "passed",
+      "duration_s": 0.75
+    },
+    {
+      "name": "T006_java_download_dedup_and_priority",
+      "status": "passed",
+      "duration_s": 6.281
+    },
+    {
+      "name": "T006_state_enum_all_valid_and_failed_after_retries",
+      "status": "passed",
+      "duration_s": 5.781
+    },
+    {
+      "name": "T012_java_401_404_never_reports_waiting_peer",
+      "status": "passed",
+      "duration_s": 1.531
+    },
+    {
+      "name": "T012_java_retries_waiting_file_when_peer_comes_online",
+      "status": "passed",
+      "duration_s": 0.938
+    },
+    {
+      "name": "T012_java_single_native_downloader_static",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T014_java_orphan_and_space_plus_filename_auto_fetch",
+      "status": "passed",
+      "duration_s": 4.375
+    },
+    {
+      "name": "T014_java_upgrade_rescues_failed_files_once",
+      "status": "passed",
+      "duration_s": 1.172
+    },
+    {
+      "name": "T016_java_download_broadcasts_progress_and_speed",
+      "status": "passed",
+      "duration_s": 3.718
+    }
+  ],
+  "passed": 15,
+  "failed": 0,
+  "total": 15
+}
