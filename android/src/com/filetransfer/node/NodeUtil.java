@@ -130,7 +130,9 @@ public final class NodeUtil {
 
     public static String urlEncode(String s) {
         try {
-            return URLEncoder.encode(s == null ? "" : s, "UTF-8");
+            // URL 路径/Content-Disposition 必须用百分号编码：URLEncoder 是表单编码，
+            // 会把空格变成 +，服务端按字面 + 找文件导致 404（v1.7.4 手机接收失败根因）。
+            return URLEncoder.encode(s == null ? "" : s, "UTF-8").replace("+", "%20");
         } catch (Exception e) {
             return "";
         }

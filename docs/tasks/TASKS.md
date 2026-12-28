@@ -191,3 +191,15 @@
   - [integration] `tests/test_web_assets.py`：T001_css_js_split_complete, T001_static_css_js_200_mime
   - [e2e] `tests/test_ui_e2e.py`：T008_e2e_longpress_text_vibrates_once_on_mobile
 - 验收前补修（2026-12-28）：长按文字无震动——`enterTextSelect` 入口补 `haptic()`，覆盖主界面/搜索/收藏三处长按文字；真浏览器 E2E 数原生桥震动次数（长按文字恰好 1 次、选字态内不重复震、500ms 防抖内不连震、图片长按对照 1 次），截图 `longpress_text_vibrate.png`；EXE/APK 已重打并重过产物核验。
+
+
+## v1.7.4 接收失败修复详情
+
+### T-014 v1.7.4 修复手机接收失败：文件名空格编码 404 + 旧版残留无状态文件不补下载 + 升级一次性抢救 failed
+- 当前状态：开发中（user_approved=False）
+- 关联需求：R-07, R-08
+- 改前必读：android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerNodeEngine.java, app.py, tests/test_file_transfer.py
+- 修改说明：真机排查定位三个根因并修复：①NodeUtil.urlEncode 用表单编码把空格变 +，服务端按字面 + 找文件 404→failed（所有含空格文件名必失败，实测 + 编码 404 / %20 编码 200）——改为百分号编码（空格→%20，+→%2B），下载路径与 Content-Disposition 两处共用均正确；②旧版残留"在库但无下载状态"的文件从不被补下载——retryWaitingFiles/retryWaitingFilesNow 增加 statelessMissingFiles 扫描（在库、无状态、本地不存在），调度后即有状态不会重复；③已标 failed 的文件按 RISK-03 等手动点，升级修复版也不自救——start() 增加版本门控一次性抢救：node_config.last_app_version 与当前版本不同时把 failed 重置为 queued 自动重试一次，同版本内 RISK-03 不变。
+- 关联影响检查：urlEncode 另一处用于 Content-Disposition filename*（RFC5987 本就要求百分号编码），修正后更标准；Java 服务端 urlDecode 对 %20/+ 均还原为空格，Java↔Java 与 Java↔Python 互发不受影响；test_file_transfer 14 项（含 T006 续传/多源/去重/优先级、T012 错误归类）、test_java_core 10、test_java_server 9、test_android_runtime 7、test_cross_lang_cluster 8、test_v172 4、test_win_sync 10、test_win_store 11、test_pairing_persist 4 全过；新增 T014 两用例：真 Java 引擎+真 Python 源验证空格/加号/中文文件名下载字节一致、残留无状态文件经重试补下载、正常 push 路径同样成功；升级抢救用例验证 failed→升级后 local_ready。EXE 无 Python/网页改动不重打；APK 重签证书不变。
+- 变更清单：android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerNodeEngine.java, tests/java/NodeFileFixMain.java, tests/test_file_transfer.py, docs/tasks/**
+  - [integration] `tests/test_file_transfer.py`：T014_java_orphan_and_space_plus_filename_auto_fetch, T014_java_upgrade_rescues_failed_files_once

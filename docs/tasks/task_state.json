@@ -1,7 +1,7 @@
 {
   "version": "1.7.4",
   "prd_version": "3.2.0",
-  "updated_at": 1798411281164,
+  "updated_at": 1798450541334,
   "tasks": [
     {
       "id": "T-001",
@@ -3505,6 +3505,279 @@
       ],
       "created_at": 1798409463981,
       "updated_at": 1798411281164
+    },
+    {
+      "id": "T-014",
+      "title": "v1.7.4 修复手机接收失败：文件名空格编码 404 + 旧版残留无状态文件不补下载",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-07",
+        "R-08"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16"
+      ],
+      "depends_on": [
+        "T-013"
+      ],
+      "read_first_files": [
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "app.py",
+        "tests/test_file_transfer.py"
+      ],
+      "allowed_files": [
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "tests/java/NodeFileFixMain.java",
+        "tests/test_file_transfer.py",
+        "docs/tasks/**",
+        "docs/handoff/**",
+        "android/AndroidManifest.xml",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "web/app.js",
+        "app.py",
+        "android/src/com/filetransfer/node/NodeUtil.java"
+      ],
+      "forbidden_files": [
+        "android/keystore.jks",
+        "docs/archive/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T014_java_orphan_and_space_plus_filename_auto_fetch"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "change_summary": "真机反馈电脑向手机发文件全部「接收失败」，定位并修复三个根因：①NodeUtil.urlEncode 用表单编码把空格变 +，电脑按字面 + 找文件返回 404→手机标 failed；实测同文件 + 编码 404、%20 编码 200，所有失败文件名都含空格。改为路径安全的百分号编码（空格→%20、+→%2B），下载请求与 Content-Disposition 两处共用均正确。②旧版残留「消息在库但无下载状态」的文件永远不会被补下载——retryWaitingFiles/retryWaitingFilesNow 新增 statelessMissingFiles 扫描，调度后即有状态不会重复。③已标 failed 的文件按 RISK-03 等手动点，升级也不自救——start() 增加版本门控一次性抢救：node_config.last_app_version 与当前版本不同时把 failed 重置为 queued 自动重试一次，同版本内 RISK-03 保持不变。APK 已用修复后代码重签（证书 b2dc7816 不变，versionCode 45）。",
+      "changed_files": [
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "docs/tasks/TASKS.md",
+        "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/task_state.json",
+        "docs/tasks/test_matrix.json",
+        "tests/test_file_transfer.py",
+        "docs/tasks/reports/T-014/reg_android.json",
+        "docs/tasks/reports/T-014/reg_cross_lang.json",
+        "docs/tasks/reports/T-014/reg_file_transfer.json",
+        "docs/tasks/reports/T-014/reg_java_core.json",
+        "docs/tasks/reports/T-014/reg_java_server.json",
+        "docs/tasks/reports/T-014/reg_pairing.json",
+        "docs/tasks/reports/T-014/reg_release.json",
+        "docs/tasks/reports/T-014/reg_ui_e2e.json",
+        "docs/tasks/reports/T-014/reg_ui_polish.json",
+        "docs/tasks/reports/T-014/reg_v172.json",
+        "docs/tasks/reports/T-014/reg_web_assets.json",
+        "docs/tasks/reports/T-014/reg_win_store.json",
+        "docs/tasks/reports/T-014/reg_win_sync.json",
+        "docs/tasks/reports/T-014/task_file_transfer.json",
+        "tests/java/NodeFileFixMain.java"
+      ],
+      "impact_check": "关联模块影响检查：urlEncode 另一处用于 Content-Disposition filename*（RFC5987 本就要求百分号编码），修正后更标准；Java 服务端 urlDecode 对 %20 与 + 均还原为空格，Java↔Java 与 Java↔Python 互发不受影响。新增 T014 两用例（真 Java 引擎 + 真 Python 源验证空格/加号/中文文件名下载字节一致、残留无状态文件补下载、正常 push 路径同样成功；升级抢救用例验证 failed→local_ready），全过。T-014 目录下 14 份报告全过（0 失败）：file_transfer 14 项、java_core 10、java_server 9、android_runtime 7、cross_lang_cluster 8、v172 4、win_sync 10、win_store 11、pairing 4、web_assets 9、ui_polish 8、ui_e2e 8、release_artifacts 5。test_ui_polish 首轮出现一次节点启动时序抖动（日志空白），未改代码全量重跑 8/8 通过。EXE 无 Python/网页代码改动不重打；桌面真实 history.json 与用户文件未触碰。遗留：用户手机上历史 failed 文件会在装新 APK 后自动抢救；真机验证待用户覆盖安装后确认。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "at": 1798446908999,
+          "exit_code": 0,
+          "passed": 2,
+          "failed": 0,
+          "total": 2,
+          "report_path": "docs/tasks/reports/T-014/task_file_transfer.json",
+          "report_sha256": "a2d19483a36d57b8232893619afc27c63b26a88463d8cf5e74a81d20ea683c7e"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447013195,
+          "exit_code": 0,
+          "passed": 14,
+          "failed": 0,
+          "total": 14,
+          "report_path": "docs/tasks/reports/T-014/reg_file_transfer.json",
+          "report_sha256": "10891ca68d42216955ad59efbd87310f3b65a1e0c841d723267c59a783d27f90"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447047500,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-014/reg_java_core.json",
+          "report_sha256": "a4d1085eb6a29bdb94ba46e75a3b4175cda52ad4474106daac11e07b8e32110b"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447059002,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-014/reg_java_server.json",
+          "report_sha256": "679619d16cccb64453687eefa4450bc578562c8bb62636b359b686c89a010641"
+        },
+        {
+          "kind": "related",
+          "at": 1798447074333,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-014/reg_android.json",
+          "report_sha256": "28e311027dc1f6f2a7d9681d2045839aed1997fbfb15c0e8f4157b94cb84a84a"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447111849,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-014/reg_cross_lang.json",
+          "report_sha256": "ae1fa1f70609ebb17a4f7e75a9acbd0fcc489b843d68caf6b99a0d63e0c4c216"
+        },
+        {
+          "kind": "related",
+          "at": 1798447128611,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-014/reg_v172.json",
+          "report_sha256": "d6f37aaed093184474ccba20f0d05e22c952cee49f4e2f18865b3b3174dfd274"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447201894,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-014/reg_win_sync.json",
+          "report_sha256": "abeb064e75b75921080d08757d731b4386b204ae2fd5a83a304b1a03db13e90b"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447213860,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-014/reg_win_store.json",
+          "report_sha256": "82f80710fac66c2b00e23278cb6128b8dd85edcbbf08fc322c1d0b81dffe3b27"
+        },
+        {
+          "kind": "related",
+          "at": 1798447233676,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-014/reg_pairing.json",
+          "report_sha256": "36c558177dc80f28ad36e91f194b6835362a657e5a64ca0b130abb4061943349"
+        },
+        {
+          "kind": "related",
+          "at": 1798447263428,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-014/reg_web_assets.json",
+          "report_sha256": "5809396f6c53677cf13e64f6b4cc77569f461aba8f25efc9729639d42a8a46a7"
+        },
+        {
+          "kind": "related",
+          "at": 1798449598351,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-014/reg_ui_e2e.json",
+          "report_sha256": "4a16565bfafc2fb75e277213a5b17abe1766b26f33406c1af7c02a49d99f1a75"
+        },
+        {
+          "kind": "related",
+          "at": 1798450136385,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-014/reg_release.json",
+          "report_sha256": "450f32083859d0dd37e144fe4313f3c49599cee986dc34302a3052bffd45d376"
+        },
+        {
+          "kind": "related",
+          "at": 1798450477516,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-014/reg_ui_polish.json",
+          "report_sha256": "313c1e95698051c828b6afdb9574dfd5ef2ed36f6e06063ea15a2f3e156d8e27"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798446640144,
+          "by": "ai",
+          "note": "用户真机反馈：电脑向手机发文件全部接收失败"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798446640145,
+          "by": "ai",
+          "note": "根因已定位：URLEncoder 空格变+致404；旧版残留无状态文件不补下载"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798450533915,
+          "by": "ai",
+          "note": "T014 两用例通过，14 份真实报告全过"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798450533916,
+          "by": "ai",
+          "note": "全量回归 0 失败，修复版 APK 重签并产物核验通过"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798450541333,
+          "by": "ai",
+          "note": "T014 两用例通过，14 份真实报告全过"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798450541334,
+          "by": "ai",
+          "note": "全量回归 0 失败，修复版 APK 重签并产物核验通过"
+        }
+      ],
+      "created_at": 1798446640144,
+      "updated_at": 1798450541334
     }
   ]
 }

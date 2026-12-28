@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import peer_sync
-from _runner import JavaNodeProc, NodeProc, free_port, run_cases
+from _runner import (JavaNodeProc, NodeProc, REPO, ZXING_JAR, compile_java_test_main,
+                     compile_node_java, free_port, multipart_body, run_cases, run_java_main)
 
 
 class MockPeer:
@@ -577,7 +578,98 @@ def T012_java_single_native_downloader_static():
     assert "PublicStore.export" in runtime and "onFileReady" in runtime
 
 
-CASES = {k: v for k, v in globals().items() if k.startswith(("T006_", "T012_"))}
+def T014_java_orphan_and_space_plus_filename_auto_fetch():
+    """手机接收失败根因回归：①空格/加号/中文文件名必须能下载（旧版 URLEncoder 空格变+致404）；
+    ②旧版残留的无状态文件必须被重试逻辑补下载。真 Java 引擎 + 真 Python 源节点。"""
+    import tempfile
+    with NodeProc() as n:
+        name = "测试 文件+plus.apk"
+        data = b"t014-orphan-space-plus-bytes" * 512
+        body, ct = multipart_body({"sender_id": "pc", "device_name": "电脑"}, "file", name, data)
+        st, _, up, _ = n.jreq("POST", "/api/upload", body=body, headers={"Content-Type": ct})
+        assert st == 200
+        m = up["message"]
+        sn, size = m["saved_name"], m["size"]
+        assert " " in sn and "+" in sn, sn
+        info = n.jreq("GET", "/api/info")[2]
+
+        # A+B) JVM 真引擎：编码断言 + 残留无状态文件经 retryWaitingFilesNow 补下载、字节一致
+        core = compile_node_java()
+        cls = compile_java_test_main(REPO / "tests" / "java" / "NodeFileFixMain.java", f"{core};{ZXING_JAR}")
+        root = Path(tempfile.mkdtemp(prefix="ld_t014_"))
+        try:
+            rc, out, err = run_java_main(
+                "NodeFileFixMain", f"{core};{cls};{ZXING_JAR}",
+                [str(root), str(REPO / "web"), str(free_port()), str(n.port), info["node_id"], sn, str(size)],
+                timeout=90)
+            assert rc == 0, f"NodeFileFixMain rc={rc}\n{out}\n{err[-2000:]}"
+            assert "OK urlEncode path-safe" in out, out
+            assert "OK orphan file auto-fetched" in out, out
+        finally:
+            import shutil
+            shutil.rmtree(root, ignore_errors=True)
+
+        # C) 正常 push 路径：含空格文件名的新文件也必须自动下载成功（非残留路径）
+        with JavaNodeProc(node_name="T014手机") as j:
+            msg = {"id": "t014-push-msg", "type": "file", "file_id": "t014pushfid00001",
+                   "saved_name": sn, "filename": sn, "size": size,
+                   "sender_id": "pc", "device_name": "电脑", "origin_id": info["node_id"],
+                   "lamport": 9, "ts": int(time.time())}
+            st2, _, _, _ = j.jreq("POST", "/api/sync/push", body={
+                "proto": 1, "msgs": [msg],
+                "from": {"id": info["node_id"], "port": n.port, "platform": "windows"}})
+            assert st2 == 200
+            ok = False
+            deadline = time.time() + 25
+            while time.time() < deadline:
+                fs = j.jreq("GET", "/api/file_states")[2]
+                if fs.get("t014pushfid00001") == "local_ready":
+                    ok = True
+                    break
+                time.sleep(0.4)
+            assert ok, f"push-path file with spaces not downloaded: {j.jreq('GET', '/api/file_states')[2]}"
+
+
+def T014_java_upgrade_rescues_failed_files_once():
+    """升级一次性抢救：旧版标成 failed 的文件，升级到修复版后自动重试成功；
+    同版本内 failed 仍等手动点（RISK-03 不破坏）。"""
+    import shutil
+    import tempfile
+    sn = "升级抢救.bin"
+    data = b"rescue-after-upgrade" * 300
+    m = MockPeer({sn: data}).start()
+    m.modes[sn] = "always_404"
+    jdir = Path(tempfile.mkdtemp(prefix="ld_t014_up_"))
+    try:
+        j1 = JavaNodeProc(data_dir=jdir, node_name="T014升级前")
+        j1.start()
+        try:
+            register_peer_and_push(j1, "mockSrc", m.port,
+                                   [fmsg("t014-up-msg", "t014upfid000001", sn, len(data), "mockSrc")])
+            wait_until("failed state", lambda: j1.jreq("GET", "/api/file_states")[2].get("t014upfid000001") == "failed", timeout=30)
+        finally:
+            j1.stop(clean=False)
+        # 模拟旧版本写下的配置：版本号改回 1.7.3
+        cfgp = jdir / "node_config.json"
+        cfg = json.loads(cfgp.read_text(encoding="utf-8"))
+        cfg["last_app_version"] = "1.7.3"
+        cfgp.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        # 源恢复正常，新版引擎启动应一次性抢救 failed
+        m.modes[sn] = "ok"
+        j2 = JavaNodeProc(data_dir=jdir, node_name="T014升级后")
+        j2.start()
+        try:
+            register_peer_and_push(j2, "mockSrc", m.port, [])  # 重新发现对端（真实场景由心跳/push 完成）
+            wait_until("rescued to local_ready",
+                       lambda: j2.jreq("GET", "/api/file_states")[2].get("t014upfid000001") == "local_ready", timeout=30)
+        finally:
+            j2.stop(clean=False)
+    finally:
+        m.stop()
+        shutil.rmtree(jdir, ignore_errors=True)
+
+
+CASES = {k: v for k, v in globals().items() if k.startswith(("T006_", "T012_", "T014_"))}
 
 if __name__ == "__main__":
     run_cases(CASES)

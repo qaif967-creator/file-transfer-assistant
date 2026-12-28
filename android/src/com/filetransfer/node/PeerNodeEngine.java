@@ -81,6 +81,7 @@ public class PeerNodeEngine {
     private final File dataDir;
     private final NodeFileAdapter adapter;
     private final PeerStore store;
+    private final String lastAppVersion;
     private final File configFile;
     private final File bgFile;
     private String groupKey;
@@ -123,12 +124,14 @@ public class PeerNodeEngine {
         this.bgFile = new File(dataDir, "chat_bg.jpg");
 
         String nid = null, gk = null, nn = nodeName;
+        String lastVer = "";
         synchronized (tickets) {
             if (configFile.isFile()) {
                 try {
                     Map<String, Object> c = LdJson.parseObj(NodeUtil.readUtf8(configFile));
                     nid = LdJson.str(c, "node_id", null);
                     gk = LdJson.str(c, "group_key", null);
+                    lastVer = LdJson.str(c, "last_app_version", "");
                     if (nn == null) nn = LdJson.str(c, "node_name", null);
                     Object tm = c.get("tickets");
                     if (tm instanceof Map) {
@@ -155,6 +158,7 @@ public class PeerNodeEngine {
             this.nodeId = nid;
             this.groupKey = gk;
             this.nodeName = nn;
+            this.lastAppVersion = lastVer;
             saveConfigLocked();
         }
 
@@ -170,6 +174,7 @@ public class PeerNodeEngine {
         c.put("tickets", new LinkedHashMap<String, Long>(tickets));
         c.put("codes", new LinkedHashMap<String, Long>(codes));
         c.put("seeds", new ArrayList<String>(seeds));
+        c.put("last_app_version", NodeUtil.APP_VERSION);
         try {
             NodeUtil.writeAtomic(configFile, LdJson.stringify(c).getBytes(StandardCharsets.UTF_8), false);
         } catch (IOException ignored) {
@@ -222,6 +227,19 @@ public class PeerNodeEngine {
             @Override public void run() { safeRetryWaitingTick(); }
         }, 2, 1, TimeUnit.SECONDS);
         if (udpEnabled) startUdp();
+        // 版本升级一次性抢救：旧版把文件标成 failed（如 v1.7.4 空格编码 404 bug），
+        // 升级到修复版后自动重试一次；同版本内 failed 仍等用户手动点（RISK-03 不变）。
+        if (!NodeUtil.APP_VERSION.equals(lastAppVersion)) {
+            boolean rescued = false;
+            for (Map.Entry<String, String> en : fileStates.entrySet()) {
+                if ("failed".equals(en.getValue())) {
+                    en.setValue("queued");
+                    rescued = true;
+                }
+            }
+            if (rescued) downloadFailures.clear();
+            saveConfigLocked();
+        }
         // v1.7.2: on every app launch, quietly resume the newest missing files that were
         // left behind by older builds (e.g. stuck waiting_peer after a restart).
         scheduleRecentMissingFiles(10);
@@ -1424,6 +1442,26 @@ public class PeerNodeEngine {
                 }
             }
         }
+        // 旧版残留：消息在库里但从未被调度过（无状态）且本地没有 → 补下载，升级后自动收敛
+        List<Map<String, Object>> orphan = statelessMissingFiles();
+        if (!orphan.isEmpty()) scheduleAutoFetchForFiles(orphan);
+    }
+
+    /** 在库、无下载状态、本地又不存在的文件消息（旧版本残留/调度遗漏），每个只会被调度一次（调度后即有状态）。 */
+    private List<Map<String, Object>> statelessMissingFiles() {
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        for (Map<String, Object> m : store.listMessages()) {
+            String type = LdJson.str(m, "type", "text");
+            String sn = LdJson.str(m, "saved_name", "");
+            if ("text".equals(type) || sn.length() == 0) continue;
+            String fid = LdJson.str(m, "file_id", sn);
+            if (fileStates.get(fid) != null) continue;
+            long expected = LdJson.lng(m, "size", 0L);
+            File local = adapter.localFile(sn);
+            if (local != null && local.isFile() && (expected <= 0 || local.length() == expected)) continue;
+            out.add(m);
+        }
+        return out;
     }
 
     public void kickSync() {
@@ -1456,6 +1494,8 @@ public class PeerNodeEngine {
                 todo.add(m);
             }
         }
+        // 无状态的残留文件也立即补（对端上线/收到 push 时不等周期定时器）
+        todo.addAll(statelessMissingFiles());
         if (!todo.isEmpty()) scheduleAutoFetchForFiles(todo);
     }
 
