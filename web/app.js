@@ -193,14 +193,13 @@
       if (msg.type === 'pong') return;
       if (msg.type === 'recv_progress') {
         const fm = msgMap.get(msg.id) || allMessages.find(x => x && x.id === msg.id);
-        const pct = Math.max(0, Math.min(100, Math.round(Number(msg.pct) || 0)));
-        // v1.7.2: 普通文件不再显示进度条；只有超过 200MB 的超大文件才保留一点点反馈
-        if (!fm || Number(fm.size || 0) < AUTO_LIMIT) {
-          if (pct >= 100) recvClear(msg.id);
-          return;
-        }
-        if (pct >= 100) { recvClear(msg.id); return; }
-        recvBarSet(msg.id, pct);
+        const hasSize = !!(
+          fm &&
+          typeof fm.size !== 'boolean' &&
+          Number.isFinite(Number(fm.size)) &&
+          Number(fm.size) > 0
+        );
+        recvBarSet(msg.id, msg.pct, msg.bytesPerSec, hasSize);
         return;
       }
       if (msg.type === 'file_ready') {
@@ -631,7 +630,6 @@
 
   // ===== 手机端：收到即原名直存到系统公共目录 =====
   // 图片/视频 → 相册 Pictures/LinkDrop；其他 → Download/LinkDrop
-  const AUTO_LIMIT = 200 * 1024 * 1024;   // 超过 200MB 不后台自动拉取
   const AUTO_RECENT_COUNT = 5;            // 打开 App 时只自动接收最近几条，避免历史文件把带宽和下载通道占满
   const recvInFlight = new Set();
   const recvWantOpen = new Set();         // 自动接收途中用户点了它：下完立刻打开
@@ -650,32 +648,101 @@
     try { return window.Android.hasPublic(msg.id || '', msg.filename || '', mediaKind(msg), msg.size || 0) || ''; } catch (e) { return ''; }
   }
 
+  function recvFindWrap(id) {
+    if (id === null || id === undefined || id === '') return null;
+    const s = String(id);
+    const esc = (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/["\\]/g, '\\$&');
+    return chatBox.querySelector('.msg-wrap[data-id="' + esc + '"]');
+  }
+
+  function recvHasKnownSize(id) {
+    const fm = msgMap.get(id) || allMessages.find(x => x && x.id === id);
+    return !!(
+      fm &&
+      typeof fm.size !== 'boolean' &&
+      Number.isFinite(Number(fm.size)) &&
+      Number(fm.size) > 0
+    );
+  }
+
+  // 速度文案：>=1MB/s 留一位小数，>=1KB/s 取整，再小取整 B/s；无效或不足 1 字节返回空串
+  function formatRecvSpeed(rawBps) {
+    if (rawBps === null || rawBps === undefined || rawBps === '' || typeof rawBps === 'boolean') {
+      return '';
+    }
+    const v = Number(rawBps);
+    if (!Number.isFinite(v) || v < 1) return '';
+    const KB = 1024;
+    const MB = 1024 * 1024;
+    if (v >= MB) return (v / MB).toFixed(1) + ' MB/s';
+    if (v >= KB) return Math.round(v / KB) + ' KB/s';
+    return Math.max(1, Math.round(v)) + ' B/s';
+  }
+
   function recvBar(id) {
-    const wrap = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
+    const wrap = recvFindWrap(id);
     if (!wrap) return null;
-    let box = wrap.querySelector('.recv-bar');
-    if (!box) {
+    let bar = wrap.querySelector('.recv-bar');
+    if (!bar) {
       const row = wrap.querySelector('.msg-row') || wrap;
-      box = document.createElement('div');
-      box.className = 'recv-bar';
+      const box = document.createElement('div');
+      box.className = 'recv-progress';
+      bar = document.createElement('div');
+      bar.className = 'recv-bar';
       const fill = document.createElement('div');
       fill.className = 'recv-fill';
-      box.appendChild(fill);
+      bar.appendChild(fill);
+      const meta = document.createElement('div');
+      meta.className = 'recv-meta';
+      box.appendChild(bar);
+      box.appendChild(meta);
       row.appendChild(box);
+    } else if (!wrap.querySelector('.recv-meta')) {
+      const meta = document.createElement('div');
+      meta.className = 'recv-meta';
+      bar.insertAdjacentElement('afterend', meta);
     }
-    return box;
+    return bar;
   }
 
-  function recvBarSet(id, pct) {
-    const box = recvBar(id);
-    if (box) box.querySelector('.recv-fill').style.width = Math.max(0, Math.min(100, pct)) + '%';
+  function recvBarSet(id, rawPct, rawBps, knownSize) {
+    const hasPct = !(rawPct === null || rawPct === undefined || rawPct === '' ||
+                     typeof rawPct === 'boolean') && Number.isFinite(Number(rawPct));
+    const pct = hasPct ? Math.max(0, Math.min(100, Math.round(Number(rawPct)))) : 0;
+    if (hasPct && pct >= 100) {
+      recvClear(id);
+      return;
+    }
+
+    const bar = recvBar(id);
+    if (!bar) return;
+    const fill = bar.querySelector('.recv-fill');
+    const meta = bar.parentNode ? bar.parentNode.querySelector('.recv-meta') : null;
+    const hasSize = knownSize !== undefined ? !!knownSize : recvHasKnownSize(id);
+    const showPct = hasPct && (hasSize || pct > 0);
+
+    if (showPct) {
+      bar.classList.remove('is-indeterminate');
+      if (fill) fill.style.width = pct + '%';
+    } else {
+      bar.classList.add('is-indeterminate');
+      if (fill) fill.style.width = '';
+    }
+
+    if (meta) {
+      const speedText = formatRecvSpeed(rawBps);
+      const bits = [];
+      if (showPct) bits.push(pct + '%');
+      if (speedText) bits.push(speedText);
+      meta.textContent = bits.join(' · ');
+    }
   }
 
-  // 传输结束：进度条和提示一起消失，气泡上不留任何常驻文案
+  // 传输结束 / 失败：容器、进度条、小字与提示一起消失，气泡上不留任何常驻文案
   function recvClear(id) {
-    const wrap = chatBox.querySelector(`.msg-wrap[data-id="${id}"]`);
+    const wrap = recvFindWrap(id);
     if (!wrap) return;
-    wrap.querySelectorAll('.recv-bar, .recv-hint').forEach(el => el.remove());
+    wrap.querySelectorAll('.recv-progress, .recv-bar, .recv-meta, .recv-hint').forEach(el => el.remove());
   }
 
   function recvHint(id, text, isErr) {
@@ -734,7 +801,7 @@
     incoming.slice(-n).forEach(m => maybeAutoReceive(m));
   }
 
-  window.__onRecvProgress = function (id, pct) { recvBarSet(id, pct); };
+  window.__onRecvProgress = function (id, pct, bytesPerSec) { recvBarSet(id, pct, bytesPerSec); };
 
   window.__onRecvDone = function (id, ok, uri) {
     recvInFlight.delete(id);

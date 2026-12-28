@@ -936,16 +936,50 @@
   .iv-sheet-cancel:active { background: rgba(0, 0, 0, 0.05); }
 
   /* 接收进度：只在传输过程中出现，传完自动消失，不留任何常驻文案 */
+  .recv-progress {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin-top: 6px;
+  }
   .recv-bar {
-    height: 4px;
-    width: 238px;
+    position: relative;
+    height: 3px;
+    width: 100%;
     max-width: 100%;
     background: rgba(0, 0, 0, 0.08);
     border-radius: 2px;
-    margin-top: 8px;
     overflow: hidden;
   }
-  .recv-fill { height: 100%; width: 0%; background: var(--green); border-radius: 2px; transition: width .16s ease; }
+  .recv-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--green);
+    border-radius: 2px;
+    transition: width .16s ease;
+  }
+  /* 大小未知：滑动不确定态，不假装停在 0% */
+  .recv-bar.is-indeterminate .recv-fill {
+    width: 35%;
+    transition: none;
+    animation: recv-indeterminate 1.2s ease-in-out infinite;
+    will-change: transform;
+  }
+  @keyframes recv-indeterminate {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(290%); }
+  }
+  .recv-meta {
+    height: 16px;
+    line-height: 16px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--sub);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .recv-hint { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.3; cursor: pointer; }
   .recv-hint.err { color: #FA5151; }
 

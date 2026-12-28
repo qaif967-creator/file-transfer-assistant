@@ -148,8 +148,10 @@
       "task_ids": [
         "T-006",
         "T-008",
-        "T-012"
-      ]
+        "T-012",
+        "T-016"
+      ],
+      "note": "v1.7.4 起下载中前台显示 .recv-bar + .recv-meta（48% · 3.2 MB/s）：Java 与 Python 两条下载链路广播 pct + bytesPerSec（250ms 采样 + EWMA τ=0.8s + 首帧/5%/100ms 跳变/300ms 心跳四规则节流），前端不再用 200MB 闸门；完成/失败即清除。用例：T016_java_download_broadcasts_progress_and_speed、T016_e2e_download_progress_bar_and_speed_visible"
     },
     {
       "id": "D-11",

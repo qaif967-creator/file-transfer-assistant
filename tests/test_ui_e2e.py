@@ -430,6 +430,176 @@ def T008_e2e_file_status_hints_render_and_no_console_errors():
         srv.server_close()
 
 
+def T016_e2e_download_progress_bar_and_speed_visible():
+    """后台下载前台必须看得见：真浏览器量 .recv-bar 实际尺寸 / 是否在视口 / 是否被祖先
+    overflow 裁掉、.recv-fill 宽度真的在往上涨、.recv-meta 文案格式合法（含实时速度），
+    并且下载完成后进度节点必须从 DOM 里彻底消失，不留常驻文案。"""
+    piece = 32 * 1024
+    sleep_s = 0.05
+    blob = b"T016SPEED-BYTES-" * 65536          # ~1MB
+    sn = "t016_进度文件.bin"
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.0"
+
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if not self.path.startswith("/files/"):
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(blob)))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            try:
+                off = 0
+                while off < len(blob):
+                    self.wfile.write(blob[off:off + piece])
+                    self.wfile.flush()
+                    off += piece
+                    if off < len(blob):
+                        time.sleep(sleep_s)
+            except OSError:
+                pass
+
+        def do_POST(self):
+            ln = int(self.headers.get("Content-Length") or 0)
+            if ln:
+                self.rfile.read(ln)
+            body = b'{"ok":true,"msgs":[],"tombstones":[],"has_more":false,"added":0}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    mock_port = srv.server_address[1]
+
+    probe = r"""
+    (msgId) => {
+      const esc = (window.CSS && CSS.escape) ? CSS.escape(msgId) : String(msgId).replace(/["\\]/g, '\\$&');
+      const wrap = document.querySelector('.msg-wrap[data-id="' + esc + '"]');
+      if (!wrap) return { hasWrap: false };
+      wrap.scrollIntoView({ block: 'nearest' });
+      const bar = wrap.querySelector('.recv-bar');
+      const metaEl = wrap.querySelector('.recv-meta');
+      if (!bar) {
+        return { hasWrap: true, hasBar: false,
+                 leftover: wrap.querySelectorAll('.recv-bar, .recv-meta, .recv-progress').length,
+                 stateTags: wrap.querySelectorAll('.file-state-tag').length };
+      }
+      const fill = bar.querySelector('.recv-fill');
+      const br = bar.getBoundingClientRect();
+      const fr = fill ? fill.getBoundingClientRect() : null;
+      let clipped = false;
+      let cur = bar.parentElement;
+      const clipVals = ['hidden', 'auto', 'scroll', 'clip'];
+      while (cur && cur !== document.documentElement) {
+        const cs = getComputedStyle(cur);
+        const cy = clipVals.indexOf(cs.overflowY) >= 0;
+        const cx = clipVals.indexOf(cs.overflowX) >= 0;
+        if ((cy && (br.top < cur.getBoundingClientRect().top - 1 || br.bottom > cur.getBoundingClientRect().bottom + 1)) ||
+            (cx && (br.left < cur.getBoundingClientRect().left - 1 || br.right > cur.getBoundingClientRect().right + 1))) {
+          clipped = true;
+        }
+        cur = cur.parentElement;
+      }
+      return {
+        hasWrap: true, hasBar: true, hasFill: !!fill, hasMeta: !!metaEl,
+        barW: br.width, barH: br.height, barTop: br.top, barBottom: br.bottom,
+        vw: window.innerWidth, vh: window.innerHeight, clipped: clipped,
+        fillW: fr ? fr.width : 0,
+        metaText: metaEl ? (metaEl.textContent || '').trim() : '',
+        metaFont: metaEl ? parseFloat(getComputedStyle(metaEl).fontSize) : 0,
+        stateTags: wrap.querySelectorAll('.file-state-tag').length,
+      };
+    }
+    """
+    meta_re = re.compile(r"^\d{1,3}%( · \d+(?:\.\d+)? (?:MB|KB|B)/s)?$")
+    meta_speed_re = re.compile(r"^\d{1,3}% · \d+(?:\.\d+)? (?:MB|KB|B)/s$")
+
+    msg = {"id": "t016-ui-msg", "type": "file", "file_id": "t016-ui-fid", "saved_name": sn,
+           "filename": sn, "size": len(blob), "sender_id": "otherDev", "device_name": "平板",
+           "origin_id": "t016MockPeer", "lamport": 70, "ts": int(time.time())}
+    target = None
+    try:
+        with NodeProc(extra_env={"LINKDROP_DISABLE_PEER_UDP": "1"}) as n:
+            target = n.dir / "ReceivedFiles" / sn
+            b = BrowserHarness()
+            try:
+                b.goto(f"http://127.0.0.1:{n.port}/")
+                b.page.wait_for_function(
+                    "document.getElementById('onlineCount').textContent === '1台'", timeout=10000)
+                n.jreq("POST", "/api/sync/push", body={
+                    "proto": 1, "msgs": [msg],
+                    "from": {"id": "t016MockPeer", "port": mock_port, "platform": "windows"}})
+                b.page.wait_for_function(
+                    "!!document.querySelector('.msg-wrap[data-id=\"t016-ui-msg\"]')", timeout=15000)
+
+                fill_widths, meta_texts, font_sizes = [], [], []
+                saw_bar = False
+                deadline = time.time() + 25
+                while time.time() < deadline and not (target and target.is_file()):
+                    snap = b.page.evaluate(probe, "t016-ui-msg")
+                    if snap.get("hasBar"):
+                        saw_bar = True
+                        assert snap["hasFill"], f"有 .recv-bar 却没有 .recv-fill: {snap!r}"
+                        assert snap["hasMeta"], f"有 .recv-bar 却没有 .recv-meta: {snap!r}"
+                        assert snap["barW"] > 0 and snap["barH"] > 0, f"进度条尺寸为 0: {snap!r}"
+                        assert snap["barTop"] >= -1 and snap["barBottom"] <= snap["vh"] + 1, \
+                            f"进度条不在视口内: {snap!r}"
+                        assert snap["barW"] <= snap["vw"] + 1, f"进度条横向溢出视口: {snap!r}"
+                        assert not snap["clipped"], f"进度条被祖先 overflow 裁掉: {snap!r}"
+                        assert snap["metaFont"] >= 11.0, f"速度小字太小（{snap['metaFont']}px < 11px）"
+                        assert snap["stateTags"] == 0, f"又冒出常驻状态标签: {snap!r}"
+                        if snap["fillW"] > 0:
+                            fill_widths.append(round(float(snap["fillW"]), 1))
+                        txt = (snap["metaText"] or "").strip()
+                        if txt:
+                            for bad in ("NaN", "undefined", "null", "Infinity", "0 B/s"):
+                                assert bad not in txt, f".recv-meta 出现非法文案 {bad}: {txt!r}"
+                            assert meta_re.match(txt), f".recv-meta 文案格式不符: {txt!r}"
+                            meta_texts.append(txt)
+                    time.sleep(0.05)
+
+                assert target and target.is_file(), "文件没有真的落盘"
+                assert saw_bar, "下载期间前端从未出现 .recv-bar（进度条没显示出来）"
+                assert len(set(fill_widths)) >= 2 and max(fill_widths) > min(fill_widths), \
+                    f".recv-fill 宽度没有增长: {fill_widths}"
+                assert any(meta_speed_re.match(t) for t in meta_texts), \
+                    f"从未出现「百分比 · 速度」文案: {meta_texts}"
+
+                # 收尾：等 file_ready 广播与清理，进度节点必须全部消失
+                gone = False
+                endline = time.time() + 8
+                while time.time() < endline:
+                    after = b.page.evaluate(
+                        "(id) => { const esc = (window.CSS && CSS.escape) ? CSS.escape(id) : id;"
+                        " const w = document.querySelector('.msg-wrap[data-id=\"' + esc + '\"]');"
+                        " return w ? w.querySelectorAll('.recv-bar, .recv-meta, .recv-progress').length : -1; }",
+                        "t016-ui-msg")
+                    if after == 0:
+                        gone = True
+                        break
+                    time.sleep(0.2)
+                assert gone, "下载完成后 .recv-bar / .recv-meta / .recv-progress 仍残留在 DOM 里"
+                assert b.page_errors == [], f"页面 JS 报错: {b.page_errors}"
+            finally:
+                b.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
 def T008_e2e_longpress_text_vibrates_once_on_mobile():
     """手机端长按文字必须和图片/文件一样震一次：真浏览器派发 WebView 长按事件，数原生桥 haptic 调用。"""
     with NodeProc() as n:
@@ -528,7 +698,7 @@ def T008_e2e_longpress_text_vibrates_once_on_mobile():
             ctx.close()
 
 
-CASES = {k: v for k, v in globals().items() if k.startswith("T008_")}
+CASES = {k: v for k, v in globals().items() if k.startswith(("T008_", "T016_"))}
 
 if __name__ == "__main__":
     run_cases(CASES)

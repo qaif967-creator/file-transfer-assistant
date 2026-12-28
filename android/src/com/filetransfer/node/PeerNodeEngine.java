@@ -1339,6 +1339,25 @@ public class PeerNodeEngine {
             byte[] buf = new byte[65536];
             int lastPct = totalRef > 0 ? (int) (written * 100L / totalRef) : 0;
             boolean eofEarly = false;
+
+            // 速度估算：只累计本次连接新写入的字节，避免断点续传 existing 污染首帧速度
+            long startNs = System.nanoTime();
+            long sampleStartNs = startNs;
+            long sampleBytes = 0L;
+            long sessionBytes = 0L;
+            double emaBps = -1.0; // 字节/秒，负值表示尚无完整采样窗口
+
+            // 广播节流状态
+            long lastEmitNs = startNs;
+            boolean hasEmitted = false;
+            boolean emittedDone = false;
+
+            final long SAMPLE_MIN_NS = 250000000L;      // 250ms 采样一次瞬时速度
+            final long FIRST_SPEED_MIN_NS = 100000000L; // 首个兜底速度至少累计 100ms
+            final long EMIT_HEARTBEAT_NS = 300000000L;  // 慢速/大文件心跳间隔 300ms
+            final long EMIT_MIN_NS = 100000000L;        // 快速跳变最小间隔 100ms，防刷屏
+            final double TAU_SEC = 0.8;                 // 时间常数 0.8s（等效近 1~2s 窗口）
+
             while (remaining != 0) {
                 if (!running) { out.close(); out = null; return 2; }
                 int want = remaining < 0 ? buf.length : (int) Math.min((long) buf.length, remaining);
@@ -1351,14 +1370,75 @@ public class PeerNodeEngine {
                     return 2; // connection reset mid-transfer; .part bytes preserved for resume
                 }
                 if (n < 0) { eofEarly = true; break; }
+                if (n == 0) { continue; }
                 out.write(buf, 0, n);
                 written += n;
+                sessionBytes += n;
+                sampleBytes += n;
                 if (remaining > 0) remaining -= n;
+
+                long nowNs = System.nanoTime();
+
+                // 1) 更新近 1~2 秒平滑速度（独立于广播节流）
+                long sampleDtNs = nowNs - sampleStartNs;
+                if (sampleDtNs >= SAMPLE_MIN_NS) {
+                    if (sampleBytes > 0L) {
+                        double dtSec = (double) sampleDtNs / 1000000000.0;
+                        double instBps = (double) sampleBytes / dtSec;
+                        if (emaBps < 0.0 || dtSec >= 2.0) {
+                            // 首窗或卡顿超过 2 秒后直接重置，不残留旧速度
+                            emaBps = instBps;
+                        } else {
+                            double alpha = 1.0 - Math.exp(-dtSec / TAU_SEC);
+                            emaBps = alpha * instBps + (1.0 - alpha) * emaBps;
+                        }
+                    }
+                    sampleStartNs = nowNs;
+                    sampleBytes = 0L;
+                }
+
+                // 2) 广播节流：首帧必发、100% 只发一次、5% 跳变最快 100ms、心跳兜底 300ms
                 if (totalRef > 0) {
                     int pct = (int) Math.min(100L, written * 100L / totalRef);
-                    if (pct - lastPct >= 5 || pct == 100) {
+                    boolean isDone = (pct == 100);
+                    long sinceEmitNs = nowNs - lastEmitNs;
+
+                    boolean shouldEmit = false;
+                    if (isDone && !emittedDone) {
+                        shouldEmit = true;
+                    } else if (!hasEmitted) {
+                        shouldEmit = true;
+                    } else if (pct - lastPct >= 5 && sinceEmitNs >= EMIT_MIN_NS) {
+                        shouldEmit = true;
+                    } else if (sinceEmitNs >= EMIT_HEARTBEAT_NS) {
+                        shouldEmit = true;
+                    }
+
+                    if (shouldEmit) {
+                        long bytesPerSec = 0L;
+                        if (emaBps >= 0.0) {
+                            bytesPerSec = Math.max(0L, Math.round(emaBps));
+                        } else {
+                            long totalDtNs = nowNs - startNs;
+                            if (sessionBytes > 0L && totalDtNs >= FIRST_SPEED_MIN_NS) {
+                                bytesPerSec = Math.max(0L, Math.round(
+                                        (double) sessionBytes * 1000000000.0 / (double) totalDtNs
+                                ));
+                            }
+                        }
+
                         lastPct = pct;
-                        broadcastUi(mapOf("type", "recv_progress", "id", msgId, "pct", (long) pct));
+                        lastEmitNs = nowNs;
+                        hasEmitted = true;
+                        if (isDone) {
+                            emittedDone = true;
+                        }
+                        broadcastUi(mapOf(
+                                "type", "recv_progress",
+                                "id", msgId,
+                                "pct", (long) pct,
+                                "bytesPerSec", bytesPerSec
+                        ));
                     }
                 }
             }

@@ -215,3 +215,14 @@
   - [static] `tests/test_pairing_persist.py`：T013_static_boot_receiver_seed_persistence_and_icon_assets
 - 测试报告：docs/tasks/reports/T-015/（task 9/0、related 1/0、reg_* 14 份共 116/0）
 - 证据：docs/tasks/evidence/T-015/icon_final_v2.html（定稿全场景）、icon_variants.png（三版并排自检）、icon_review_decision.html（定夺页）、review_page_check.json（真浏览器量图 22 张全渲染）
+### T-016 v1.7.4 后台下载前台可见：细进度条 + 实时传输速度
+- 当前状态：开发中（user_approved=False）
+- 关联需求：R-07
+- 改前必读：android/src/com/filetransfer/node/PeerNodeEngine.java, android/src/com/filetransfer/app/AndroidNodeRuntime.java, web/app.js, web/app.css, peer_sync.py
+- 修改说明：用户反馈手机后台收文件时前台「什么都没有只能等着」。根因不是没广播，而是 v1.7.2 在 web/app.js 里加了 AUTO_LIMIT=200MB 闸门，普通文件的 recv_progress 直接被 return 掉了，而且广播里只有 pct、没有速度。本轮：①Java 下载循环改为「只累计本次连接新写字节」的 250ms 瞬时采样 + 时间感知 EWMA（τ=0.8s，等效近 1~2s 窗口；采样间隔 ≥2s 直接覆盖，避免断流恢复残留假高速），广播新增 bytesPerSec；节流改四规则——首帧必发、100% 只发一次、5% 跳变最快 100ms、心跳兜底 300ms。②Python peer_sync 同一套算法（time.monotonic + math.exp，无线程无第三方库），100% 仍交给原有收尾帧，不重复发。③前端拆掉 200MB 闸门：不分大小都显示 .recv-progress > .recv-bar(.recv-fill) + .recv-meta，小字格式「48% · 3.2 MB/s」（≥1MB/s 一位小数 MB/s，≥1KB/s 取整 KB/s，再小取整 B/s），bytesPerSec 缺失/为 0/非法时只显示百分比；大小未知走 .is-indeterminate 滑动态不假装停在 0%；条宽跟卡片（去掉写死的 238px）、小字固定 16px 行高防气泡抖动、tabular-nums 防数字跳动；recvClear 一并清 .recv-progress/.recv-bar/.recv-meta/.recv-hint。④AndroidNodeRuntime.onProgress 按 Gemini 建议维持空实现（引擎已单通路广播，接上会变成缺速度字段的双路覆盖）。版本号保持 1.7.4 / versionCode 45。
+- 关联影响检查：recv_progress 消息只增键不改 type/id/pct，旧前端与新后端、新前端与旧后端（缺 bytesPerSec）互相兼容；startReceive 里 recvBarSet(id, 0) 与 window.__onRecvProgress(id, pct) 两个老调用点在新签名下仍有效（knownSize 省略时回查消息）；T-014 修的续传/失败抢救/带空格文件名逻辑未动，续传时 pct 仍从已有字节起算。test_v172 4 项、test_ui_polish 8 项、test_ui_e2e 8 项、test_web_assets 9 项在改动后先跑过一遍 0 失败，确认「无广播时卡片仍然干净（recvBars=0）」这条 v1.7.2 约束没被破坏。新增两用例实跑通过：真 Java 节点限速下载抓到 pct 单调不减且多值、bytesPerSec 出现正数、最终 local_ready + 字节一致；真浏览器量到条宽 238px/高 3px、在视口内、未被祖先 overflow 裁掉、fill 宽度 7→41→…→217 递增、小字 3% → 25% · 764 KB/s → … → 93% · 671 KB/s、字号 12px、完成后残留 0 个、JS 报错 0 条。
+- 变更清单：android/src/com/filetransfer/node/PeerNodeEngine.java, peer_sync.py, web/app.js, web/app.css, tests/test_file_transfer.py（MockPeer 新增 throttle 模式 + T016 用例）, tests/test_ui_e2e.py（T016 用例 + CASES 前缀）, docs/tasks/**
+  - [integration] `tests/test_file_transfer.py`：T016_java_download_broadcasts_progress_and_speed
+  - [e2e] `tests/test_ui_e2e.py`：T016_e2e_download_progress_bar_and_speed_visible
+- 测试报告：docs/tasks/reports/T-016/
+- 证据：docs/tasks/evidence/T-016/download_mid_*.png（下载中途逐帧截图）、download_done_clean.png（完成后卡片无残留）

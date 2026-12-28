@@ -4131,7 +4131,7 @@
     },
     {
       "id": "T-016",
-      "title": "后台下载前台可见：文件卡片进度条 + 实时传输速度",
+      "title": "v1.7.4 后台下载前台可见：文件卡片细进度条 + 实时速度（pct + bytesPerSec）",
       "milestone": "M4",
       "priority": "P1",
       "r_ids": [
@@ -4152,17 +4152,20 @@
         "peer_sync.py"
       ],
       "allowed_files": [
-        "android/src/com/filetransfer/node/PeerNodeEngine.java",
         "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
         "android/src/com/filetransfer/node/NodeFileAdapter.java",
-        "web/app.js",
-        "web/app.css",
-        "peer_sync.py",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
         "app.py",
-        "tests/test_ui_e2e.py",
-        "tests/test_file_transfer.py",
+        "docs/handoff/**",
         "docs/tasks/**",
-        "docs/handoff/**"
+        "docs/tasks/TASKS.md",
+        "docs/tasks/test_matrix.json",
+        "peer_sync.py",
+        "tests/test_file_transfer.py",
+        "tests/test_icon_assets.py",
+        "tests/test_ui_e2e.py",
+        "web/app.css",
+        "web/app.js"
       ],
       "forbidden_files": [
         "android/keystore.jks",
@@ -4170,21 +4173,21 @@
       ],
       "test_cases": [
         {
-          "layer": "e2e",
-          "file": "tests/test_ui_e2e.py",
-          "names": [
-            "T016_e2e_download_progress_bar_and_speed_visible"
-          ]
-        },
-        {
           "layer": "integration",
           "file": "tests/test_file_transfer.py",
           "names": [
             "T016_java_download_broadcasts_progress_and_speed"
           ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T016_e2e_download_progress_bar_and_speed_visible"
+          ]
         }
       ],
-      "status": "待开发",
+      "status": "开发中",
       "change_summary": "",
       "changed_files": [],
       "impact_check": "",
@@ -4201,10 +4204,17 @@
           "at": 1798452041358,
           "by": "ai",
           "note": "用户要求后台接收时前台能看到进度滑块和传输速度，不要干等"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798461331573,
+          "by": "ai",
+          "note": "Gemini 分段出方案（Java 下载循环 / Python 下载循环 / 前端渲染 / 测试），本地审核改写并落盘"
         }
       ],
       "created_at": 1798452041358,
-      "updated_at": 1798452041358
+      "updated_at": 1798461331573
     }
   ]
 }

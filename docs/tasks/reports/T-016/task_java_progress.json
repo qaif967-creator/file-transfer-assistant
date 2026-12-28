@@ -1,0 +1,12 @@
+{
+  "tests": [
+    {
+      "name": "T016_java_download_broadcasts_progress_and_speed",
+      "status": "passed",
+      "duration_s": 6.109
+    }
+  ],
+  "passed": 1,
+  "failed": 0,
+  "total": 1
+}

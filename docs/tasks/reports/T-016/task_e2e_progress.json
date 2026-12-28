@@ -1,0 +1,12 @@
+{
+  "tests": [
+    {
+      "name": "T016_e2e_download_progress_bar_and_speed_visible",
+      "status": "passed",
+      "duration_s": 6.203
+    }
+  ],
+  "passed": 1,
+  "failed": 0,
+  "total": 1
+}

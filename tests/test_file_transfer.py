@@ -27,6 +27,8 @@ class MockPeer:
         self.delays = {}         # name -> seconds before sending response headers
         self.abort_pct = 0.5
         self.hang_sec = 2.0
+        self.throttle_chunk = 64 * 1024   # mode="throttle": 每块字节数
+        self.throttle_sleep = 0.05        # mode="throttle": 块间停顿秒数
         self.lock = threading.Lock()
         self.log = []            # list of dict {name, range, gk, at}
         self.served_full = {}    # name -> full-success response count
@@ -68,6 +70,8 @@ class MockPeer:
                     delay = outer.delays.get(name, 0.0)
                     pct = outer.abort_pct
                     hang = outer.hang_sec
+                    tchunk = outer.throttle_chunk
+                    tsleep = outer.throttle_sleep
                 if data is None:
                     self.send_response(404)
                     self.send_header("Content-Length", "0")
@@ -140,6 +144,15 @@ class MockPeer:
                         time.sleep(hang)
                         self.wfile.write(slice_b[cut:])
                         self.wfile.flush()
+                    if mode == "throttle":
+                        off = 0
+                        while off < len(slice_b):
+                            piece = slice_b[off:off + tchunk]
+                            self.wfile.write(piece)
+                            self.wfile.flush()
+                            off += len(piece)
+                            if off < len(slice_b):
+                                time.sleep(tsleep)
                     else:
                         self.wfile.write(slice_b)
                         self.wfile.flush()
@@ -669,7 +682,68 @@ def T014_java_upgrade_rescues_failed_files_once():
         shutil.rmtree(jdir, ignore_errors=True)
 
 
-CASES = {k: v for k, v in globals().items() if k.startswith(("T006_", "T012_", "T014_"))}
+def T016_java_download_broadcasts_progress_and_speed():
+    """手机在后台收文件时前台不能什么都没有：真 Java 节点下载期间，UI 广播必须
+    带 pct + bytesPerSec，pct 真的在往上走、速度至少出现一次正数，最后真的 local_ready。"""
+    data = bytes((i * 7) % 251 for i in range(32 * 1024)) * 64      # 2MB
+    m = MockPeer({"t016_speed.bin": data})
+    m.modes["t016_speed.bin"] = "throttle"
+    m.throttle_chunk = 32 * 1024
+    m.throttle_sleep = 0.05                                          # 64 块 ≈ 3.2s，够抓多帧
+    m.start()
+    try:
+        with JavaNodeProc(group_key="b" * 48, extra_args=["fastRetry"]) as j:
+            ws = j.ws(headers={"X-Group-Key": j.group_key})
+            frames = []
+            try:
+                msg = fmsg("t016-msg", "t016fid-speed", "t016_speed.bin", len(data))
+                register_peer_and_push(j, "t016Peer", m.port, [msg], "android")
+                deadline = time.monotonic() + 25
+                while time.monotonic() < deadline:
+                    try:
+                        obj = ws.recv_json(timeout=1.0)
+                    except (TimeoutError, EOFError):
+                        if j.jreq("GET", "/api/file_states")[2].get("t016fid-speed") == "local_ready":
+                            break
+                        continue
+                    if not isinstance(obj, dict) or obj.get("type") != "recv_progress":
+                        continue
+                    if obj.get("id") != "t016-msg":
+                        continue
+                    frames.append(obj)
+                    if int(obj.get("pct") or 0) >= 100:
+                        break
+            finally:
+                ws.close()
+
+            assert frames, "手机节点下载期间一条 recv_progress 广播都没收到"
+            pcts, speeds = [], []
+            for f in frames:
+                assert "bytesPerSec" in f, f"recv_progress 缺 bytesPerSec 键: {f!r}"
+                bps = f["bytesPerSec"]
+                assert isinstance(bps, int) and not isinstance(bps, bool) and bps >= 0, \
+                    f"bytesPerSec 必须是非负整数: {f!r}"
+                speeds.append(bps)
+                pct = f.get("pct")
+                assert isinstance(pct, (int, float)) and not isinstance(pct, bool), f"pct 非法: {f!r}"
+                pcts.append(int(pct))
+
+            assert pcts == sorted(pcts), f"pct 倒退了: {pcts}"
+            assert len(set(pcts)) >= 2, f"pct 只有一个值，进度根本没在动: {pcts}"
+            assert any(s > 0 for s in speeds), f"bytesPerSec 全是 0，速度算不出来: {speeds}"
+            assert max(speeds) < 500 * 1024 * 1024, f"速度离谱（不可能超过 500MB/s）: {max(speeds)}"
+
+            wait_until("Java throttled download reaches local_ready",
+                       lambda: j.jreq("GET", "/api/file_states")[2].get("t016fid-speed") == "local_ready",
+                       timeout=25)
+            local = _j_local_file(j, "t016_speed.bin")
+            wait_until("Java throttled file lands with exact bytes",
+                       lambda: local.is_file() and local.read_bytes() == data, timeout=15)
+    finally:
+        m.stop()
+
+
+CASES = {k: v for k, v in globals().items() if k.startswith(("T006_", "T012_", "T014_", "T016_"))}
 
 if __name__ == "__main__":
     run_cases(CASES)

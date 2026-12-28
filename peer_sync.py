@@ -17,6 +17,7 @@ import hmac
 import http.client
 import ipaddress
 import json
+import math
 import os
 import queue
 import secrets
@@ -1848,6 +1849,25 @@ class FileDownloadManager:
             out = open(part_path, mode)
             written = offset
             last_pct = int(written * 100 / expected) if expected > 0 else 0
+
+            # 速度估算：只累计本次连接新写入字节，隔离断点续传 offset
+            start_ts = time.monotonic()
+            sample_start = start_ts
+            sample_bytes = 0
+            session_bytes = 0
+            ema_bps = -1.0  # 字节/秒，负值表示尚无完整采样窗口
+
+            # 广播节流状态
+            last_emit_ts = start_ts
+            has_emitted = False
+
+            SAMPLE_MIN_SEC = 0.25       # 250ms 采样一次瞬时速度
+            FIRST_SPEED_MIN_SEC = 0.1   # 首个兜底速度至少累计 100ms
+            EMIT_HEARTBEAT_SEC = 0.3    # 慢速/大文件心跳间隔 300ms
+            EMIT_MIN_SEC = 0.1          # 快速跳变最小间隔 100ms，防刷屏
+            STALL_RESET_SEC = 2.0       # 卡顿达到 2s 后重置旧速度
+            TAU_SEC = 0.8               # 时间常数 0.8s（等效近 1~2s 窗口）
+
             while True:
                 try:
                     chunk = resp.read1(65536)
@@ -1856,14 +1876,57 @@ class FileDownloadManager:
                 if not chunk:
                     break
                 out.write(chunk)
-                written += len(chunk)
+                chunk_len = len(chunk)
+                written += chunk_len
+                session_bytes += chunk_len
+                sample_bytes += chunk_len
+
+                now = time.monotonic()
+
+                # 1) 更新近 1~2 秒平滑速度（独立于广播节流）
+                sample_dt = now - sample_start
+                if sample_dt >= SAMPLE_MIN_SEC:
+                    if sample_bytes > 0:
+                        inst_bps = sample_bytes / sample_dt
+                        if ema_bps < 0.0 or sample_dt >= STALL_RESET_SEC:
+                            ema_bps = inst_bps
+                        else:
+                            alpha = 1.0 - math.exp(-sample_dt / TAU_SEC)
+                            ema_bps = alpha * inst_bps + (1.0 - alpha) * ema_bps
+                    sample_start = now
+                    sample_bytes = 0
+
+                # 2) 广播节流（pct == 100 留给循环后的既有广播收尾，不重复发）
                 total_ref = expected if expected > 0 else cr_total
                 if total_ref > 0:
                     pct = min(100, int(written * 100 / total_ref))
-                    if pct - last_pct >= 5 or pct == 100:
-                        last_pct = pct
-                        for mid in (msg_ids or [""]):
-                            self.engine._broadcast_fn({"type": "recv_progress", "id": mid, "pct": pct})
+                    if pct < 100:
+                        since_emit = now - last_emit_ts
+                        should_emit = (
+                            not has_emitted
+                            or (pct - last_pct >= 5 and since_emit >= EMIT_MIN_SEC)
+                            or (since_emit >= EMIT_HEARTBEAT_SEC)
+                        )
+                        if should_emit:
+                            if ema_bps >= 0.0:
+                                bytes_per_sec = max(0, round(ema_bps))
+                            else:
+                                total_dt = now - start_ts
+                                if session_bytes > 0 and total_dt >= FIRST_SPEED_MIN_SEC:
+                                    bytes_per_sec = max(0, round(session_bytes / total_dt))
+                                else:
+                                    bytes_per_sec = 0
+
+                            last_pct = pct
+                            last_emit_ts = now
+                            has_emitted = True
+                            for mid in (msg_ids or [""]):
+                                self.engine._broadcast_fn({
+                                    "type": "recv_progress",
+                                    "id": mid,
+                                    "pct": pct,
+                                    "bytesPerSec": bytes_per_sec,
+                                })
             out.close()
             out = None
             conn.close()
