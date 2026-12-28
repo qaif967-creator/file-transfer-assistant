@@ -45,8 +45,18 @@ def _source_hash() -> str:
         MANIFEST, REPO / "requirements.txt",
         REPO / "android" / "libs" / "zxing-core.jar",
         REPO / "android" / "libs" / "zxing-android-embedded.aar",
-    ] + sorted((REPO / "android" / "src").rglob("*.java"))
+        # 图标改动必须触发重打：EXE 的 app_icon.ico 与 APK 的 mipmap-* 都在包里
+        REPO / "app_icon.ico",
+        REPO / "web" / "apple-touch-icon.png",
+        REPO / "web" / "favicon-16.png",
+        REPO / "web" / "favicon-16@2x.png",
+    ] + sorted((REPO / "android" / "res").rglob("ic_launcher*.png")) \
+      + sorted((REPO / "android" / "res").rglob("ic_launcher*.xml")) \
+      + sorted((REPO / "assets" / "icon").rglob("*.svg")) \
+      + sorted((REPO / "android" / "src").rglob("*.java"))
     for f in fixed:
+        if not f.exists():
+            continue
         h.update(str(f.relative_to(REPO)).encode("utf-8"))
         h.update(f.read_bytes())
     return h.hexdigest()
@@ -73,6 +83,39 @@ def _read_keystore_password() -> str:
         if p.returncode == 0:
             return c
     raise AssertionError("Could not unlock android/keystore.jks with passwords from secret file")
+
+
+def _exe_extract(rel: str) -> bytes:
+    """从 EXE 归档取原始字节。TOC 里的名字是反斜杠形式（'web\\app.js'），四种写法都试一遍。"""
+    script = (
+        "import os, sys\n"
+        "from PyInstaller.archive.readers import CArchiveReader\n"
+        "r = CArchiveReader(sys.argv[1])\n"
+        "rel, out = sys.argv[2], sys.argv[3]\n"
+        "last = None\n"
+        "for cand in (rel, rel.replace('/', os.sep), './' + rel, './' + rel.replace('/', os.sep)):\n"
+        "    try:\n"
+        "        data = r.extract(cand)\n"
+        "    except KeyError as ex:\n"
+        "        last = ex\n"
+        "        continue\n"
+        "    open(out, 'wb').write(data)\n"
+        "    print(cand, len(data))\n"
+        "    break\n"
+        "else:\n"
+        "    raise SystemExit('no entry %r: %s' % (rel, last))\n"
+    )
+    out = Path(tempfile.mkdtemp(prefix="ld_exe_extract_")) / "blob.bin"
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    p = subprocess.run([PY313, "-c", script, str(EXE_PATH), rel, str(out)],
+                       capture_output=True, text=True, env=env, timeout=180,
+                       encoding="utf-8", errors="replace")
+    assert p.returncode == 0 and out.is_file(), f"EXE 取 {rel} 失败: {p.stdout} {p.stderr[-300:]}"
+    data = out.read_bytes()
+    out.unlink(missing_ok=True)
+    return data
 
 
 def _inspect_exe_archive_web() -> list:
@@ -195,6 +238,10 @@ def T010_versions_aligned_1_7_0():
 def T010_spec_hiddenimports_and_web_datas():
     spec = SPEC_PATH.read_text(encoding="utf-8")
     assert "('web', 'web')" in spec and "'peer_sync'" in spec and "name='LinkDrop_v1.7.4_Windows'" in spec
+    # 图标必须随包：app_icon.ico 进 _MEIPASS/web 后，/favicon.ico 才能给浏览器 7 帧完整版，
+    # 托盘也能按系统小图标尺寸直接取到 16px 像素对齐简化版。
+    assert "datas += [('app_icon.ico', 'web')]" in spec, "spec 没把 app_icon.ico 打进 EXE web 资源"
+    assert "icon=['app_icon.ico']" in spec, "spec 没设 EXE 自身图标"
     sh = (REPO / "build_apk.sh").read_text(encoding="utf-8")
     assert 'find "$ROOT/android/src"' in sh and "assets/web/" in sh and "LinkDrop_v1.7.4_Android.apk" in sh
     # CI release workflow uses wildcards -> compatible with new versioned names without edit
@@ -227,8 +274,20 @@ def T010_test_matrix_all_covered():
 def T010_exe_built_contains_web_and_starts_serves_chat():
     _ensure_built()
     toc = _inspect_exe_archive_web()
-    for req in ("web/index.html", "web/app.css", "web/app.js"):
+    for req in ("web/index.html", "web/app.css", "web/app.js",
+                "web/favicon-16.png", "web/favicon-16@2x.png", "web/apple-touch-icon.png",
+                "web/app_icon.ico"):
         assert req in toc, f"{req} missing inside EXE archive! toc web entries={toc}"
+    # 包内必须与仓库逐字节一致（16px 简化版一旦被 Windows/浏览器二次缩放就白做了）
+    for req, src in (("web/favicon-16.png", REPO / "web" / "favicon-16.png"),
+                     ("web/favicon-16@2x.png", REPO / "web" / "favicon-16@2x.png"),
+                     ("web/app_icon.ico", REPO / "app_icon.ico"),
+                     ("web/app.js", REPO / "web" / "app.js"),
+                     ("web/app.css", REPO / "web" / "app.css"),
+                     ("web/index.html", REPO / "web" / "index.html")):
+        got = _exe_extract(req)
+        assert got == src.read_bytes(), \
+            f"EXE 包内 {req} 与仓库不一致（包 {len(got)}B / 仓库 {src.stat().st_size}B）"
 
     tmp_root = Path(tempfile.mkdtemp(prefix="ld_exe_verify_"))
     try:
@@ -240,10 +299,18 @@ def T010_exe_built_contains_web_and_starts_serves_chat():
         try:
             st, hd, body = http_req("GET", "127.0.0.1", port1, "/")
             assert st == 200 and b'chatBox' in body and b"/static/app.js" in body, "EXE index not bundled HTML"
+            assert b'sizes="16x16" href="/favicon-16.png"' in body, "EXE 首页没挂 16px favicon"
             stj, hdj, bj = http_req("GET", "127.0.0.1", port1, "/static/app.js")
             stc, hdc, bc = http_req("GET", "127.0.0.1", port1, "/static/app.css")
             assert stj == 200 and b"function connectWS()" in bj and b"1.7.4" in bj
             assert stc == 200 and b"--self" in bc
+            # 16px 图标必须从包内直出，且与仓库里的简化版逐字节一致（托盘/标签页吃的就是它）
+            stf, hdf, bf = http_req("GET", "127.0.0.1", port1, "/favicon-16.png")
+            assert stf == 200 and bf == (REPO / "web" / "favicon-16.png").read_bytes(), \
+                f"EXE /favicon-16.png 不对: status={stf} bytes={len(bf)}"
+            assert bf[:4] == b"\x89PNG", "favicon 不是 PNG"
+            sti, hdi, bi = http_req("GET", "127.0.0.1", port1, "/favicon.ico")
+            assert sti == 200 and bi[:4] == b"\x00\x00\x01\x00", f"EXE /favicon.ico 不对: {sti} {len(bi)}B"
             info = __import__("json").loads(http_req("GET", "127.0.0.1", port1, "/api/info")[2])
             assert info["version"] == "1.7.4" and info["role"] == "peer" and info["platform"] == "windows"
             ws = WsClient().connect("127.0.0.1", port1, "/ws")
@@ -332,10 +399,18 @@ def T010_apk_built_signed_cert_match_version_41_contains_assets_web():
 
     # 4) Assets web content and DEX classes
     with zipfile.ZipFile(APK_PATH) as z:
-        for fn in ("index.html", "app.css", "app.js"):
+        for fn in ("index.html", "app.css", "app.js", "favicon-16.png", "favicon-16@2x.png",
+                   "apple-touch-icon.png"):
             entry = f"assets/web/{fn}"
             assert entry in z.namelist(), f"APK missing {entry}"
             assert z.read(entry) == (REPO / "web" / fn).read_bytes(), f"APK {entry} content differs from source web/"
+        names = z.namelist()
+        launchers = [n for n in names if n.startswith("res/") and "ic_launcher" in n]
+        assert any("ic_launcher.png" in n for n in launchers), f"APK 里没有启动图标: {launchers[:6]}"
+        assert any("ic_launcher_foreground" in n for n in launchers), "APK 缺自适应前景层"
+        assert any(n.endswith(".xml") and "ic_launcher" in n for n in launchers), "APK 缺 ic_launcher.xml"
+        html = z.read("assets/web/index.html").decode("utf-8")
+        assert 'sizes="16x16" href="/favicon-16.png"' in html, "APK 首页没挂 16px favicon"
         dex = z.read("classes.dex")
         for cls in (b"com/filetransfer/node/PeerNodeEngine", b"com/filetransfer/node/PeerHttpServer",
                     b"com/filetransfer/app/NodeService", b"com/filetransfer/app/AndroidNodeRuntime",

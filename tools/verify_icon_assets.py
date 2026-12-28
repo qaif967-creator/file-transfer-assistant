@@ -120,6 +120,46 @@ def main():
             line += {"PAPER": "#", "MINT": "+", "INK": "."}[best] if d[best] <= 60 else "o"
         print("   " + line)
 
+    # 16px 专用像素对齐简化版（Windows 托盘 / 浏览器标签页 / ICO 的 16 帧）
+    tiny = B.tiny_raster(16)
+    ta = B.tiny_audit(tiny)
+    ck("16px 简化版无抗锯齿（颜色 ≤4）", ta["colors"] <= 4, str(ta["colors"]))
+    ck("16px 简化版纸白格数 ≥15", ta["paper"] >= 15, str(ta["paper"]))
+    ck("16px 简化版薄荷格数 ≥40", ta["mint"] >= 40, str(ta["mint"]))
+    ck("16px 简化版纸白↔薄荷间隙 ≥1 格", ta["gap"] >= 1, str(ta["gap"]))
+    ck("16px 简化版四角透明", set(ta["corner_alpha"]) == {0}, str(ta["corner_alpha"]))
+    with Image.open(ROOT / "app_icon.ico") as ic:
+        fr16 = ic.ico.getimage((16, 16)).convert("RGBA")
+        fr24 = ic.ico.getimage((24, 24)).convert("RGBA")
+    same = sum(1 for p, q in zip(list(fr16.getdata()), list(tiny.getdata())) if p == q)
+    ck("app_icon.ico 的 16 帧就是简化版原样", same == 256, f"{same}/256")
+    c24 = len(fr24.getcolors(maxcolors=99999))
+    ck("app_icon.ico 的 24 帧仍是定稿大图（审稿：24px 不换简化版）", c24 > 20, str(c24))
+    for nm, px in (("favicon-16.png", 16), ("favicon-16@2x.png", 32)):
+        p = ROOT / "web" / nm
+        okp = p.is_file()
+        dim = Image.open(p).size if okp else (0, 0)
+        cols = len(Image.open(p).convert("RGBA").getcolors(maxcolors=99999)) if okp else 0
+        ck(f"web/{nm} 存在且 {px}x{px} 且 ≤4 色", okp and dim == (px, px) and cols <= 4,
+           f"{dim} {cols}色")
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    ck("首页挂了 16/32 favicon link", 'sizes="16x16" href="/favicon-16.png"' in html
+       and 'sizes="32x32" href="/favicon-16@2x.png"' in html)
+    apppy = (ROOT / "app.py").read_text(encoding="utf-8")
+    ck("PC 端有 favicon 路由且免群组密钥", '@app.get("/favicon-16.png")' in apppy
+       and '"/favicon-16.png", "/favicon-16@2x.png", "/favicon.ico",' in apppy)
+    java = (ROOT / "android" / "src" / "com" / "filetransfer" / "node" /
+            "PeerHttpServer.java").read_text(encoding="utf-8")
+    ck("手机端有 favicon 路由且免密钥", 'path.equals("/favicon-16.png")' in java
+       and 'if (path.equals("/favicon-16.png") || path.equals("/favicon-16@2x.png")) return true;' in java)
+    rt = (ROOT / "android" / "src" / "com" / "filetransfer" / "app" /
+          "AndroidNodeRuntime.java").read_text(encoding="utf-8")
+    ck("Android openWebAsset 白名单放行 favicon",
+       '!"favicon-16.png".equals(name)' in rt and '!"favicon-16@2x.png".equals(name)' in rt)
+    print("\n16px 简化版点阵（W=纸白 M=薄荷 .=竹青 空格=透明）:")
+    for r in B.tiny_matrix(tiny):
+        print("   |" + r + "|")
+
     print("\n" + "=" * 70)
     for name, ok, detail in checks:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  [{detail}]" if (detail and not ok) else ""))

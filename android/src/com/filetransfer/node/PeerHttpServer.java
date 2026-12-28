@@ -364,6 +364,7 @@ public class PeerHttpServer {
             if (path.equals("/") || path.equals("/index.html")) return true;
             if (path.equals("/static/app.css") || path.equals("/static/app.js")) return true;
             if (path.equals("/apple-touch-icon.png")) return true;
+            if (path.equals("/favicon-16.png") || path.equals("/favicon-16@2x.png")) return true;
         }
         return false;
     }
@@ -423,6 +424,18 @@ public class PeerHttpServer {
             if (ii == null) return HttpResult.bytes(200, "image/png", new byte[0]);
             byte[] data = NodeUtil.readAllBytes(ii);
             ii.close();
+            HttpResult r = HttpResult.bytes(200, "image/png", data);
+            r.headers.put("Cache-Control", "public, max-age=86400");
+            return r;
+        }
+
+        // 浏览器标签页 16px：像素对齐简化版（v1.7.4 视觉审稿定的 C 方案），必须是原图，不能再让浏览器缩一次
+        if (method.equals("GET") && (path.equals("/favicon-16.png") || path.equals("/favicon-16@2x.png"))) {
+            String asset = path.substring(1);
+            InputStream fi = adapter.openWebAsset(asset);
+            if (fi == null) return HttpResult.err(404, "INVALID_MESSAGE", "favicon missing");
+            byte[] data = NodeUtil.readAllBytes(fi);
+            fi.close();
             HttpResult r = HttpResult.bytes(200, "image/png", data);
             r.headers.put("Cache-Control", "public, max-age=86400");
             return r;

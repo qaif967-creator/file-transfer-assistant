@@ -40,11 +40,19 @@ def on_bg(img: Image.Image, bg: tuple, pad: int = 26) -> Image.Image:
 
 
 def adaptive_mock(img1024: Image.Image, size: int = 430) -> Image.Image:
-    """安卓自适应图标：背景铺满 + 前景缩 0.72 + 圆形遮罩（手机上真实看到的样子）。"""
+    """安卓自适应图标真机样子：背景层铺满整块 + 前景缩 0.72 + 圆形遮罩。
+
+    坑（2026-12-28 Gemini 肉眼抓到、本地像素复核）：不能拿带透明圆角的方图直接裁圆，
+    圆内方外的角落会透出页面深色底，看着像图标自带一圈深炭灰厚轮廓
+    （旧画法实测假暗色像素占圆内 16.56%，改成背景铺满后为 0.00%）。
+    安卓真实行为是背景层（ic_launcher_bg.xml 纯色）铺满 108dp，所以这里先把背景补实心。
+    """
     arr = np.asarray(img1024.resize((1024, 1024), Image.LANCZOS).convert("RGBA"))
     rgb = arr[..., :3].astype(int)
     is_bg = (np.abs(rgb - np.array(B.RGB["INK"])).max(axis=2) <= 12)
-    bg = np.where(is_bg[..., None], arr, 0).astype(np.uint8)
+    bg = np.zeros_like(arr)
+    bg[..., :3] = np.array(B.RGB["INK"], dtype=np.uint8)
+    bg[..., 3] = 255
     fg = np.where(is_bg[..., None], 0, arr).astype(np.uint8)
     canvas = Image.fromarray(bg, "RGBA")
     sh = int(round(1024 * B.ADAPTIVE_SCALE))
@@ -56,6 +64,7 @@ def adaptive_mock(img1024: Image.Image, size: int = 430) -> Image.Image:
     ImageDraw.Draw(mask).ellipse((24, 24, 1000, 1000), fill=255)
     out = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
     out.paste(canvas, (0, 0), mask)
+    out.putalpha(mask)
     return out.resize((size, size), Image.LANCZOS)
 
 

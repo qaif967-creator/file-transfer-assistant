@@ -1,7 +1,7 @@
 {
   "version": "1.7.4",
   "prd_version": "3.2.0",
-  "updated_at": 1798452041359,
+  "updated_at": 1798469436405,
   "tasks": [
     {
       "id": "T-001",
@@ -3787,6 +3787,9 @@
       ],
       "allowed_files": [
         "android/res/**",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "app.py",
         "app_icon.ico",
         "assets/icon/**",
         "docs/handoff/**",
@@ -3795,11 +3798,19 @@
         "docs/tasks/test_matrix.json",
         "tests/test_icon_assets.py",
         "tests/test_pairing_persist.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_ui_e2e.py",
         "tools/build_icons.py",
         "tools/render_icon_final.py",
         "tools/render_icon_review.py",
+        "tools/render_tiny_ship.py",
+        "tools/run_full_regression.py",
         "tools/verify_icon_assets.py",
-        "web/apple-touch-icon.png"
+        "web/apple-touch-icon.png",
+        "web/favicon-16.png",
+        "web/favicon-16@2x.png",
+        "web/index.html",
+        "文件传输助手.spec"
       ],
       "forbidden_files": [
         "android/keystore.jks",
@@ -3825,7 +3836,17 @@
             "T015_icon_mark_fits_android_adaptive_safe_circle",
             "T015_icon_strokes_and_gaps_survive_16px",
             "T015_icon_rendered_16px_frame_stays_legible",
+            "T015_icon_tiny16_is_pixel_aligned",
+            "T015_icon_ico_16_frame_is_tiny_variant",
+            "T015_icon_web_favicon_wired",
             "T015_icon_evidence_files_present"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T015_e2e_favicon_16px_serves_pixel_aligned_art"
           ]
         }
       ],
@@ -3847,6 +3868,9 @@
         "android/res/mipmap-xxxhdpi/ic_launcher.png",
         "android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
         "android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "app.py",
         "app_icon.ico",
         "assets/icon/linkdrop_foreground.svg",
         "assets/icon/linkdrop_icon.svg",
@@ -3880,184 +3904,202 @@
         "docs/tasks/reports/T-015/reg_win_sync.json",
         "docs/tasks/reports/T-015/related_T-015_pairing_icon.json",
         "docs/tasks/reports/T-015/task_T-015_icon_assets.json",
+        "docs/tasks/test_matrix.json",
         "tests/test_icon_assets.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_ui_e2e.py",
         "tools/build_icons.py",
         "tools/render_icon_final.py",
         "tools/render_icon_review.py",
+        "tools/render_tiny_ship.py",
         "tools/verify_icon_assets.py",
-        "web/apple-touch-icon.png"
+        "web/apple-touch-icon.png",
+        "web/favicon-16.png",
+        "web/favicon-16@2x.png",
+        "web/index.html",
+        "文件传输助手.spec"
       ],
       "impact_check": "关联影响检查：仅替换图标资源与生成/校验脚本，未动任何交互逻辑、JS 行为、Java 业务代码与 PRD 已定逻辑；web/index.html 的图标引用路径未改（仍 /apple-touch-icon.png），故 EXE 与 APK 都会自动用新图标。安卓侧 ic_launcher.xml 三层结构与 T-013 版一致，只换 PNG/SVG 内容，覆盖安装不换包名与签名（证书 b2dc7816）。新增 tests/test_icon_assets.py 9 项（定稿几何一致性、安卓三层尺寸契约、ICO 七帧 + apple-touch 180 + index.html 引用、纯色板无渐变、外圆角 228、自适应前景缩 0.72 后仍在 341px 圆形可见区内、笔画≥90px 且间隙≥40px 且占画 14~46%、直接量 app_icon.ico 真 16px 帧的两色系像素数、证据齐备），全部实跑通过；tools/verify_icon_assets.py 34 项产物校验 0 失败。全量回归 14 个测试文件 116 用例 0 失败：icon_assets 9、web_assets 9、pairing_persist 4、ui_polish 8、v172 4、release_artifacts 5、file_transfer 14、cross_lang_cluster 8、win_sync 10、win_store 11、java_core 10、java_server 9、android_runtime 7、ui_e2e 8。遗留：桌面/手机上的图标要等重打 EXE + APK 并安装后才生效；16px 下 L 端口内角缺口不可分辨（属预期，整体仍可读出「白箭头 + 薄荷端口」两块面）。",
       "test_runs": [
         {
           "kind": "task",
-          "at": 1798458969493,
+          "at": 1798469436402,
           "exit_code": 0,
-          "passed": 9,
+          "passed": 1,
           "failed": 0,
-          "total": 9,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-015/task_T-015_favicon_e2e.json",
+          "report_sha256": "ccae80d4ac785d282292a2018ba3e8a9e8a1bd16737b8054b2f54bee0492f733"
+        },
+        {
+          "kind": "task",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 12,
+          "failed": 0,
+          "total": 12,
           "report_path": "docs/tasks/reports/T-015/task_T-015_icon_assets.json",
-          "report_sha256": "4c03ff49dffa2804d24df864dc8d3f9a8a97132fb54552a47bb45ce7b9895733"
+          "report_sha256": "0a389b741d9e28de75f3e4d0150551f0bfc53ed047b3df623de537d98b1124df"
         },
         {
           "kind": "related",
-          "at": 1798459006344,
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 1,
           "failed": 0,
           "total": 1,
           "report_path": "docs/tasks/reports/T-015/related_T-015_pairing_icon.json",
-          "report_sha256": "a3d90c5e8ba06aac0f9a0ed881fffaf68625246791c3aba77df7fc14568168e9"
+          "report_sha256": "c54f689652c92a57609d03d1bddf13bbc63a4849abc6c55d3d7eb1ee739d8769"
         },
         {
           "kind": "full_regression",
-          "at": 1798459043622,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-015/reg_icon_assets.json",
-          "report_sha256": "987c70f390801b0be90dc50415235b1db107b76156a1eefb5e0f81edb5c87591"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459055488,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-015/reg_web_assets.json",
-          "report_sha256": "d684262c21332ad318a1280089098a63af5845fd89ee88a00695a13a7fb94825"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459072374,
-          "exit_code": 0,
-          "passed": 4,
-          "failed": 0,
-          "total": 4,
-          "report_path": "docs/tasks/reports/T-015/reg_pairing.json",
-          "report_sha256": "12190c7ce007c0b1b0e33380edf37197f7bd23dbd71cd8b258f51127b4571569"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459097640,
-          "exit_code": 0,
-          "passed": 8,
-          "failed": 0,
-          "total": 8,
-          "report_path": "docs/tasks/reports/T-015/reg_ui_polish.json",
-          "report_sha256": "6bb8f586d2c85c787b648a65fdaec7589979a9297b635ba886881395aad89a95"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459112684,
-          "exit_code": 0,
-          "passed": 4,
-          "failed": 0,
-          "total": 4,
-          "report_path": "docs/tasks/reports/T-015/reg_v172.json",
-          "report_sha256": "ab4f9ec344112dde04a44aafb4181e0133abe285cd32e48e15aade590873fc47"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459134820,
-          "exit_code": 0,
-          "passed": 5,
-          "failed": 0,
-          "total": 5,
-          "report_path": "docs/tasks/reports/T-015/reg_release.json",
-          "report_sha256": "5faf4975ffd432a9700f1fe851e858e73e07a757a96139f9acca6e1b6f2dd996"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459183195,
-          "exit_code": 0,
-          "passed": 14,
-          "failed": 0,
-          "total": 14,
-          "report_path": "docs/tasks/reports/T-015/reg_file_transfer.json",
-          "report_sha256": "cf3d5f0f09c17347e3f82bba881dd880b3982549c925866e77d914b1a1965b37"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459223257,
-          "exit_code": 0,
-          "passed": 8,
-          "failed": 0,
-          "total": 8,
-          "report_path": "docs/tasks/reports/T-015/reg_cross_lang.json",
-          "report_sha256": "9cbaa9a8d03e9f6c5b315e42023a3d1dfdda782e047c4218cc8819a495603590"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459291277,
-          "exit_code": 0,
-          "passed": 10,
-          "failed": 0,
-          "total": 10,
-          "report_path": "docs/tasks/reports/T-015/reg_win_sync.json",
-          "report_sha256": "6568ba98fcf95b397abf25da21b003126775e30efd5b17358fc5bcd9bd59e1f4"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459301866,
-          "exit_code": 0,
-          "passed": 11,
-          "failed": 0,
-          "total": 11,
-          "report_path": "docs/tasks/reports/T-015/reg_win_store.json",
-          "report_sha256": "ed8679eebf819fa098307a37bd9af36c73e7f5e8f932a3ee9beaa69548ff3e9f"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459339130,
-          "exit_code": 0,
-          "passed": 10,
-          "failed": 0,
-          "total": 10,
-          "report_path": "docs/tasks/reports/T-015/reg_java_core.json",
-          "report_sha256": "be19fb6c3a370c34421e654105200d03e7e5be34ad9edf13183ccc1c9f2ec80e"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459349546,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-015/reg_java_server.json",
-          "report_sha256": "10711b9a420db0e35ac6f5ba4ef3d431a12e8f6dd88f9303bbacd33df542454d"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798459366655,
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 7,
           "failed": 0,
           "total": 7,
           "report_path": "docs/tasks/reports/T-015/reg_android_runtime.json",
-          "report_sha256": "d400aa3ea684ac27675d1ef232f4dc0b74ad77727fb2937d871d3c3b5de2288f"
+          "report_sha256": "8bf5363d73c062c6fa807fa5635dd48fe6ed6d0292cfc0ee50f6b42993399fee"
         },
         {
           "kind": "full_regression",
-          "at": 1798459405510,
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 8,
           "failed": 0,
           "total": 8,
+          "report_path": "docs/tasks/reports/T-015/reg_cross_lang.json",
+          "report_sha256": "603bd88933da4857428835ea950aee92ad94660c7d7c9cb079dcb848a53ae808"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 15,
+          "failed": 0,
+          "total": 15,
+          "report_path": "docs/tasks/reports/T-015/reg_file_transfer.json",
+          "report_sha256": "6c7e0f7a5d12bb92183a153f0305d7d06eb403810922deec2c74cfa286476159"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 12,
+          "failed": 0,
+          "total": 12,
+          "report_path": "docs/tasks/reports/T-015/reg_icon_assets.json",
+          "report_sha256": "44a85d6bc558d22cec7f22360ae4ebf47b5426dc8f9f29c1f1af1f2529695b10"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-015/reg_java_core.json",
+          "report_sha256": "2fc3d693feda768be5ab4906c14e3eef9a43cdfce05826fc749e7b4c82c6c3df"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/reg_java_server.json",
+          "report_sha256": "a8d284ff2cbd9831917ff3d0cb515a4f202a6a6e3a169f07da383959528de2d5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-015/reg_pairing.json",
+          "report_sha256": "27dbe1e239527eaee379002777c06ffb8f5cd924d48eb4f0350da20c9d3c8664"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-015/reg_release.json",
+          "report_sha256": "0dc0f5d05c6ffa420ed2011fe99b242ad894d2b5c789a07732d1074597ed5109"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
           "report_path": "docs/tasks/reports/T-015/reg_ui_e2e.json",
-          "report_sha256": "6b56a97c0241a1613f67ac5a5db762e37fc7c51ff4b106f877f77d0f718e35a0"
+          "report_sha256": "7ec30af9c07e1d47b87af7313b077f9a04b57942a7517ea654b825dd96d3bd71"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-015/reg_ui_polish.json",
+          "report_sha256": "de8bbb99705c9dfff68172f70a0714e45d487f22b37a9a20b419fc3eda8af70f"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-015/reg_v172.json",
+          "report_sha256": "8c9d8bb92072082abe0ba0ce5dcad534b337506aa55d4d92b0cb33e084ba00ab"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/reg_web_assets.json",
+          "report_sha256": "1cc4a5c48fd047b34bc29836cdddaf71f63f56f5f4c716506fe7592e7b417bd5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-015/reg_win_store.json",
+          "report_sha256": "8d14949879b7326bd8cd54e5347d0cb3929c3071c552690b6d1f8cb8e05e088d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-015/reg_win_sync.json",
+          "report_sha256": "9ebdd8ec1a910683a05043bdcb47f6ab137f1c30adf2dacd06c919a15f956757"
         }
       ],
       "evidence": [
         {
           "path": "docs/tasks/evidence/T-015/icon_final_v2.html",
-          "sha256": "c9d9f96dd97d14862582bbe126bde495a8d4a0e236e5ed21cb014749a570044c"
+          "sha256": "03c35830ac1a99d4301f60ae79bd4361557518e73cc3f5119c4a1aa8bf23efd4"
         },
         {
           "path": "docs/tasks/evidence/T-015/icon_final_v2.png",
-          "sha256": "a15a033391cebaa33700b5160d2dc23830e2252c4b06e8bb05f224d08cd14624"
+          "sha256": "b7823902f97e51d3c442d80e8680053765ed57b42f5e0cad57b6cbbc456f1ea7"
         },
         {
           "path": "docs/tasks/evidence/T-015/icon_review_decision.html",
@@ -4081,7 +4123,7 @@
         },
         {
           "path": "docs/tasks/evidence/T-013/icon_preview_sizes.png",
-          "sha256": "8079517b24dc975d233b3127d60407dd7133cca5da9b6c34cc2d6fa4decc87e4"
+          "sha256": "2c50336e2e7ae34f912e00eabe56a679e4df686fd8c2f1ddb806f9279f221a79"
         },
         {
           "path": "docs/tasks/evidence/T-013/icon_foreground_1024.png",
@@ -4090,12 +4132,20 @@
         {
           "path": "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
           "sha256": "fc6730f38f70d8fc38cafabce4f90fac3f4bc1e934095d91abe172d75b7e47c3"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_tiny_16.png",
+          "sha256": "fd79ce9bcf395987ab68d14d0d4dd6dfea0530df9afc7478213d87f2fa183a18"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_tiny_16_ship.png",
+          "sha256": "b41377874174762e122407f08ef55770a867df9c2acc93b4602f8ff07dbb79f8"
         }
       ],
       "blocker_note": "",
       "user_approved": false,
       "user_approved_at": null,
-      "user_approval_note": "",
+      "user_approval_note": "待用户：① 桌面看 Windows 托盘 16px 新图；② 浏览器标签页 16px 新图；③ 手机覆盖装新 APK 后真机看「后台下载时卡片内的进度条 + 实时速度」",
       "history": [
         {
           "from": "",
@@ -4124,10 +4174,31 @@
           "at": 1798459855481,
           "by": "ai",
           "note": "task/related/full_regression 三类真实报告登记完毕（116 用例 0 失败），待用户看新 APK/EXE 实机图标点头"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798469436402,
+          "by": "ai",
+          "note": "按视觉审稿（Gemini 看图 + 本地逐像素复核）的 C 方案落地：新增 16px 专用像素对齐简化版，只喂 Windows 托盘 / 浏览器标签页 / ICO 的 16 帧，32px 及以上与安卓启动图标保持定稿大图"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798469436403,
+          "by": "ai",
+          "note": "tools/build_icons.py 出 16px 简化版（64 网格 1 格=4 像素、最近邻、无抗锯齿）+ 手写 ICO 混帧；补 web/favicon-16.png、favicon-16@2x.png、index.html link、PC 与手机两端路由与免密钥白名单、Android openWebAsset 放行、spec 打进 app_icon.ico；修 tools/render_icon_review.py 的 adaptive 预览假暗边（背景层铺满 + putalpha 再裁圆，假暗色圆内 16.56% → 0.00%）；tests/test_icon_assets.py 9→12 项 + tests/test_ui_e2e.py 新增真浏览器 favicon 解码用例"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798469436404,
+          "by": "ai",
+          "note": "test_icon_assets 12 用例、test_ui_e2e 10 用例、test_release_artifacts、tools/verify_icon_assets.py 全 PASS；16px 出货终检图与逐格点阵进证据目录"
         }
       ],
       "created_at": 1798452041358,
-      "updated_at": 1798459855481
+      "updated_at": 1798469436404
     },
     {
       "id": "T-016",
@@ -4164,6 +4235,7 @@
         "tests/test_file_transfer.py",
         "tests/test_icon_assets.py",
         "tests/test_ui_e2e.py",
+        "tools/run_full_regression.py",
         "web/app.css",
         "web/app.js"
       ],
@@ -4218,6 +4290,7 @@
         "peer_sync.py",
         "tests/test_file_transfer.py",
         "tests/test_ui_e2e.py",
+        "tools/run_full_regression.py",
         "web/app.css",
         "web/app.js"
       ],
@@ -4225,229 +4298,229 @@
       "test_runs": [
         {
           "kind": "task",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 1,
-          "failed": 0,
-          "total": 1,
-          "report_path": "docs/tasks/reports/T-016/task_java_progress.json",
-          "report_sha256": "04f96f9953610c0912ff688e96358b5fb4bc4b58039f89696abd6c631cc2cbd6"
-        },
-        {
-          "kind": "task",
-          "at": 1798463609913,
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 1,
           "failed": 0,
           "total": 1,
           "report_path": "docs/tasks/reports/T-016/task_e2e_progress.json",
-          "report_sha256": "12083ef4d1dc64c5db1eb6446d5bf5797980156437e49d3ca0037666c5aca59a"
+          "report_sha256": "254a3dc5e71c14357d58931d2c718d708225b2854f74b25566515082c0a5cf6c"
         },
         {
-          "kind": "related",
-          "at": 1798463609913,
+          "kind": "task",
+          "at": 1798469436402,
           "exit_code": 0,
-          "passed": 4,
+          "passed": 1,
           "failed": 0,
-          "total": 4,
-          "report_path": "docs/tasks/reports/T-016/related_v172.json",
-          "report_sha256": "8fe3c0edf17c6d81eac407dac17b58c9e7d92b7755032e277d3831e5cbf2c78d"
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-016/task_java_progress.json",
+          "report_sha256": "9888e6cecbff5a7824ab137444a0b377debf7ebd2077e0d8c93f3274f46a3a0c"
         },
         {
           "kind": "related",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-016/related_web_assets.json",
-          "report_sha256": "1de493b20eb4f2e7be482ce897f322af47e31581e7d3352cb292d36f5f191ffe"
-        },
-        {
-          "kind": "related",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 8,
-          "failed": 0,
-          "total": 8,
-          "report_path": "docs/tasks/reports/T-016/related_ui_polish.json",
-          "report_sha256": "44c2198b02a5c04cc1cf19102ee3be8348b8a9d8f8fca37d03f51316f25801a0"
-        },
-        {
-          "kind": "related",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-016/related_ui_e2e.json",
-          "report_sha256": "0e69f198db77ce6cc94ee3b74de7d3926c2cdf1a6e7e38eeed3e62634cb08d23"
-        },
-        {
-          "kind": "related",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 15,
-          "failed": 0,
-          "total": 15,
-          "report_path": "docs/tasks/reports/T-016/related_java_transfer.json",
-          "report_sha256": "2774a484072d4782ecc361ebb0732ef7fbc929f25d5a71b889422b95463797a2"
-        },
-        {
-          "kind": "related",
-          "at": 1798463609913,
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 10,
           "failed": 0,
           "total": 10,
           "report_path": "docs/tasks/reports/T-016/related_java_core.json",
-          "report_sha256": "530c4ce0dca6c5c826465e6ed49c85f1d84e95085c0e6f82de975f94a8fe10c8"
+          "report_sha256": "2fc3d693feda768be5ab4906c14e3eef9a43cdfce05826fc749e7b4c82c6c3df"
         },
         {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-016/reg_icon_assets.json",
-          "report_sha256": "630b68b51a49a34f08e448c75232453c55536b4b1fba1ffc346668400e60ec8a"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 9,
-          "failed": 0,
-          "total": 9,
-          "report_path": "docs/tasks/reports/T-016/reg_web_assets.json",
-          "report_sha256": "dd125cea56aaaa9a047cc25b2e61df64993f8267daab334fc9297fc3493065eb"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 4,
-          "failed": 0,
-          "total": 4,
-          "report_path": "docs/tasks/reports/T-016/reg_pairing.json",
-          "report_sha256": "52863930f4d7414163281189814336210cd132a42f9086348b9d0326dc0525db"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 8,
-          "failed": 0,
-          "total": 8,
-          "report_path": "docs/tasks/reports/T-016/reg_ui_polish.json",
-          "report_sha256": "4cb99ce7e3ae8a6b0997ede1fab2cddb7953d1b0aa66526b20537a6f14bbd135"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 4,
-          "failed": 0,
-          "total": 4,
-          "report_path": "docs/tasks/reports/T-016/reg_v172.json",
-          "report_sha256": "c4ff94e6ce85e22b0987c13870ab08926f8a4ddae8e8589f3e57e4167e25a6b1"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 5,
-          "failed": 0,
-          "total": 5,
-          "report_path": "docs/tasks/reports/T-016/reg_release.json",
-          "report_sha256": "6baf547d0f223139238ea69881674cf5b298dced1f3123c6cac535820085e89a"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
+          "kind": "related",
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 15,
           "failed": 0,
           "total": 15,
-          "report_path": "docs/tasks/reports/T-016/reg_file_transfer.json",
-          "report_sha256": "5976993afc44dfe246e8c15d22bcf1e4219447eda6151cea718eae689afea6ce"
+          "report_path": "docs/tasks/reports/T-016/related_java_transfer.json",
+          "report_sha256": "6c7e0f7a5d12bb92183a153f0305d7d06eb403810922deec2c74cfa286476159"
         },
         {
-          "kind": "full_regression",
-          "at": 1798463609913,
+          "kind": "related",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/related_ui_e2e.json",
+          "report_sha256": "7ec30af9c07e1d47b87af7313b077f9a04b57942a7517ea654b825dd96d3bd71"
+        },
+        {
+          "kind": "related",
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 8,
           "failed": 0,
           "total": 8,
-          "report_path": "docs/tasks/reports/T-016/reg_cross_lang.json",
-          "report_sha256": "506be6a969d5970d1b174d2e53f2e633b33e2a422a9ec5e8ba4acfeca7f0b574"
+          "report_path": "docs/tasks/reports/T-016/related_ui_polish.json",
+          "report_sha256": "de8bbb99705c9dfff68172f70a0714e45d487f22b37a9a20b419fc3eda8af70f"
         },
         {
-          "kind": "full_regression",
-          "at": 1798463609913,
+          "kind": "related",
+          "at": 1798469436402,
           "exit_code": 0,
-          "passed": 10,
+          "passed": 4,
           "failed": 0,
-          "total": 10,
-          "report_path": "docs/tasks/reports/T-016/reg_win_sync.json",
-          "report_sha256": "cea10c6822d967509849cbb60fe84067e56bcc02ace58d4a2752244f34aa85fd"
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/related_v172.json",
+          "report_sha256": "8c9d8bb92072082abe0ba0ce5dcad534b337506aa55d4d92b0cb33e084ba00ab"
         },
         {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 11,
-          "failed": 0,
-          "total": 11,
-          "report_path": "docs/tasks/reports/T-016/reg_win_store.json",
-          "report_sha256": "5b769249efe028f5af24c30474f83be0f416a2c45f880e7aaba438c6f8975adb"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
-          "exit_code": 0,
-          "passed": 10,
-          "failed": 0,
-          "total": 10,
-          "report_path": "docs/tasks/reports/T-016/reg_java_core.json",
-          "report_sha256": "e95a573c1cc32015d2791ba0a9df8d908c1fc9b499e039f4b11704ea417de817"
-        },
-        {
-          "kind": "full_regression",
-          "at": 1798463609913,
+          "kind": "related",
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 9,
           "failed": 0,
           "total": 9,
-          "report_path": "docs/tasks/reports/T-016/reg_java_server.json",
-          "report_sha256": "4878e068d8efd51d1703d695df6cc3fc159cab6702118cdb2133b427cbd58f15"
+          "report_path": "docs/tasks/reports/T-016/related_web_assets.json",
+          "report_sha256": "1cc4a5c48fd047b34bc29836cdddaf71f63f56f5f4c716506fe7592e7b417bd5"
         },
         {
           "kind": "full_regression",
-          "at": 1798463609913,
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 7,
           "failed": 0,
           "total": 7,
           "report_path": "docs/tasks/reports/T-016/reg_android_runtime.json",
-          "report_sha256": "7d6e5037eb8164d777a2244585a86fa472720c8304f10e800f53edeeacbbe8b1"
+          "report_sha256": "8bf5363d73c062c6fa807fa5635dd48fe6ed6d0292cfc0ee50f6b42993399fee"
         },
         {
           "kind": "full_regression",
-          "at": 1798463609913,
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/reg_cross_lang.json",
+          "report_sha256": "603bd88933da4857428835ea950aee92ad94660c7d7c9cb079dcb848a53ae808"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 15,
+          "failed": 0,
+          "total": 15,
+          "report_path": "docs/tasks/reports/T-016/reg_file_transfer.json",
+          "report_sha256": "6c7e0f7a5d12bb92183a153f0305d7d06eb403810922deec2c74cfa286476159"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 12,
+          "failed": 0,
+          "total": 12,
+          "report_path": "docs/tasks/reports/T-016/reg_icon_assets.json",
+          "report_sha256": "44a85d6bc558d22cec7f22360ae4ebf47b5426dc8f9f29c1f1af1f2529695b10"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/reg_java_core.json",
+          "report_sha256": "2fc3d693feda768be5ab4906c14e3eef9a43cdfce05826fc749e7b4c82c6c3df"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
           "exit_code": 0,
           "passed": 9,
           "failed": 0,
           "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_java_server.json",
+          "report_sha256": "a8d284ff2cbd9831917ff3d0cb515a4f202a6a6e3a169f07da383959528de2d5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/reg_pairing.json",
+          "report_sha256": "27dbe1e239527eaee379002777c06ffb8f5cd924d48eb4f0350da20c9d3c8664"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-016/reg_release.json",
+          "report_sha256": "0dc0f5d05c6ffa420ed2011fe99b242ad894d2b5c789a07732d1074597ed5109"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
           "report_path": "docs/tasks/reports/T-016/reg_ui_e2e.json",
-          "report_sha256": "3c43d0fd154f839ce05fe4096c88f987ee3a9dddec83d2ac2e242ca60cbf9d41"
+          "report_sha256": "7ec30af9c07e1d47b87af7313b077f9a04b57942a7517ea654b825dd96d3bd71"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/reg_ui_polish.json",
+          "report_sha256": "de8bbb99705c9dfff68172f70a0714e45d487f22b37a9a20b419fc3eda8af70f"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/reg_v172.json",
+          "report_sha256": "8c9d8bb92072082abe0ba0ce5dcad534b337506aa55d4d92b0cb33e084ba00ab"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_web_assets.json",
+          "report_sha256": "1cc4a5c48fd047b34bc29836cdddaf71f63f56f5f4c716506fe7592e7b417bd5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-016/reg_win_store.json",
+          "report_sha256": "8d14949879b7326bd8cd54e5347d0cb3929c3071c552690b6d1f8cb8e05e088d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798469436402,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/reg_win_sync.json",
+          "report_sha256": "9ebdd8ec1a910683a05043bdcb47f6ab137f1c30adf2dacd06c919a15f956757"
         }
       ],
       "evidence": [
         {
           "path": "docs/tasks/evidence/T-016/download_done_clean.png",
-          "sha256": "402db762f3f92eb08850a05138fde1d86cc1a2e5d0b50d1902485679338e850f"
+          "sha256": "b19a6d8b3433e1f0ea4fb0efa3fde20a9035790c1139bd6af23deef4d8843983"
         },
         {
           "path": "docs/tasks/evidence/T-016/download_mid_1_0ms.png",
@@ -4464,12 +4537,44 @@
         {
           "path": "docs/tasks/evidence/T-016/linkdrop-t016-snippets.zip",
           "sha256": "682796221ff0c9a65cc26a37240992ec8ec8c9d9ff28268fa2df8a60c968d25b"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_early.png",
+          "sha256": "cca3081bf8ce14fe0d5637f58b77505c5b59d3d96f6f8ad5fd2eee80c1d1179e"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_mid.png",
+          "sha256": "4f86dbb1337dd8c962e307e6e266c68945abbfef895678672d827cbbe8f8f9cc"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_late.png",
+          "sha256": "ee87f2d383900b094f70f3f44df7219353c04c88be6bc2a92f4b3d1be24f4538"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_done.png",
+          "sha256": "d7a41c8ab79d9642f426ff6a96b81282cf604cf1b034dc224036d8620e5ddc94"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_early.png",
+          "sha256": "517f854b7078d54994d0ec930d789a8e1256156fa2856681d80c603b6f68277f"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_mid.png",
+          "sha256": "254c859b2b8a5d050fc64255ab28e67c5e6d039c17ddc85b958395b79258a095"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_late.png",
+          "sha256": "6832104badb049ec46b0407cb6f1e9db0153f74bf82289f15bd87ebe84074600"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_done.png",
+          "sha256": "fff61f10f2d2788bd91f7421d128d5d5458f5abca929f53a2855aca006cc8c76"
         }
       ],
       "blocker_note": "",
       "user_approved": false,
       "user_approved_at": null,
-      "user_approval_note": "",
+      "user_approval_note": "待用户：① 桌面看 Windows 托盘 16px 新图；② 浏览器标签页 16px 新图；③ 手机覆盖装新 APK 后真机看「后台下载时卡片内的进度条 + 实时速度」",
       "history": [
         {
           "from": "",
@@ -4498,10 +4603,31 @@
           "at": 1798463627717,
           "by": "ai",
           "note": "三类报告登记完毕（累计 175 用例 0 失败），APK/EXE 已用含本改动代码重打（包内 app.js 与仓库逐字节一致、新图标指纹差 0.00），待用户装新 APK 真机看进度条"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798469436402,
+          "by": "ai",
+          "note": "按审稿轮的三条观感问题返工：进度条改成长在文件卡片内部（.file-card .file-info + in-card 类 + stopPropagation）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798469436403,
+          "by": "ai",
+          "note": "轨道色提到 rgba(17,26,40,.14)、小字保持 12px 与 .file-size 同级；E2E 新量 inCard / 与 .file-name 左边差 / 与 .file-size 右边差；新增 tools/run_full_regression.py（一个测试文件一份报告再拼汇总）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798469436404,
+          "by": "ai",
+          "note": "真浏览器量到条 162×3px 且在卡内、左右与卡片内容对齐、55% 已填 89px、375px 无横向溢出、JS 报错 0"
         }
       ],
       "created_at": 1798452041358,
-      "updated_at": 1798463627717
+      "updated_at": 1798469436404
     }
   ]
 }

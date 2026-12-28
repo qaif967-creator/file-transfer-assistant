@@ -678,9 +678,15 @@
     if (!wrap) return null;
     let bar = wrap.querySelector('.recv-bar');
     if (!bar) {
-      const row = wrap.querySelector('.msg-row') || wrap;
+      // 进度条长在卡片里面（跟文件名同一列、同一内边距），不再挂在圆角卡片外头当配件
+      const host = wrap.querySelector('.file-card .file-info') ||
+                   wrap.querySelector('.file-card') ||
+                   wrap.querySelector('.msg-row') || wrap;
       const box = document.createElement('div');
       box.className = 'recv-progress';
+      if (host.classList.contains('file-info') || host.classList.contains('file-card')) {
+        box.classList.add('in-card');
+      }
       bar = document.createElement('div');
       bar.className = 'recv-bar';
       const fill = document.createElement('div');
@@ -690,7 +696,9 @@
       meta.className = 'recv-meta';
       box.appendChild(bar);
       box.appendChild(meta);
-      row.appendChild(box);
+      // 细条只有 3px，落在卡片里容易误触；点它本身不触发“用系统程序打开”
+      box.addEventListener('click', (e) => e.stopPropagation());
+      host.appendChild(box);
     } else if (!wrap.querySelector('.recv-meta')) {
       const meta = document.createElement('div');
       meta.className = 'recv-meta';

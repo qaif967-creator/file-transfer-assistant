@@ -3,50 +3,55 @@
     {
       "name": "T008_e2e_chat_page_loads_static_and_history",
       "status": "passed",
-      "duration_s": 3.937
+      "duration_s": 4.14
     },
     {
       "name": "T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept",
       "status": "passed",
-      "duration_s": 3.156
+      "duration_s": 3.391
     },
     {
       "name": "T008_e2e_invite_modal_shows_qr_and_6digit_code",
       "status": "passed",
-      "duration_s": 3.172
+      "duration_s": 3.266
     },
     {
       "name": "T008_e2e_join_group_success_and_invalid_code_toast",
       "status": "passed",
-      "duration_s": 6.828
+      "duration_s": 6.859
     },
     {
       "name": "T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows",
       "status": "passed",
-      "duration_s": 3.297
+      "duration_s": 3.25
     },
     {
       "name": "T008_e2e_search_fav_and_image_viewer_entry_preserved",
       "status": "passed",
-      "duration_s": 5.969
+      "duration_s": 6.344
     },
     {
       "name": "T008_e2e_file_status_hints_render_and_no_console_errors",
       "status": "passed",
-      "duration_s": 5.969
+      "duration_s": 5.39
     },
     {
       "name": "T016_e2e_download_progress_bar_and_speed_visible",
       "status": "passed",
-      "duration_s": 9.203
+      "duration_s": 8.922
+    },
+    {
+      "name": "T015_e2e_favicon_16px_serves_pixel_aligned_art",
+      "status": "passed",
+      "duration_s": 3.094
     },
     {
       "name": "T008_e2e_longpress_text_vibrates_once_on_mobile",
       "status": "passed",
-      "duration_s": 6.578
+      "duration_s": 6.344
     }
   ],
-  "passed": 9,
+  "passed": 10,
   "failed": 0,
-  "total": 9
+  "total": 10
 }

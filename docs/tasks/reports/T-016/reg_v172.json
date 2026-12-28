@@ -3,22 +3,22 @@
     {
       "name": "T012_e2e_android_native_single_downloader_and_no_noise",
       "status": "passed",
-      "duration_s": 4.672
+      "duration_s": 6.031
     },
     {
       "name": "T012_e2e_waiting_peer_stays_visually_clean",
       "status": "passed",
-      "duration_s": 4.078
+      "duration_s": 4.891
     },
     {
       "name": "T012_e2e_android_version_mismatch_does_not_reload_loop",
       "status": "passed",
-      "duration_s": 5.578
+      "duration_s": 5.5
     },
     {
       "name": "T012_static_public_export_and_single_downloader",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.015
     }
   ],
   "passed": 4,

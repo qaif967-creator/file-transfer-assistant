@@ -19,12 +19,28 @@ TITLE = "B「投递入位」"
 FONT = Path("C:/Windows/Fonts/msyhbd.ttc")
 
 
+def tiny_vs_big(art: Image.Image, factor: int = 9) -> Image.Image:
+    """同一格子里并排：左＝16px 沿用大图（LANCZOS 缩），右＝真正出货的像素对齐简化版。"""
+    big16 = art.resize((16, 16), Image.LANCZOS).convert("RGBA")
+    small16 = B.tiny_raster(16)
+    cell, gap = 16 * factor, 22
+    im = Image.new("RGBA", (cell * 2 + gap, cell), (24, 27, 31, 255))
+    for i, src in enumerate((big16, small16)):
+        up = src.resize((cell, cell), Image.NEAREST)
+        im.alpha_composite(up, (i * (cell + gap), 0))
+    d = ImageDraw.Draw(im)
+    f = ImageFont.truetype(str(FONT), 22)
+    d.text((6, cell - 30), "大图硬缩", fill=(255, 150, 150), font=f)
+    d.text((cell + gap + 6, cell - 30), "简化版出货", fill=(158, 235, 201), font=f)
+    return im
+
+
 def summary_png(art: Image.Image, m: dict, path: Path) -> None:
-    """一张图讲清楚：主图 / 安卓圆底 / 桌面示意 / 16~64 像素放大 / 浅深底阶梯。"""
+    """一张图讲清楚：主图 / 安卓圆底 / 16px 前后对照 / 32~64 放大 / 浅深底阶梯。"""
     tiles = [
         ("1024 主图", R.squircle(art, 256)),
-        ("安卓圆底", R.adaptive_mock(art, 256)),
-        ("16px ×9", R.zoom(art, 16, 9)),
+        ("安卓圆底（背景铺满真机画法）", R.adaptive_mock(art, 256)),
+        ("16px 前后对照（放大 9 倍）", tiny_vs_big(art)),
         ("32px ×9", R.zoom(art, 32, 9)),
         ("48px ×6", R.zoom(art, 48, 6)),
         ("浅底 128→16", R.ladder(art, (241, 243, 246), 1)),
@@ -80,8 +96,12 @@ def main():
         "z48": R.b64(R.zoom(art, 48, 12)),
         "light": R.b64(R.ladder(art, (241, 243, 246))),
         "dark": R.b64(R.ladder(art, (24, 27, 31))),
+        "tiny": R.b64(tiny_vs_big(art, 14)),
         "png": R.b64(Image.open(OUT / "icon_final_v2.png").convert("RGB")),
     }
+    tiny = B.tiny_raster(16)
+    ta = B.tiny_audit(tiny)
+    tiny_html = "\n".join("|" + r + "|" for r in B.tiny_matrix(tiny))
     f = 16 / 1024
     gaps = [g for g, _ in m["gaps"]]
     html = f"""<!doctype html>
@@ -123,9 +143,21 @@ def main():
   <figure class="hero"><img src="{parts["adaptive"]}" alt="安卓圆底"><figcaption>安卓自适应圆底 = 手机桌面真实样子</figcaption></figure>
 </div>
 <div class="row"><figure class="mock"><img src="{parts["home"]}" alt="桌面示意"><figcaption>手机桌面示意（与微信同框比大小）</figcaption></figure></div>
+<h2 style="font-size:22px;margin:26px 0 6px;color:#9EEBC9">16px 单独出了一版像素对齐简化图（定稿大图一个像素没改）</h2>
+<div class="sub">视觉审稿结论：斜向纸白箭头压到 16px 会塌成一团斜白块、跟端口只剩 0~1 像素缝。处理方式是<b style="color:#9EEBC9">只救 16px</b>——Windows 托盘、浏览器标签页、ICO 的 16 帧改用下面这版在 16 网格上作画、最近邻落地、完全不做抗锯齿的简化版；32px 及以上（桌面大图、任务栏、APK 启动图标、apple-touch）仍是左边那版斜箭头定稿。</div>
 <div class="row">
-  <figure><img src="{parts["z16"]}" alt="16px 放大"><figcaption>16px 真实缩图放大 14 倍</figcaption></figure>
-  <figure><img src="{parts["z32"]}" alt="32px 放大"><figcaption>32px 真实缩图放大 14 倍</figcaption></figure>
+  <figure><img src="{parts["tiny"]}" alt="16px 前后对照"><figcaption>左＝大图硬缩到 16px（已弃用） 右＝现在出货的 16px 简化版，均放大 14 倍</figcaption></figure>
+  <figure><pre style="margin:0;font:13px/1.35 Consolas,monospace;color:#cfd6dd">{tiny_html}</pre><figcaption>16px 简化版逐格点阵（W=纸白 M=薄荷 .=竹青 空格=透明）</figcaption></figure>
+</div>
+<table><tr><th>16px 简化版自检</th><th>实测</th><th>结论</th></tr>
+<tr><td>整图颜色数</td><td>{ta["colors"]} 种（竹青/薄荷/纸白/透明）</td><td>刀切无抗锯齿 ✓</td></tr>
+<tr><td>纸白 / 薄荷格数</td><td>{ta["paper"]} / {ta["mint"]}（共 256 格）</td><td>主体够占格 ✓</td></tr>
+<tr><td>纸白↔薄荷最小间隙</td><td>{ta["gap"]} 格（原斜箭头版实测 0~1 格）</td><td>≥1 格 ✓</td></tr>
+<tr><td>四角 alpha</td><td>{ta["corner_alpha"]}</td><td>透明未被填黑 ✓</td></tr>
+</table>
+<div class="row">
+  <figure><img src="{parts["z16"]}" alt="大图硬缩 16px"><figcaption>仅供对照：定稿大图硬缩到 16px 的样子（现在不再用于 16px）</figcaption></figure>
+  <figure><img src="{parts["z32"]}" alt="32px 放大"><figcaption>32px 真实缩图放大 14 倍（仍用定稿斜箭头）</figcaption></figure>
   <figure><img src="{parts["z48"]}" alt="48px 放大"><figcaption>48px 真实缩图放大 12 倍</figcaption></figure>
 </div>
 <div class="row wide">

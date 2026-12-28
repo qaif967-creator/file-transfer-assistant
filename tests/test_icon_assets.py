@@ -144,9 +144,73 @@ def T015_icon_rendered_16px_frame_stays_legible():
     assert ink >= 30, f"16px 竹青衬底只剩 {ink} 像素，主体可能铺满"
 
 
+def T015_icon_tiny16_is_pixel_aligned():
+    """16px 专用简化版必须刀切无抗锯齿、形状齐、纸白与薄荷之间留得住缝。"""
+    tiny = B.tiny_raster(16)
+    assert tiny.size == (16, 16), f"16px 版尺寸不对: {tiny.size}"
+    a = B.tiny_audit(tiny)
+    assert a["colors"] <= 4, f"16px 版出现 {a['colors']} 种颜色，抗锯齿没关掉"
+    assert a["paper"] >= 15, f"16px 纸白只剩 {a['paper']} 格"
+    assert a["mint"] >= 40, f"16px 薄荷只剩 {a['mint']} 格"
+    assert a["gap"] >= 1, f"16px 纸白与薄荷间隙只有 {a['gap']} 格（会粘成一坨）"
+    assert set(a["corner_alpha"]) == {0}, f"16px 四角没保持透明: {a['corner_alpha']}"
+    rows = B.tiny_matrix(tiny)
+    assert any("WWW" in r for r in rows), f"16px 箭杆没成行: {rows}"
+    assert sum(r.count("W") for r in rows) == a["paper"], "点阵与像素统计不一致"
+
+
+def T015_icon_ico_16_frame_is_tiny_variant():
+    """app_icon.ico 的 16 帧必须是简化版原样（托盘/标签页就吃这一帧），24 帧仍是定稿大图。"""
+    tiny = B.tiny_raster(16)
+    with Image.open(REPO / "app_icon.ico") as im:
+        got16 = im.ico.getimage((16, 16)).convert("RGBA")
+        got24 = im.ico.getimage((24, 24)).convert("RGBA")
+    assert got16.size == (16, 16)
+    same = sum(1 for p, q in zip(list(got16.getdata()), list(tiny.getdata())) if p == q)
+    assert same == 256, f"ICO 16 帧与简化版不一致（{same}/256 格相同）"
+    assert len(got24.getcolors(maxcolors=99999)) > 20, \
+        "ICO 24 帧颜色太少，像是被换成了像素对齐版（审稿结论：24px 应保留定稿斜箭头）"
+
+
+def T015_icon_web_favicon_wired():
+    """web 里要真有 16/32 favicon，且 PC 与手机两端都有路由、首页有 link。"""
+    for name, size in (("favicon-16.png", 16), ("favicon-16@2x.png", 32)):
+        p = REPO / "web" / name
+        assert p.is_file(), f"缺 {p}"
+        with Image.open(p) as im:
+            assert im.size == (size, size), f"{name} 尺寸 {im.size}"
+            cols = len(im.convert("RGBA").getcolors(maxcolors=99999))
+        assert cols <= 4, f"{name} 有 {cols} 种颜色，不是像素对齐原图"
+    html = (REPO / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'sizes="16x16" href="/favicon-16.png"' in html, "首页没挂 16px favicon"
+    assert 'sizes="32x32" href="/favicon-16@2x.png"' in html, "首页没挂 32x favicon"
+    app = (REPO / "app.py").read_text(encoding="utf-8")
+    assert '@app.get("/favicon-16.png")' in app, "PC 端缺 /favicon-16.png 路由"
+    assert '@app.get("/favicon.ico")' in app, "PC 端缺 /favicon.ico 路由"
+    assert '"/favicon-16.png", "/favicon-16@2x.png", "/favicon.ico",' in app, \
+        "favicon 没进免群组密钥白名单"
+    java = (REPO / "android" / "src" / "com" / "filetransfer" / "node" /
+            "PeerHttpServer.java").read_text(encoding="utf-8")
+    assert 'path.equals("/favicon-16.png")' in java, "手机端缺 /favicon-16.png 处理"
+    assert 'path.equals("/favicon-16@2x.png")' in java, "手机端缺 32x favicon 处理"
+    # 关键：AssetManager 读取有个文件名白名单，漏了它路由永远 404（真机就是坏的）
+    rt = (REPO / "android" / "src" / "com" / "filetransfer" / "app" /
+          "AndroidNodeRuntime.java").read_text(encoding="utf-8")
+    assert '!"favicon-16.png".equals(name)' in rt, "Android openWebAsset 白名单没放 favicon-16.png"
+    assert '!"favicon-16@2x.png".equals(name)' in rt, "Android openWebAsset 白名单没放 favicon-16@2x.png"
+    # 托盘必须优先读 app_icon.ico（能拿到真 16 帧），不能只靠 ExtractAssociatedIcon 的 32×32
+    assert "for cand in _app_icon_candidates():" in app and "icon = Icon(str(cand))" in app, \
+        "托盘没优先用 app_icon.ico，16px 简化版会被 Windows 二次缩放"
+    assert "icon = Icon.ExtractAssociatedIcon" in app.split("_app_icon_candidates()")[-1], \
+        "托盘缺 ExtractAssociatedIcon 兜底"
+    spec = (REPO / "文件传输助手.spec").read_text(encoding="utf-8")
+    assert "datas += [('app_icon.ico', 'web')]" in spec, "spec 没把 app_icon.ico 打进 EXE 的 web 资源"
+
+
 def T015_icon_evidence_files_present():
     for name, lo in (("icon_variants.png", 20000), ("icon_review_decision.html", 40000),
-                     ("icon_final_v2.html", 20000)):
+                     ("icon_final_v2.html", 20000), ("icon_tiny_16.png", 4000),
+                     ("icon_tiny_16_ship.png", 40000)):
         p = EV15 / name
         assert p.is_file() and p.stat().st_size > lo, f"证据缺失或过小: {p} ({p.stat().st_size if p.is_file() else 0}B)"
     for name in ("icon_preview_1024.png", "icon_preview_sizes.png", "icon_preview_foreground.png"):

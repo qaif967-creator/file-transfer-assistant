@@ -3,7 +3,7 @@
     {
       "name": "T013_static_boot_receiver_seed_persistence_and_icon_assets",
       "status": "passed",
-      "duration_s": 0.063
+      "duration_s": 0.093
     }
   ],
   "passed": 1,

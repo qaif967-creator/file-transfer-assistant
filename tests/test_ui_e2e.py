@@ -652,21 +652,33 @@ def T016_e2e_download_progress_bar_and_speed_visible():
                     " return t ? (t.textContent || '').trim() : ''; }", "t016-ui-fail")
                 assert "接收失败" in tag, f"失败卡片没有可点击重试提示: {tag!r}"
 
-                # 进度条不能是写死宽度：同一视口下条宽要跟卡片宽一致，卡片被压窄时条要跟着变窄
+                # 进度条必须是“长在卡片里”：在 .file-card 内部、与文件名左边缘对齐、宽度随容器收缩
                 seed_measure = (
                     "id => { window.__onRecvProgress(id, 55, 900000);"
                     " const w = document.querySelector('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"]');"
                     " const el = w && w.querySelector('.recv-bar');"
-                    " if (!el) return {bar: -1, card: -1};"
+                    " if (!el) return {bar: -1};"
                     " el.scrollIntoView({block: 'nearest'});"
-                    " const c = w.querySelector('.file-card') || w;"
-                    " return {bar: Math.round(el.getBoundingClientRect().width),"
-                    "         card: Math.round(c.getBoundingClientRect().width)}; }")
+                    " const c = w.querySelector('.file-card');"
+                    " const n = w.querySelector('.file-name');"
+                    " const z = w.querySelector('.file-size');"
+                    " const br = el.getBoundingClientRect();"
+                    " const cr = c ? c.getBoundingClientRect() : null;"
+                    " const nr = n ? n.getBoundingClientRect() : null;"
+                    " const zr = z ? z.getBoundingClientRect() : null;"
+                    " return {bar: Math.round(br.width),"
+                    "         card: cr ? Math.round(cr.width) : -1,"
+                    "         inCard: !!(c && c.contains(el)),"
+                    "         leftDiff: nr ? Math.round(br.left - nr.left) : 999,"
+                    "         rightDiff: zr ? Math.round(zr.right - br.right) : 999}; }")
                 b.page.set_viewport_size({"width": 1280, "height": 800})
                 time.sleep(0.25)
                 wide = b.page.evaluate(seed_measure, "t016-ui-msg")
                 assert wide["bar"] > 0, f"宽屏下没能种出进度条: {wide}"
-                assert abs(wide["bar"] - wide["card"]) <= 2, f"桌面条宽 {wide} 与卡片宽不一致"
+                assert wide["inCard"], f"进度条没有嵌在文件卡片内部（仍挂在卡片外沿）: {wide}"
+                assert abs(wide["leftDiff"]) <= 1, f"进度条与文件名左边缘不对齐: {wide}"
+                assert abs(wide["rightDiff"]) <= 1, f"进度条右端没贴住文件名那一列: {wide}"
+                assert wide["bar"] < wide["card"], f"进度条横跨了卡片整宽: {wide}"
 
                 b.page.set_viewport_size({"width": 375, "height": 667})
                 time.sleep(0.25)
@@ -675,20 +687,23 @@ def T016_e2e_download_progress_bar_and_speed_visible():
                     "Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth")
                 assert overflow <= 0, f"375px 视口出现横向溢出 {overflow}px"
                 assert narrow["bar"] > 0, f"手机视口下进度条消失: {narrow}"
-                assert abs(narrow["bar"] - narrow["card"]) <= 2, \
-                    f"手机条宽 {narrow['bar']}px 未跟随卡片 {narrow['card']}px"
+                assert narrow["inCard"] and abs(narrow["leftDiff"]) <= 1 and abs(narrow["rightDiff"]) <= 1, \
+                    f"手机视口下进度条脱离卡片或未与文字列对齐: {narrow}"
 
                 squeezed = b.page.evaluate(
                     "id => { const w = document.querySelector('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"]');"
-                    " const c = w.querySelector('.file-card') || w;"
+                    " const c = w.querySelector('.file-card');"
                     " c.style.width = '150px';"
                     " const el = w.querySelector('.recv-bar');"
                     " el.scrollIntoView({block: 'nearest'});"
                     " return {bar: Math.round(el.getBoundingClientRect().width),"
                     "         card: Math.round(c.getBoundingClientRect().width)}; }", "t016-ui-msg")
-                assert abs(squeezed["bar"] - 150) <= 2, \
-                    f"卡片压到 150px 后条宽仍是 {squeezed['bar']}px（宽度被写死了）"
+                assert squeezed["bar"] > 0 and squeezed["bar"] < squeezed["card"], \
+                    f"卡片压到 150px 后条宽不跟随: {squeezed}"
                 assert squeezed["bar"] < wide["bar"], f"条宽不随容器收缩: {squeezed} vs {wide}"
+                b.page.evaluate(
+                    "id => { const w = document.querySelector('.msg-wrap[data-id=\"' + CSS.escape(id) + '\"]');"
+                    " const c = w.querySelector('.file-card'); if (c) c.style.width = ''; }", "t016-ui-msg")
                 b.page.set_viewport_size({"width": 1280, "height": 800})
                 assert b.page_errors == [], f"页面 JS 报错: {b.page_errors}"
             finally:
@@ -696,6 +711,78 @@ def T016_e2e_download_progress_bar_and_speed_visible():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def T015_e2e_favicon_16px_serves_pixel_aligned_art():
+    """真浏览器验 16px 标签页图标真的按「像素对齐简化版」出货：
+    首页 link 声明齐全 → 服务端原图直出 → 浏览器解码仍是 16×16 且只有 ≤4 种颜色
+    （出现第 5 种颜色就说明被抗锯齿/二次缩放污染）→ /favicon.ico 首帧也是 16。"""
+    import json
+    n = NodeProc()
+    try:
+        n.start()
+        b = BrowserHarness()
+        try:
+            b.goto(f"http://127.0.0.1:{n.port}/")
+            links = b.page.evaluate(
+                "() => [...document.querySelectorAll('link[rel*=icon]')].map(l => ({"
+                " rel: l.rel, sizes: l.sizes ? String(l.sizes) : '',"
+                " href: l.getAttribute('href'), type: l.type}))")
+            want = {("/favicon-16.png", "16x16"), ("/favicon-16@2x.png", "32x32")}
+            got = {(l["href"], l["sizes"]) for l in links if "icon" in (l["rel"] or "")}
+            assert want <= got, f"首页 16/32 favicon link 不全: {links}"
+            assert any(l["href"] == "/favicon.ico" for l in links), f"首页缺 /favicon.ico 声明: {links}"
+
+            probe = b.page.evaluate("""async () => {
+                const out = {};
+                for (const u of ['/favicon-16.png', '/favicon-16@2x.png']) {
+                    const r = await fetch(u);
+                    const blob = await r.blob();
+                    let dim = null, colors = null, corner = null;
+                    if (blob.type === 'image/png') {
+                        const bm = await createImageBitmap(blob);
+                        dim = [bm.width, bm.height];
+                        const cv = new OffscreenCanvas(bm.width, bm.height);
+                        const cx = cv.getContext('2d');
+                        cx.drawImage(bm, 0, 0);
+                        const d = cx.getImageData(0, 0, bm.width, bm.height).data;
+                        const set = new Set();
+                        for (let i = 0; i < d.length; i += 4) {
+                            set.add(d[i + 3] < 40 ? 'T' : `${d[i]},${d[i + 1]},${d[i + 2]}`);
+                        }
+                        colors = set.size;
+                        const W = bm.width, Hh = bm.height;
+                        const A = (x, y) => d[(y * W + x) * 4 + 3];   // 该像素的 alpha
+                        corner = [A(0, 0), A(W - 1, 0), A(0, Hh - 1), A(W - 1, Hh - 1)];
+                    }
+                    out[u] = {status: r.status, type: blob.type, bytes: blob.size, dim, colors, corner};
+                }
+                const r = await fetch('/favicon.ico');
+                const buf = await r.arrayBuffer();
+                const u16 = new Uint8Array(buf);
+                const dv = new DataView(buf);
+                out['/favicon.ico'] = {status: r.status, bytes: buf.byteLength,
+                                       magic: [u16[0], u16[1], u16[2], u16[3]],
+                                       count: dv.getUint16(4, true),
+                                       first: [u16[6] || 256, u16[7] || 256]};
+                return out;
+            }""")
+            f16, f32, fico = probe["/favicon-16.png"], probe["/favicon-16@2x.png"], probe["/favicon.ico"]
+            assert f16["status"] == 200 and f16["type"] == "image/png", f"16px favicon 没原图直出: {f16}"
+            assert f16["dim"] == [16, 16], f"浏览器解码尺寸不是 16×16（被二次缩放）: {f16}"
+            assert f16["colors"] is not None and f16["colors"] <= 4, \
+                f"16px favicon 有 {f16['colors']} 种颜色，抗锯齿没关掉: {f16}"
+            assert f32["dim"] == [32, 32] and f32["colors"] <= 4, f"2 倍图不符合像素对齐口径: {f32}"
+            assert max(f16["corner"]) < 40, f"16px 四角没保持透明（会出现黑角）: {f16}"
+            assert fico["status"] == 200 and fico["magic"] == [0, 0, 1, 0], f"/favicon.ico 不是合法 ICO: {fico}"
+            assert fico["count"] >= 7 and fico["first"] == [16, 16], \
+                f"/favicon.ico 帧数或首帧尺寸不对（应为 7 帧且首帧 16）: {fico}"
+            assert not b.page_errors, f"页面 JS 报错: {b.page_errors}"
+            print("  favicon e2e:", json.dumps(probe, ensure_ascii=False))
+        finally:
+            b.close()
+    finally:
+        n.stop()
 
 
 def T008_e2e_longpress_text_vibrates_once_on_mobile():
@@ -796,7 +883,7 @@ def T008_e2e_longpress_text_vibrates_once_on_mobile():
             ctx.close()
 
 
-CASES = {k: v for k, v in globals().items() if k.startswith(("T008_", "T016_"))}
+CASES = {k: v for k, v in globals().items() if k.startswith(("T008_", "T015_", "T016_"))}
 
 if __name__ == "__main__":
     run_cases(CASES)

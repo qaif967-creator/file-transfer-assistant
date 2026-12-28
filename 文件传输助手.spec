@@ -19,8 +19,11 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('pythonnet')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
-# 前端页面与静态资源目录（index.html / app.css / app.js），打包后位于 _MEIPASS/web
+# 前端页面与静态资源目录（index.html / app.css / app.js / 图标），打包后位于 _MEIPASS/web
 datas += [('web', 'web')]
+# app_icon.ico 必须随包：浏览器默认抢 /favicon.ico 时，托盘与标签页才能拿到 7 帧完整版
+# （否则 app.py 只能拿 16px PNG 现拼单帧兜底）。EXE 自身图标走 icon=，与此无关。
+datas += [('app_icon.ico', 'web')]
 hiddenimports += ['peer_sync']
 
 

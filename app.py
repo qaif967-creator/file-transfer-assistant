@@ -697,6 +697,57 @@ async def apple_touch_icon():
     )
 
 
+@app.get("/favicon-16.png")
+async def favicon_16():
+    """标签页 16px：像素对齐简化版原图直出，绝不再让浏览器二次缩放（v1.7.4 视觉审稿 C 方案）。"""
+    return _serve_web_png("favicon-16.png")
+
+
+@app.get("/favicon-16@2x.png")
+async def favicon_16_2x():
+    return _serve_web_png("favicon-16@2x.png")
+
+
+def _app_icon_candidates():
+    """app_icon.ico 可能出现的三个位置（打包后随 web 资源进 _MEIPASS/web，源码运行在仓库根）。"""
+    return (WEB_DIR / "app_icon.ico", BASE_DIR / "app_icon.ico",
+            Path(__file__).resolve().parent / "app_icon.ico")
+
+
+@app.get("/favicon.ico")
+async def favicon_ico():
+    """浏览器默认会抢这一条：有 app_icon.ico 就直接给（含 16 帧简化版），没有就用 16px PNG 现拼单帧 ICO。"""
+    for cand in _app_icon_candidates():
+        if cand.is_file():
+            return FileResponse(cand, media_type="image/x-icon",
+                                headers={"Cache-Control": "public, max-age=86400"})
+    png = _web_png_bytes("favicon-16.png")
+    if png:
+        return Response(content=_ico_from_png(png, 16), media_type="image/x-icon",
+                        headers={"Cache-Control": "public, max-age=86400"})
+    return Response(status_code=404)
+
+
+def _serve_web_png(name: str):
+    p = WEB_DIR / name
+    if not p.is_file():
+        return Response(status_code=404)
+    return FileResponse(p, media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
+def _web_png_bytes(name: str) -> bytes:
+    p = WEB_DIR / name
+    return p.read_bytes() if p.is_file() else b""
+
+
+def _ico_from_png(png: bytes, size: int) -> bytes:
+    """单帧 PNG-in-ICO（Vista+ 支持），只为兜住浏览器默认的 /favicon.ico 抢请求。"""
+    header = struct.pack("<HHH", 0, 1, 1)
+    entry = struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(png), 6 + 16)
+    return header + entry + png
+
+
 @app.get("/api/clipboard_image/{token}")
 async def clipboard_image(token: str):
     """一次性取走电脑端剪贴板图片（DesktopApi.read_clipboard_image 生成的临时 PNG）"""
@@ -1000,7 +1051,9 @@ async def group_key_auth_middleware(request: Request, call_next):
     method = request.method.upper()
     exempt = (
         (method == "POST" and path == "/api/pair")
-        or (method == "GET" and path in ("/", "/index.html", "/apple-touch-icon.png", "/static/app.css", "/static/app.js"))
+        or (method == "GET" and path in ("/", "/index.html", "/apple-touch-icon.png",
+                                          "/favicon-16.png", "/favicon-16@2x.png", "/favicon.ico",
+                                          "/static/app.css", "/static/app.js"))
     )
     client_host = request.client.host if request.client else ""
     loopback = peer_sync.is_loopback_host(client_host)
@@ -2163,12 +2216,15 @@ def _install_tray(window):
         tray.Text = "LinkDrop 文件传输助手"
         icon = None
         try:
-            if getattr(sys, "frozen", False):
+            # 优先直接吃 app_icon.ico：.NET 的 Icon(path) 会按系统小图标尺寸挑 ICO 里的对应帧，
+            # 托盘就能用上 16px 像素对齐简化版；而 ExtractAssociatedIcon 只从 EXE 资源里取出
+            # 一张 32×32，再被 Windows 缩到 16 就又糊回老样子了（v1.7.4 视觉审稿的 C 方案会白做）。
+            for cand in _app_icon_candidates():
+                if cand.is_file():
+                    icon = Icon(str(cand))
+                    break
+            if icon is None and getattr(sys, "frozen", False):
                 icon = Icon.ExtractAssociatedIcon(sys.executable)
-            else:
-                icon_path = Path(__file__).resolve().parent / "app_icon.ico"
-                if icon_path.is_file():
-                    icon = Icon(str(icon_path))
         except Exception:
             icon = None
         tray.Icon = icon if icon is not None else SystemIcons.Application

@@ -51,6 +51,81 @@ ADAPTIVE = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 43
 
 VARIANT = "V2"         # v1.7.4 用户定稿：B「投递入位」（纸白箭头斜射进薄荷直角端口）
 
+# ------------------------------------------------------- 16px 专用像素对齐简化版
+# 视觉审稿（2026-12-28，Gemini 看图 + 本地逐像素复核）判定：斜向纸白箭头在 16px 会塌成
+# 一团斜白块，与薄荷端口的纯绿缝只剩 0~1 格。口径是「只救 16px，不动定稿」：
+#   · 32px 及以上（桌面大图、任务栏、APK 启动图标、apple-touch）一律用定稿斜箭头；
+#   · 16px（Windows 托盘 NotifyIcon、浏览器标签页 favicon、ICO 的 16 帧）改用下面这版
+#     在 16 单位网格上作画、最近邻落地、全程不做抗锯齿的简化版：箭头拉直垂直下落入端口，
+#     纸白与薄荷之间稳留 2 单位纯绿缝。
+TINY_U = 4                     # 1 设计单位 = 4 像素（作画网格 64）
+TINY_G = 16 * TINY_U           # 64
+TINY_RADIUS_U = 3              # 外圆角半径（单位），与大图 228/1024 同比例观感
+TINY_SHAPES = [                # (配色, 矩形 x0,y0,x1,y1)：单位坐标，前含后不含
+    ("MINT", (10, 4, 13, 13)),    # 端口竖臂，粗 3 单位
+    ("MINT", (3, 10, 13, 13)),    # 端口横臂，粗 3 单位
+    ("PAPER", (3, 2, 6, 5)),      # 箭杆，宽 3 单位
+    ("PAPER", (2, 5, 7, 6)),      # 箭头第一层（露出两翼）
+    ("PAPER", (3, 6, 6, 7)),      # 箭头第二层
+    ("PAPER", (4, 7, 5, 8)),      # 箭尖
+]
+TINY_PX = 16                   # 唯一使用尺寸（32 由 16 的 2 倍最近邻得到，同样刀切）
+
+
+def tiny_raster(px: int = TINY_PX) -> Image.Image:
+    """16px 像素对齐简化版；px 只允许 16/32/64 这种整数倍关系，保证最近邻不歪。"""
+    if TINY_G % px:
+        raise ValueError(f"16px 简化版只能按 16/32/64 出图，收到 {px}")
+    im = Image.new("RGBA", (TINY_G, TINY_G), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, TINY_G - 1, TINY_G - 1), radius=TINY_RADIUS_U * TINY_U,
+                        fill=RGB["INK"] + (255,))
+    for role, (x0, y0, x1, y1) in TINY_SHAPES:
+        d.rectangle((x0 * TINY_U, y0 * TINY_U, x1 * TINY_U - 1, y1 * TINY_U - 1),
+                    fill=RGB[role] + (255,))
+    return im if px == TINY_G else im.resize((px, px), Image.NEAREST)
+
+
+def tiny_matrix(im: Image.Image) -> list[str]:
+    """把 16px 简化版打成点阵，方便不看图也能核对形状与间隙。"""
+    a = im.convert("RGBA").load()
+    rows = []
+    for y in range(im.size[0]):
+        line = ""
+        for x in range(im.size[0]):
+            c = a[x, y]
+            if c[3] < 40:
+                line += " "
+            elif min(c[:3]) > 200:
+                line += "W"
+            elif c[1] > 200 and c[0] < 200:
+                line += "M"
+            else:
+                line += "."
+        rows.append(line)
+    return rows
+
+
+def tiny_audit(im: Image.Image) -> dict:
+    """量化核对：颜色必须只有 4 种（刀切无抗锯齿）、纸白/薄荷格数、两者最小间隙、四角透明。"""
+    px = im.size[0]
+    rgba = im.convert("RGBA")
+    cols = rgba.getcolors(maxcolors=99999)
+    a = list(rgba.getdata())
+    paper, mint = set(), set()
+    for i, c in enumerate(a):
+        x, y = i % px, i // px
+        if c[3] < 40:
+            continue
+        if min(c[:3]) > 200:
+            paper.add((x, y))
+        elif c[1] > 200 and c[0] < 200:
+            mint.add((x, y))
+    gap = min((max(abs(p[0] - m[0]), abs(p[1] - m[1])) for p in paper for m in mint), default=0)
+    corners = [a[i] for i in (0, px - 1, px * (px - 1), px * px - 1)]
+    return {"px": px, "colors": len(cols), "paper": len(paper), "mint": len(mint),
+            "gap": gap, "corner_alpha": [c[3] for c in corners]}
+
 
 # ---------------------------------------------------------------- geometry
 def rounded_poly(points: list[tuple[float, float]], radii: list[float]) -> str:
@@ -521,7 +596,7 @@ def font(size: int):
     return ImageFont.load_default()
 
 
-def size_sheet(full: Image.Image, path: Path) -> None:
+def size_sheet(full: Image.Image, path: Path, tiny: Image.Image | None = None) -> None:
     rows = [((238, 240, 243), (64, 68, 74)), ((20, 22, 25), (208, 212, 218))]
     img = Image.new("RGBA", (760, 440), (255, 255, 255, 255))
     f = font(22)
@@ -530,8 +605,10 @@ def size_sheet(full: Image.Image, path: Path) -> None:
         strip = Image.new("RGBA", (720, 190), bg)
         x = 20
         for size in (128, 96, 64, 48, 32, 16):
-            strip.alpha_composite(full.resize((size, size), Image.LANCZOS), (x, 16))
-            ImageDraw.Draw(strip).text((x, 160), f"{size}", fill=fg, font=f)
+            is_tiny = tiny is not None and size == 16
+            ic = tiny if is_tiny else full.resize((size, size), Image.LANCZOS)
+            strip.alpha_composite(ic, (x, 16))
+            ImageDraw.Draw(strip).text((x, 160), "16*" if is_tiny else f"{size}", fill=fg, font=f)
             x += size + 28
         img.alpha_composite(strip, (20, y))
         y += 200
@@ -586,11 +663,35 @@ def main() -> None:
         d = ANDROID_RES / f"mipmap-{dpi}"
         fg.resize((size, size), Image.LANCZOS).save(d / "ic_launcher_foreground.png", optimize=True)
         mono.resize((size, size), Image.LANCZOS).save(d / "ic_launcher_monochrome.png", optimize=True)
-    full.resize((256, 256), Image.LANCZOS).save(ROOT / "app_icon.ico", format="ICO",
-                                                sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+
+    # 16px 专用像素对齐简化版：只进 ICO 的 16 帧与标签页 favicon，其余尺寸仍用定稿大图
     (ROOT / "web").mkdir(parents=True, exist_ok=True)
+    tiny = tiny_raster(16)
+    audit = tiny_audit(tiny)
+    print(f"\n16px 简化版自检：颜色 {audit['colors']} 种 · 纸白 {audit['paper']} 格 · "
+          f"薄荷 {audit['mint']} 格 · 纸白↔薄荷间隙 {audit['gap']} 格 · 四角 alpha {audit['corner_alpha']}")
+    for row in tiny_matrix(tiny):
+        print("  |" + row + "|")
+    tiny.save(ROOT / "web" / "favicon-16.png", optimize=True)
+    tiny.resize((32, 32), Image.NEAREST).save(ROOT / "web" / "favicon-16@2x.png", optimize=True)
+    z = 12
+    pad, gap = 26, 34
+    sheet16 = Image.new("RGB", (16 * z * 2 + gap + pad * 2, 16 * z + pad * 2 + 40), (24, 27, 31))
+    for i, src in enumerate((full.resize((16, 16), Image.LANCZOS), tiny)):
+        up = src.resize((16 * z, 16 * z), Image.NEAREST)
+        sheet16.paste(up.convert("RGB"), (pad + i * (16 * z + gap), pad), up)
+    d16 = ImageDraw.Draw(sheet16)
+    ft = font(20)
+    d16.text((pad, 16 * z + pad + 6), "大图硬缩（已弃用于 16px）", fill=(255, 150, 150), font=ft)
+    d16.text((pad + 16 * z + gap, 16 * z + pad + 6), "简化版（托盘/标签页出货）", fill=(158, 235, 201), font=ft)
+    sheet16.save(EV_T15 / "icon_tiny_16.png")
+
+    big256 = full.resize((256, 256), Image.LANCZOS)
+    big256.save(ROOT / "app_icon.ico", format="ICO",
+                sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+                append_images=[tiny])
     full.resize((180, 180), Image.LANCZOS).save(ROOT / "web" / "apple-touch-icon.png", optimize=True)
-    size_sheet(full, EV_T13 / "icon_preview_sizes.png")
+    size_sheet(full, EV_T13 / "icon_preview_sizes.png", tiny=tiny)
     fg.resize((256, 256), Image.LANCZOS).save(EV_T13 / "icon_preview_foreground.png")
     print(f"已写入全套产物，选定方案 {sel}")
 

@@ -3,22 +3,22 @@
     {
       "name": "T015_icon_assets_match_selected_variant",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.031
     },
     {
       "name": "T015_icon_android_asset_contract",
       "status": "passed",
-      "duration_s": 0.046
+      "duration_s": 0.235
     },
     {
       "name": "T015_icon_desktop_and_web_assets",
       "status": "passed",
-      "duration_s": 0.0
+      "duration_s": 0.015
     },
     {
       "name": "T015_icon_flat_brand_palette_only",
       "status": "passed",
-      "duration_s": 1.469
+      "duration_s": 1.672
     },
     {
       "name": "T015_icon_designed_for_corner_radius",
@@ -28,12 +28,12 @@
     {
       "name": "T015_icon_mark_fits_android_adaptive_safe_circle",
       "status": "passed",
-      "duration_s": 1.0
+      "duration_s": 1.109
     },
     {
       "name": "T015_icon_strokes_and_gaps_survive_16px",
       "status": "passed",
-      "duration_s": 0.922
+      "duration_s": 1.125
     },
     {
       "name": "T015_icon_rendered_16px_frame_stays_legible",
@@ -41,12 +41,27 @@
       "duration_s": 0.0
     },
     {
+      "name": "T015_icon_tiny16_is_pixel_aligned",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T015_icon_ico_16_frame_is_tiny_variant",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T015_icon_web_favicon_wired",
+      "status": "passed",
+      "duration_s": 0.016
+    },
+    {
       "name": "T015_icon_evidence_files_present",
       "status": "passed",
       "duration_s": 0.0
     }
   ],
-  "passed": 9,
+  "passed": 12,
   "failed": 0,
-  "total": 9
+  "total": 12
 }

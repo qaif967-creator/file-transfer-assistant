@@ -101,7 +101,8 @@ public final class AndroidNodeRuntime {
 
             @Override public InputStream openWebAsset(String name) throws IOException {
                 if (!"index.html".equals(name) && !"app.css".equals(name) && !"app.js".equals(name)
-                        && !"apple-touch-icon.png".equals(name)) return null;
+                        && !"apple-touch-icon.png".equals(name) && !"favicon-16.png".equals(name)
+                        && !"favicon-16@2x.png".equals(name)) return null;
                 try {
                     return appCtx.getAssets().open("web/" + name);
                 } catch (IOException e) {
