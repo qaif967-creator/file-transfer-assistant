@@ -687,9 +687,13 @@ def main() -> None:
     sheet16.save(EV_T15 / "icon_tiny_16.png")
 
     big256 = full.resize((256, 256), Image.LANCZOS)
+    # bitmap_format="bmp" 是必须的，不是省体积的偏好：Pillow 默认把每一帧都写成 PNG 压缩，
+    # 而托盘用的 GDI+（System.Drawing.Icon）解 PNG 帧会直接出乱码像素 —— 实测 .NET 取 16 帧
+    # 拿到 256 种颜色、中心 (216,7,205,17)，与简化版逐像素相同 0/256；改成 32 位 BMP/DIB 帧后
+    # 同样的取法得到 4 种颜色、中心 (11,143,90,255)、逐像素 256/256 全等（探针在 2026-12-28 复核）。
     big256.save(ROOT / "app_icon.ico", format="ICO",
                 sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
-                append_images=[tiny])
+                append_images=[tiny], bitmap_format="bmp")
     full.resize((180, 180), Image.LANCZOS).save(ROOT / "web" / "apple-touch-icon.png", optimize=True)
     size_sheet(full, EV_T13 / "icon_preview_sizes.png", tiny=tiny)
     fg.resize((256, 256), Image.LANCZOS).save(EV_T13 / "icon_preview_foreground.png")

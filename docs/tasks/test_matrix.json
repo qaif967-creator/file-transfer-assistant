@@ -243,7 +243,7 @@
         "T-013",
         "T-015"
       ],
-      "note": "v1.7.4 品牌图标定稿 V2「投递入位」：tests/test_icon_assets.py 直接量 app_icon.ico 真 16px 帧；16px 另出像素对齐简化版（视觉审稿 C 方案），断言颜色≤4（无抗锯齿）、纸白↔薄荷间隙≥1 格、ICO 16 帧逐格等于 web/favicon-16.png、24 帧仍是定稿大图，并核验 PC/手机两端 favicon 路由、免群组密钥白名单、Android openWebAsset 放行、spec 打进 app_icon.ico；tests/test_release_artifacts.py 另验包内 favicon 与仓库逐字节一致；tests/test_ui_e2e.py 用真浏览器解码验 16×16 且 ≤4 色、四角透明、/favicon.ico 7 帧首帧 16"
+      "note": "v1.7.4 品牌图标定稿 V2「投递入位」：tests/test_icon_assets.py 直接量 app_icon.ico 真 16px 帧；16px 另出像素对齐简化版（视觉审稿 C 方案），断言颜色≤4（无抗锯齿）、纸白↔薄荷间隙≥1 格、ICO 16 帧逐格等于 web/favicon-16.png、24 帧仍是定稿大图，并核验 PC/手机两端 favicon 路由、免群组密钥白名单、Android openWebAsset 放行、spec 打进 app_icon.ico；tests/test_release_artifacts.py 另验包内 favicon 与仓库逐字节一致；tests/test_icon_assets.py 新增断言 ICO 七帧必须 32 位 BMP/DIB（GDI+ 解 PNG 压缩帧会出乱码）、托盘按 SystemInformation.SmallIconSize 点帧且有三级回退，tools/verify_tray_icon.py 用托盘同款 .NET API 实测 16 帧 256/256 逐像素等简化版；tests/test_ui_e2e.py 用真浏览器解码验 16×16 且 ≤4 色、四角透明、/favicon.ico 7 帧首帧 16"
     }
   ],
   "requirement_coverage": {

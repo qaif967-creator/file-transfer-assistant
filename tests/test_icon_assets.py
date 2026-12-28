@@ -172,6 +172,50 @@ def T015_icon_ico_16_frame_is_tiny_variant():
         "ICO 24 帧颜色太少，像是被换成了像素对齐版（审稿结论：24px 应保留定稿斜箭头）"
 
 
+def T015_icon_ico_frames_are_dib_not_png():
+    """ICO 每帧必须是 32 位 BMP/DIB，不能是 PNG 压缩帧 —— 托盘用的 GDI+ 解 PNG 帧会出乱码像素。
+
+    实测（PY313 + pythonnet，2026-12-28）：Pillow 默认写出的全 PNG 帧 ICO，用
+    `Icon(ico, 16, 16).ToBitmap()` 取到 256 种颜色、中心 (216,7,205,17)、与简化版相同 0/256；
+    改成 bitmap_format="bmp" 后同样的取法得到 4 种颜色、中心 (11,143,90,255)、相同 256/256。
+    体积 23KB → 361KB 是可接受代价（EXE 本身 19MB）。
+    """
+    import struct
+    raw = (REPO / "app_icon.ico").read_bytes()
+    count = struct.unpack("<H", raw[4:6])[0]
+    assert count == 7, f"ICO 帧数 {count}，应为 16/24/32/48/64/128/256 七帧"
+    png_frames, sizes = [], []
+    for i in range(count):
+        ent = raw[6 + 16 * i: 6 + 16 * i + 16]
+        w, bit = ent[0] or 256, struct.unpack("<H", ent[6:8])[0]
+        off = struct.unpack("<I", ent[12:16])[0]
+        sizes.append(w)
+        assert bit == 32, f"ICO {w}px 帧位深 {bit}，应为 32 位"
+        if raw[off:off + 4] == b"\x89PNG":
+            png_frames.append(w)
+    assert sizes == [16, 24, 32, 48, 64, 128, 256], f"ICO 帧尺寸异常: {sizes}"
+    assert not png_frames, (
+        f"app_icon.ico 有 {len(png_frames)} 帧是 PNG 压缩（{png_frames}px），"
+        "Windows 托盘会解码成乱码像素，tools/build_icons.py 必须用 bitmap_format='bmp' 重写")
+
+
+def T015_icon_tray_picks_system_small_icon_frame():
+    """托盘必须按系统小图标尺寸点帧，并有三级回退（否则 16px 简化版白做）。"""
+    app = (REPO / "app.py").read_text(encoding="utf-8")
+    start = app.index("def _app_icon_candidates(")
+    seg = app[start:start + app[start + 10:].index("\ndef ") + 10]
+    assert "WEB_DIR / \"app_icon.ico\"" in seg, "缺 PyInstaller 打包内图标回退（WEB_DIR = _MEIPASS/web）"
+    assert 'BASE_DIR / "app_icon.ico"' in seg, "缺 EXE 数据目录图标回退（用户可能直接双击 dist 里的包）"
+    tray = app[app.index("def _install_tray("):]
+    assert "_app_icon_candidates()" in tray, "托盘没优先吃 app_icon.ico"
+    assert "SystemInformation.SmallIconSize" in tray, "托盘没按系统小图标尺寸点帧"
+    assert "Icon(str(cand), side, side)" in tray, "托盘缺按尺寸挑帧的调用"
+    assert "Icon.ExtractAssociatedIcon" in tray, "托盘缺 EXE 资源兜底"
+    assert "SystemIcons.Application" in tray, "托盘缺系统图标兜底"
+    assert "ContextMenuStrip, NotifyIcon, SystemInformation," in tray, \
+        "托盘没从 System.Windows.Forms 导入 SystemInformation（点帧会 NameError 走兜底）"
+
+
 def T015_icon_web_favicon_wired():
     """web 里要真有 16/32 favicon，且 PC 与手机两端都有路由、首页有 link。"""
     for name, size in (("favicon-16.png", 16), ("favicon-16@2x.png", 32)):

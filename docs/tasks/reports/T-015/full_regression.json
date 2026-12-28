@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-28T22:50:36",
-  "seconds": 390.9,
+  "generated_at": "2026-12-28T23:13:38",
+  "seconds": 383.9,
   "suites": [
     {
       "suite": "tests/test_android_runtime.json",
@@ -9,7 +9,7 @@
       "passed": 7,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 17.0,
+      "seconds": 12.1,
       "cases": [
         "T007_manifest_version_41_and_permissions_and_service",
         "T007_manifest_service_not_exported_dataSync",
@@ -27,7 +27,7 @@
       "passed": 8,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 42.2,
+      "seconds": 39.0,
       "cases": [
         "T009_cluster_1py_2java_all_converge_ids_and_order",
         "T009_cluster_kill_origin_remaining_py_and_java_keep_sync",
@@ -46,7 +46,7 @@
       "passed": 15,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 57.7,
+      "seconds": 51.3,
       "cases": [
         "T006_win_multi_source_fallback_when_origin_offline",
         "T006_win_download_dedup_same_file_id_5_times",
@@ -68,11 +68,11 @@
     {
       "suite": "tests/test_icon_assets.json",
       "report": "reg_icon_assets.json",
-      "total": 12,
-      "passed": 12,
+      "total": 14,
+      "passed": 14,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 4.2,
+      "seconds": 3.6,
       "cases": [
         "T015_icon_assets_match_selected_variant",
         "T015_icon_android_asset_contract",
@@ -84,6 +84,8 @@
         "T015_icon_rendered_16px_frame_stays_legible",
         "T015_icon_tiny16_is_pixel_aligned",
         "T015_icon_ico_16_frame_is_tiny_variant",
+        "T015_icon_ico_frames_are_dib_not_png",
+        "T015_icon_tray_picks_system_small_icon_frame",
         "T015_icon_web_favicon_wired",
         "T015_icon_evidence_files_present"
       ]
@@ -95,7 +97,7 @@
       "passed": 10,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 36.0,
+      "seconds": 35.7,
       "cases": [
         "T002_ldjson_roundtrip_unicode_escape",
         "T002_ldjson_reject_truncated",
@@ -116,7 +118,7 @@
       "passed": 9,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 10.1,
+      "seconds": 11.9,
       "cases": [
         "T004_java_server_binds_and_serves_index_and_static",
         "T004_java_api_info_peer_platform_android",
@@ -136,7 +138,7 @@
       "passed": 4,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 15.9,
+      "seconds": 17.6,
       "cases": [
         "T013_java_restart_keeps_pairing_and_auto_syncs",
         "T013_pc_pair_remembers_phone_seed_across_restart",
@@ -151,7 +153,7 @@
       "passed": 5,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 12.0,
+      "seconds": 15.8,
       "cases": [
         "T010_versions_aligned_1_7_0",
         "T010_spec_hiddenimports_and_web_datas",
@@ -167,7 +169,7 @@
       "passed": 10,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 51.0,
+      "seconds": 55.4,
       "cases": [
         "T008_e2e_chat_page_loads_static_and_history",
         "T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept",
@@ -188,7 +190,7 @@
       "passed": 8,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 27.6,
+      "seconds": 28.1,
       "cases": [
         "T011_e2e_viewer_chrome_fades_and_restores_smoothly",
         "T011_e2e_device_circle_panel_layout_and_more_menu_clean",
@@ -207,7 +209,7 @@
       "passed": 4,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 16.4,
+      "seconds": 16.2,
       "cases": [
         "T012_e2e_android_native_single_downloader_and_no_noise",
         "T012_e2e_waiting_peer_stays_visually_clean",
@@ -222,7 +224,7 @@
       "passed": 9,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 11.1,
+      "seconds": 9.9,
       "cases": [
         "T001_extract_files_exist_non_empty",
         "T001_css_js_split_complete",
@@ -242,7 +244,7 @@
       "passed": 11,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 13.7,
+      "seconds": 10.4,
       "cases": [
         "T003_config_generated_stable",
         "T003_migrate_60_legacy_preserves_ids_and_fills_fields",
@@ -264,7 +266,7 @@
       "passed": 10,
       "failed": 0,
       "exit_code": 0,
-      "seconds": 76.0,
+      "seconds": 76.9,
       "cases": [
         "T005_three_node_push_pull_converge",
         "T005_node_down_remaining_two_keep_syncing",
@@ -279,8 +281,8 @@
       ]
     }
   ],
-  "total": 122,
-  "passed": 122,
+  "total": 124,
+  "passed": 124,
   "failed": 0,
   "ok": true,
   "bad_suites": []

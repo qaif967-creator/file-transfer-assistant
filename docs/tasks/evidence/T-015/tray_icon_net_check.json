@@ -1,0 +1,26 @@
+{
+  "small_icon_size": 16,
+  "frame_16_colors": 4,
+  "frame_16_rgba_equal_to_tiny": 256,
+  "frame_16_total": 256,
+  "frame_16_center_rgba": [
+    11,
+    143,
+    90,
+    255
+  ],
+  "frame_24_colors": 154,
+  "frame_32_colors": 184,
+  "expected_tiny_center_rgba": [
+    11,
+    143,
+    90,
+    255
+  ],
+  "checks": {
+    "system_small_icon_is_16": true,
+    "16_frame_equals_tiny_256_of_256": true,
+    "16_frame_flat_4_colors": true,
+    "24_32_stay_full_art": true
+  }
+}

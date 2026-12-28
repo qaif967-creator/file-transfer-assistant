@@ -2197,7 +2197,7 @@ def _install_tray(window):
         clr.AddReference("System.Drawing")
         from System.Drawing import Icon, SystemIcons
         from System.Windows.Forms import (
-            ContextMenuStrip, NotifyIcon, ToolStripMenuItem, ToolStripSeparator, ToolTipIcon,
+            ContextMenuStrip, NotifyIcon, SystemInformation, ToolStripMenuItem, ToolStripSeparator, ToolTipIcon,
         )
 
         def restore(sender=None, args=None):
@@ -2216,12 +2216,22 @@ def _install_tray(window):
         tray.Text = "LinkDrop 文件传输助手"
         icon = None
         try:
-            # 优先直接吃 app_icon.ico：.NET 的 Icon(path) 会按系统小图标尺寸挑 ICO 里的对应帧，
-            # 托盘就能用上 16px 像素对齐简化版；而 ExtractAssociatedIcon 只从 EXE 资源里取出
-            # 一张 32×32，再被 Windows 缩到 16 就又糊回老样子了（v1.7.4 视觉审稿的 C 方案会白做）。
+            # 必须按系统小图标尺寸点帧：实测 .NET 的 Icon(path) 不带尺寸时会返回 32×32，
+            # 交给 Windows 缩到 16 就又糊回老样子（v1.7.4 视觉审稿的 16px 像素对齐版会白做）。
+            # Icon(path, w, h) 实测能精确取到 16/24/32/48 帧；100% DPI 托盘是 16px，
+            # 150%/200% 是 24/32px，ICO 里这几帧都备着（16 简化版、24+ 定稿）。
             for cand in _app_icon_candidates():
-                if cand.is_file():
+                if not cand.is_file():
+                    continue
+                try:
+                    side = int(SystemInformation.SmallIconSize.Width) or 16
+                except Exception:
+                    side = 16
+                try:
+                    icon = Icon(str(cand), side, side)
+                except Exception:
                     icon = Icon(str(cand))
+                if icon is not None:
                     break
             if icon is None and getattr(sys, "frozen", False):
                 icon = Icon.ExtractAssociatedIcon(sys.executable)
