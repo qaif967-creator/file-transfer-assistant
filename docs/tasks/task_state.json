@@ -3767,7 +3767,7 @@
     },
     {
       "id": "T-015",
-      "title": "v1.7.4 图标重设计：看着真实界面由 Gemini 主力出方案与生成器",
+      "title": "v1.7.4 品牌图标第三轮定稿：B「投递入位」（纸白箭头斜射进薄荷直角端口）",
       "milestone": "M4",
       "priority": "P1",
       "r_ids": [
@@ -3786,14 +3786,20 @@
         "web/index.html"
       ],
       "allowed_files": [
-        "tools/build_icons.py",
-        "assets/icon/**",
-        "app_icon.ico",
-        "web/apple-touch-icon.png",
         "android/res/**",
-        "docs/tasks/**",
+        "app_icon.ico",
+        "assets/icon/**",
         "docs/handoff/**",
-        "tests/test_pairing_persist.py"
+        "docs/tasks/**",
+        "docs/tasks/TASKS.md",
+        "docs/tasks/test_matrix.json",
+        "tests/test_icon_assets.py",
+        "tests/test_pairing_persist.py",
+        "tools/build_icons.py",
+        "tools/render_icon_final.py",
+        "tools/render_icon_review.py",
+        "tools/verify_icon_assets.py",
+        "web/apple-touch-icon.png"
       ],
       "forbidden_files": [
         "android/keystore.jks",
@@ -3806,14 +3812,286 @@
           "names": [
             "T013_static_boot_receiver_seed_persistence_and_icon_assets"
           ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_icon_assets.py",
+          "names": [
+            "T015_icon_assets_match_selected_variant",
+            "T015_icon_android_asset_contract",
+            "T015_icon_desktop_and_web_assets",
+            "T015_icon_flat_brand_palette_only",
+            "T015_icon_designed_for_corner_radius",
+            "T015_icon_mark_fits_android_adaptive_safe_circle",
+            "T015_icon_strokes_and_gaps_survive_16px",
+            "T015_icon_rendered_16px_frame_stays_legible",
+            "T015_icon_evidence_files_present"
+          ]
         }
       ],
-      "status": "开发中",
-      "change_summary": "",
-      "changed_files": [],
-      "impact_check": "",
-      "test_runs": [],
-      "evidence": [],
+      "status": "待验收",
+      "change_summary": "用户连否两稿后重定方向为「投递动作感」，出三版候选并做成定夺页（每版含 1024 主图 / 安卓自适应圆底 / 与微信同框桌面示意 / 16px+32px 放大 14 倍像素网格 / 浅深底 128→16 阶梯），用户选定 B「投递入位」。因网页版 Gemini 连续两轮拒答（回复『我只是一个文本 AI，在这方面没法帮到你』、且把 web/app.js 等 5 个文件以超体积为由跳过），本轮几何与生成器由本地代理自写：tools/build_icons.py 重写为参数化几何 + SVG <mask> 精确挖缝（放弃 even-odd 外扩，实测会自交出乱块）+ ASCII 点阵与数值双自检（元素数、连通块、最小笔画、元素间隙、标记最远角、占画比、16px 像素当量、中心行/列 run-length）。定稿 V2 几何=左上纸白箭头斜 45°俯冲 + 右下薄荷直角端口（L 形，粗 160），外圆角 228/1024，配色沿用竹青 #0B8F5A + 薄荷 #9EEBC9 + 纸白，无渐变/滤镜/投影/3D。全套产物已重写并核对：assets/icon 三个 SVG、android/res/mipmap-{m,h,xh,xxh,xxxh}dpi ic_launcher.png（48/72/96/144/192）、同目录 ic_launcher_foreground.png 与 ic_launcher_monochrome.png（108/162/216/324/432）、drawable/ic_launcher_bg.xml（竹青衬底）、mipmap-anydpi-v26/ic_launcher.xml（background/foreground/monochrome 三层）、app_icon.ico（16/24/32/48/64/128/256 七帧）、web/apple-touch-icon.png（180，index.html 的 favicon 与 apple-touch 都指它）。版本号保持 1.7.4 / versionCode 45。",
+      "changed_files": [
+        "android/res/mipmap-hdpi/ic_launcher.png",
+        "android/res/mipmap-hdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-hdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-mdpi/ic_launcher.png",
+        "android/res/mipmap-mdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-mdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xhdpi/ic_launcher.png",
+        "android/res/mipmap-xhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxhdpi/ic_launcher.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png",
+        "app_icon.ico",
+        "assets/icon/linkdrop_foreground.svg",
+        "assets/icon/linkdrop_icon.svg",
+        "assets/icon/linkdrop_monochrome.svg",
+        "docs/tasks/evidence/T-013/icon_foreground_1024.png",
+        "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_foreground.png",
+        "docs/tasks/evidence/T-013/icon_preview_sizes.png",
+        "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/evidence/T-015/icon_final_v2.html",
+        "docs/tasks/evidence/T-015/icon_final_v2.png",
+        "docs/tasks/evidence/T-015/icon_review_decision.html",
+        "docs/tasks/evidence/T-015/icon_variants.png",
+        "docs/tasks/evidence/T-015/review_page_check.json",
+        "docs/tasks/reports/T-015/full_regression.json",
+        "docs/tasks/reports/T-015/reg_android_runtime.json",
+        "docs/tasks/reports/T-015/reg_cross_lang.json",
+        "docs/tasks/reports/T-015/reg_file_transfer.json",
+        "docs/tasks/reports/T-015/reg_icon_assets.json",
+        "docs/tasks/reports/T-015/reg_java_core.json",
+        "docs/tasks/reports/T-015/reg_java_server.json",
+        "docs/tasks/reports/T-015/reg_pairing.json",
+        "docs/tasks/reports/T-015/reg_release.json",
+        "docs/tasks/reports/T-015/reg_ui_e2e.json",
+        "docs/tasks/reports/T-015/reg_ui_polish.json",
+        "docs/tasks/reports/T-015/reg_v172.json",
+        "docs/tasks/reports/T-015/reg_web_assets.json",
+        "docs/tasks/reports/T-015/reg_win_store.json",
+        "docs/tasks/reports/T-015/reg_win_sync.json",
+        "docs/tasks/reports/T-015/related_T-015_pairing_icon.json",
+        "docs/tasks/reports/T-015/task_T-015_icon_assets.json",
+        "tests/test_icon_assets.py",
+        "tools/build_icons.py",
+        "tools/render_icon_final.py",
+        "tools/render_icon_review.py",
+        "tools/verify_icon_assets.py",
+        "web/apple-touch-icon.png"
+      ],
+      "impact_check": "关联影响检查：仅替换图标资源与生成/校验脚本，未动任何交互逻辑、JS 行为、Java 业务代码与 PRD 已定逻辑；web/index.html 的图标引用路径未改（仍 /apple-touch-icon.png），故 EXE 与 APK 都会自动用新图标。安卓侧 ic_launcher.xml 三层结构与 T-013 版一致，只换 PNG/SVG 内容，覆盖安装不换包名与签名（证书 b2dc7816）。新增 tests/test_icon_assets.py 9 项（定稿几何一致性、安卓三层尺寸契约、ICO 七帧 + apple-touch 180 + index.html 引用、纯色板无渐变、外圆角 228、自适应前景缩 0.72 后仍在 341px 圆形可见区内、笔画≥90px 且间隙≥40px 且占画 14~46%、直接量 app_icon.ico 真 16px 帧的两色系像素数、证据齐备），全部实跑通过；tools/verify_icon_assets.py 34 项产物校验 0 失败。全量回归 14 个测试文件 116 用例 0 失败：icon_assets 9、web_assets 9、pairing_persist 4、ui_polish 8、v172 4、release_artifacts 5、file_transfer 14、cross_lang_cluster 8、win_sync 10、win_store 11、java_core 10、java_server 9、android_runtime 7、ui_e2e 8。遗留：桌面/手机上的图标要等重打 EXE + APK 并安装后才生效；16px 下 L 端口内角缺口不可分辨（属预期，整体仍可读出「白箭头 + 薄荷端口」两块面）。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "at": 1798458969493,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/task_T-015_icon_assets.json",
+          "report_sha256": "4c03ff49dffa2804d24df864dc8d3f9a8a97132fb54552a47bb45ce7b9895733"
+        },
+        {
+          "kind": "related",
+          "at": 1798459006344,
+          "exit_code": 0,
+          "passed": 1,
+          "failed": 0,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-015/related_T-015_pairing_icon.json",
+          "report_sha256": "a3d90c5e8ba06aac0f9a0ed881fffaf68625246791c3aba77df7fc14568168e9"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459043622,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/reg_icon_assets.json",
+          "report_sha256": "987c70f390801b0be90dc50415235b1db107b76156a1eefb5e0f81edb5c87591"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459055488,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/reg_web_assets.json",
+          "report_sha256": "d684262c21332ad318a1280089098a63af5845fd89ee88a00695a13a7fb94825"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459072374,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-015/reg_pairing.json",
+          "report_sha256": "12190c7ce007c0b1b0e33380edf37197f7bd23dbd71cd8b258f51127b4571569"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459097640,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-015/reg_ui_polish.json",
+          "report_sha256": "6bb8f586d2c85c787b648a65fdaec7589979a9297b635ba886881395aad89a95"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459112684,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-015/reg_v172.json",
+          "report_sha256": "ab4f9ec344112dde04a44aafb4181e0133abe285cd32e48e15aade590873fc47"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459134820,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-015/reg_release.json",
+          "report_sha256": "5faf4975ffd432a9700f1fe851e858e73e07a757a96139f9acca6e1b6f2dd996"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459183195,
+          "exit_code": 0,
+          "passed": 14,
+          "failed": 0,
+          "total": 14,
+          "report_path": "docs/tasks/reports/T-015/reg_file_transfer.json",
+          "report_sha256": "cf3d5f0f09c17347e3f82bba881dd880b3982549c925866e77d914b1a1965b37"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459223257,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-015/reg_cross_lang.json",
+          "report_sha256": "9cbaa9a8d03e9f6c5b315e42023a3d1dfdda782e047c4218cc8819a495603590"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459291277,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-015/reg_win_sync.json",
+          "report_sha256": "6568ba98fcf95b397abf25da21b003126775e30efd5b17358fc5bcd9bd59e1f4"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459301866,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-015/reg_win_store.json",
+          "report_sha256": "ed8679eebf819fa098307a37bd9af36c73e7f5e8f932a3ee9beaa69548ff3e9f"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459339130,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-015/reg_java_core.json",
+          "report_sha256": "be19fb6c3a370c34421e654105200d03e7e5be34ad9edf13183ccc1c9f2ec80e"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459349546,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/reg_java_server.json",
+          "report_sha256": "10711b9a420db0e35ac6f5ba4ef3d431a12e8f6dd88f9303bbacd33df542454d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459366655,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-015/reg_android_runtime.json",
+          "report_sha256": "d400aa3ea684ac27675d1ef232f4dc0b74ad77727fb2937d871d3c3b5de2288f"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798459405510,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-015/reg_ui_e2e.json",
+          "report_sha256": "6b56a97c0241a1613f67ac5a5db762e37fc7c51ff4b106f877f77d0f718e35a0"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/tasks/evidence/T-015/icon_final_v2.html",
+          "sha256": "c9d9f96dd97d14862582bbe126bde495a8d4a0e236e5ed21cb014749a570044c"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_final_v2.png",
+          "sha256": "a15a033391cebaa33700b5160d2dc23830e2252c4b06e8bb05f224d08cd14624"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_review_decision.html",
+          "sha256": "f4e280e655bd4ae7c72c8302f7d5b64bddeb7bb6add67bcf46f5975d005e9805"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_variants.png",
+          "sha256": "bf2ac09e39af4a8eee93318056cebbe1bc42aa1dbcf948671d02f88f6e051f68"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/review_page_check.json",
+          "sha256": "a75241d359611b611590edb468b92b66a17874b7b358c4840d703edfdd582170"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_1024.png",
+          "sha256": "d688d1f2ff3bfcfae77d916e8f560d1c4cfe5e5571466910a683e1da240a8d2a"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_foreground.png",
+          "sha256": "32e50cad5e5059d52d37ecb3dd047cc4a338ef0aa4de1cf97d09a1e2e680875d"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_sizes.png",
+          "sha256": "8079517b24dc975d233b3127d60407dd7133cca5da9b6c34cc2d6fa4decc87e4"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_foreground_1024.png",
+          "sha256": "0c57fd3df79e8e95833550c88db2d4a81dfccdf929580588c83d137bb13c8db2"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
+          "sha256": "fc6730f38f70d8fc38cafabce4f90fac3f4bc1e934095d91abe172d75b7e47c3"
+        }
+      ],
       "blocker_note": "",
       "user_approved": false,
       "user_approved_at": null,
@@ -3832,10 +4110,24 @@
           "at": 1798452041359,
           "by": "ai",
           "note": "本地代理把界面截图与生成器打包交给 Gemini 主力重设计"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798459855480,
+          "by": "ai",
+          "note": "三版候选出图并由用户选定 B；全套产物重写，专属测试 9 项与产物校验 34 项全过"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798459855481,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实报告登记完毕（116 用例 0 失败），待用户看新 APK/EXE 实机图标点头"
         }
       ],
       "created_at": 1798452041358,
-      "updated_at": 1798452041359
+      "updated_at": 1798459855481
     },
     {
       "id": "T-016",

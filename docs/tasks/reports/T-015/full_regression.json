@@ -1,0 +1,136 @@
+{
+  "task": "T-015",
+  "kind": "full_regression",
+  "ran_at": 1798459405760,
+  "files": [
+    {
+      "file": "test_icon_assets.py",
+      "report": "docs/tasks/reports/T-015/reg_icon_assets.json",
+      "rc": 0,
+      "passed": 9,
+      "failed": 0,
+      "secs": 4.0,
+      "tail": "SUMMARY passed=9 failed=0 total=9"
+    },
+    {
+      "file": "test_web_assets.py",
+      "report": "docs/tasks/reports/T-015/reg_web_assets.json",
+      "rc": 0,
+      "passed": 9,
+      "failed": 0,
+      "secs": 11.9,
+      "tail": "SUMMARY passed=9 failed=0 total=9"
+    },
+    {
+      "file": "test_pairing_persist.py",
+      "report": "docs/tasks/reports/T-015/reg_pairing.json",
+      "rc": 0,
+      "passed": 4,
+      "failed": 0,
+      "secs": 17.1,
+      "tail": "SUMMARY passed=4 failed=0 total=4"
+    },
+    {
+      "file": "test_ui_polish.py",
+      "report": "docs/tasks/reports/T-015/reg_ui_polish.json",
+      "rc": 0,
+      "passed": 8,
+      "failed": 0,
+      "secs": 25.3,
+      "tail": "SUMMARY passed=8 failed=0 total=8"
+    },
+    {
+      "file": "test_v172.py",
+      "report": "docs/tasks/reports/T-015/reg_v172.json",
+      "rc": 0,
+      "passed": 4,
+      "failed": 0,
+      "secs": 15.3,
+      "tail": "SUMMARY passed=4 failed=0 total=4"
+    },
+    {
+      "file": "test_release_artifacts.py",
+      "report": "docs/tasks/reports/T-015/reg_release.json",
+      "rc": 0,
+      "passed": 5,
+      "failed": 0,
+      "secs": 21.7,
+      "tail": "SUMMARY passed=5 failed=0 total=5"
+    },
+    {
+      "file": "test_file_transfer.py",
+      "report": "docs/tasks/reports/T-015/reg_file_transfer.json",
+      "rc": 0,
+      "passed": 14,
+      "failed": 0,
+      "secs": 48.4,
+      "tail": "SUMMARY passed=14 failed=0 total=14"
+    },
+    {
+      "file": "test_cross_lang_cluster.py",
+      "report": "docs/tasks/reports/T-015/reg_cross_lang.json",
+      "rc": 0,
+      "passed": 8,
+      "failed": 0,
+      "secs": 40.1,
+      "tail": "SUMMARY passed=8 failed=0 total=8"
+    },
+    {
+      "file": "test_win_sync.py",
+      "report": "docs/tasks/reports/T-015/reg_win_sync.json",
+      "rc": 0,
+      "passed": 10,
+      "failed": 0,
+      "secs": 68.0,
+      "tail": "SUMMARY passed=10 failed=0 total=10"
+    },
+    {
+      "file": "test_win_store.py",
+      "report": "docs/tasks/reports/T-015/reg_win_store.json",
+      "rc": 0,
+      "passed": 11,
+      "failed": 0,
+      "secs": 10.6,
+      "tail": "SUMMARY passed=11 failed=0 total=11"
+    },
+    {
+      "file": "test_java_core.py",
+      "report": "docs/tasks/reports/T-015/reg_java_core.json",
+      "rc": 0,
+      "passed": 10,
+      "failed": 0,
+      "secs": 37.3,
+      "tail": "SUMMARY passed=10 failed=0 total=10"
+    },
+    {
+      "file": "test_java_server.py",
+      "report": "docs/tasks/reports/T-015/reg_java_server.json",
+      "rc": 0,
+      "passed": 9,
+      "failed": 0,
+      "secs": 10.4,
+      "tail": "SUMMARY passed=9 failed=0 total=9"
+    },
+    {
+      "file": "test_android_runtime.py",
+      "report": "docs/tasks/reports/T-015/reg_android_runtime.json",
+      "rc": 0,
+      "passed": 7,
+      "failed": 0,
+      "secs": 17.1,
+      "tail": "SUMMARY passed=7 failed=0 total=7"
+    },
+    {
+      "file": "test_ui_e2e.py",
+      "report": "docs/tasks/reports/T-015/reg_ui_e2e.json",
+      "rc": 0,
+      "passed": 8,
+      "failed": 0,
+      "secs": 39.1,
+      "tail": "SUMMARY passed=8 failed=0 total=8"
+    }
+  ],
+  "total_pass": 116,
+  "total_fail": 0,
+  "all_rc_zero": true
+}

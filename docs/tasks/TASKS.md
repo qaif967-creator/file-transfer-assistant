@@ -203,3 +203,15 @@
 - 关联影响检查：urlEncode 另一处用于 Content-Disposition filename*（RFC5987 本就要求百分号编码），修正后更标准；Java 服务端 urlDecode 对 %20/+ 均还原为空格，Java↔Java 与 Java↔Python 互发不受影响；test_file_transfer 14 项（含 T006 续传/多源/去重/优先级、T012 错误归类）、test_java_core 10、test_java_server 9、test_android_runtime 7、test_cross_lang_cluster 8、test_v172 4、test_win_sync 10、test_win_store 11、test_pairing_persist 4 全过；新增 T014 两用例：真 Java 引擎+真 Python 源验证空格/加号/中文文件名下载字节一致、残留无状态文件经重试补下载、正常 push 路径同样成功；升级抢救用例验证 failed→升级后 local_ready。EXE 无 Python/网页改动不重打；APK 重签证书不变。
 - 变更清单：android/src/com/filetransfer/node/NodeUtil.java, android/src/com/filetransfer/node/PeerNodeEngine.java, tests/java/NodeFileFixMain.java, tests/test_file_transfer.py, docs/tasks/**
   - [integration] `tests/test_file_transfer.py`：T014_java_orphan_and_space_plus_filename_auto_fetch, T014_java_upgrade_rescues_failed_files_once
+
+### T-015 v1.7.4 品牌图标第三轮定稿：B「投递入位」（纸白箭头斜射进薄荷直角端口）
+- 当前状态：待验收（user_approved=False）
+- 关联需求：R-01
+- 改前必读：tools/build_icons.py, web/app.css, web/index.html
+- 修改说明：前两稿（双滴、榫卯直递）被用户整稿否决，根因是「两个对称同尺寸元素夹一条缝」读起来像标点不像投递。第三轮改做投递动作感，出三版非对称候选并做单文件定夺页（1024 主图 / 安卓自适应圆底 / 与微信同框桌面示意 / 16px+32px 放大 14 倍像素网格 / 浅深底 128→16 阶梯），用户选定 B「投递入位」。网页版 Gemini 连续两轮拒答，几何与生成器由本地代理自写：参数化多边形 + SVG `<mask>` 精确挖缝（even-odd 外扩实测自交出乱块，已弃用）+ ASCII 点阵与数值双自检。配色沿用竹青 #0B8F5A + 薄荷 #9EEBC9 + 纸白，扁平无渐变/投影/3D，外圆角 228/1024。
+- 关联影响检查：只换图标资源与生成/校验脚本，未动交互逻辑与 Java/Python 业务代码；index.html 图标引用路径不变，EXE 与 APK 共用同一套产物；自适应图标 XML 三层结构与 T-013 一致，覆盖安装不换包名与签名。新增 tests/test_icon_assets.py 9 项全过（含直接量 app_icon.ico 真 16px 帧），tools/verify_icon_assets.py 34 项 0 失败，全量回归 14 文件 116 用例 0 失败。
+- 变更清单：tools/build_icons.py, tools/verify_icon_assets.py, tools/render_icon_review.py, tools/render_icon_final.py, tests/test_icon_assets.py, assets/icon/*.svg, app_icon.ico, web/apple-touch-icon.png, android/res/mipmap-*/{ic_launcher,ic_launcher_foreground,ic_launcher_monochrome}.png, android/res/drawable/ic_launcher_bg.xml, android/res/mipmap-anydpi-v26/ic_launcher.xml, docs/tasks/**
+  - [static] `tests/test_icon_assets.py`：T015_icon_assets_match_selected_variant, T015_icon_android_asset_contract, T015_icon_desktop_and_web_assets, T015_icon_flat_brand_palette_only, T015_icon_designed_for_corner_radius, T015_icon_mark_fits_android_adaptive_safe_circle, T015_icon_strokes_and_gaps_survive_16px, T015_icon_rendered_16px_frame_stays_legible, T015_icon_evidence_files_present
+  - [static] `tests/test_pairing_persist.py`：T013_static_boot_receiver_seed_persistence_and_icon_assets
+- 测试报告：docs/tasks/reports/T-015/（task 9/0、related 1/0、reg_* 14 份共 116/0）
+- 证据：docs/tasks/evidence/T-015/icon_final_v2.html（定稿全场景）、icon_variants.png（三版并排自检）、icon_review_decision.html（定夺页）、review_page_check.json（真浏览器量图 22 张全渲染）

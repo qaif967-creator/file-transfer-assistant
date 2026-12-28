@@ -230,14 +230,17 @@
       "existing_tests": [
         "tests/test_cross_lang_cluster.py",
         "tests/test_release_artifacts.py",
-        "tests/test_win_sync.py"
+        "tests/test_win_sync.py",
+        "tests/test_icon_assets.py"
       ],
       "task_ids": [
         "T-005",
         "T-009",
         "T-010",
-        "T-013"
-      ]
+        "T-013",
+        "T-015"
+      ],
+      "note": "v1.7.4 品牌图标定稿 V2「投递入位」：图标产物契约与 16px 可读性由 tests/test_icon_assets.py 直接量 app_icon.ico 真 16px 帧"
     }
   ],
   "requirement_coverage": {

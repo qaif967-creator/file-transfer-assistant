@@ -1,0 +1,12 @@
+{
+  "tests": [
+    {
+      "name": "T013_static_boot_receiver_seed_persistence_and_icon_assets",
+      "status": "passed",
+      "duration_s": 0.063
+    }
+  ],
+  "passed": 1,
+  "failed": 0,
+  "total": 1
+}

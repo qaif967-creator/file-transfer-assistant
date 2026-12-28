@@ -1,0 +1,52 @@
+{
+  "tests": [
+    {
+      "name": "T015_icon_assets_match_selected_variant",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T015_icon_android_asset_contract",
+      "status": "passed",
+      "duration_s": 0.046
+    },
+    {
+      "name": "T015_icon_desktop_and_web_assets",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T015_icon_flat_brand_palette_only",
+      "status": "passed",
+      "duration_s": 1.469
+    },
+    {
+      "name": "T015_icon_designed_for_corner_radius",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T015_icon_mark_fits_android_adaptive_safe_circle",
+      "status": "passed",
+      "duration_s": 1.0
+    },
+    {
+      "name": "T015_icon_strokes_and_gaps_survive_16px",
+      "status": "passed",
+      "duration_s": 0.922
+    },
+    {
+      "name": "T015_icon_rendered_16px_frame_stays_legible",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T015_icon_evidence_files_present",
+      "status": "passed",
+      "duration_s": 0.0
+    }
+  ],
+  "passed": 9,
+  "failed": 0,
+  "total": 9
+}

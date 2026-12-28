@@ -1,0 +1,27 @@
+{
+  "tests": [
+    {
+      "name": "T013_java_restart_keeps_pairing_and_auto_syncs",
+      "status": "passed",
+      "duration_s": 6.969
+    },
+    {
+      "name": "T013_pc_pair_remembers_phone_seed_across_restart",
+      "status": "passed",
+      "duration_s": 4.765
+    },
+    {
+      "name": "T013_e2e_device_circle_shows_paired_devices_and_no_pair_popup",
+      "status": "passed",
+      "duration_s": 4.516
+    },
+    {
+      "name": "T013_static_boot_receiver_seed_persistence_and_icon_assets",
+      "status": "passed",
+      "duration_s": 0.125
+    }
+  ],
+  "passed": 4,
+  "failed": 0,
+  "total": 4
+}
