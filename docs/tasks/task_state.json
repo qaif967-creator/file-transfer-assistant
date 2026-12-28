@@ -1,7 +1,7 @@
 {
   "version": "1.7.4",
   "prd_version": "3.2.0",
-  "updated_at": 1798450541334,
+  "updated_at": 1798452041359,
   "tasks": [
     {
       "id": "T-001",
@@ -3764,6 +3764,155 @@
       ],
       "created_at": 1798446640144,
       "updated_at": 1798450541334
+    },
+    {
+      "id": "T-015",
+      "title": "v1.7.4 图标重设计：看着真实界面由 Gemini 主力出方案与生成器",
+      "milestone": "M4",
+      "priority": "P1",
+      "r_ids": [
+        "R-01"
+      ],
+      "ac_ids": [
+        "AC-01",
+        "AC-02"
+      ],
+      "depends_on": [
+        "T-014"
+      ],
+      "read_first_files": [
+        "tools/build_icons.py",
+        "web/app.css",
+        "web/index.html"
+      ],
+      "allowed_files": [
+        "tools/build_icons.py",
+        "assets/icon/**",
+        "app_icon.ico",
+        "web/apple-touch-icon.png",
+        "android/res/**",
+        "docs/tasks/**",
+        "docs/handoff/**",
+        "tests/test_pairing_persist.py"
+      ],
+      "forbidden_files": [
+        "android/keystore.jks",
+        "docs/archive/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "static",
+          "file": "tests/test_pairing_persist.py",
+          "names": [
+            "T013_static_boot_receiver_seed_persistence_and_icon_assets"
+          ]
+        }
+      ],
+      "status": "开发中",
+      "change_summary": "",
+      "changed_files": [],
+      "impact_check": "",
+      "test_runs": [],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798452041358,
+          "by": "ai",
+          "note": "用户两次否定双滴图标丑，明确要求交给 Gemini 看着界面重做"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798452041359,
+          "by": "ai",
+          "note": "本地代理把界面截图与生成器打包交给 Gemini 主力重设计"
+        }
+      ],
+      "created_at": 1798452041358,
+      "updated_at": 1798452041359
+    },
+    {
+      "id": "T-016",
+      "title": "后台下载前台可见：文件卡片进度条 + 实时传输速度",
+      "milestone": "M4",
+      "priority": "P1",
+      "r_ids": [
+        "R-07"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-14"
+      ],
+      "depends_on": [
+        "T-014"
+      ],
+      "read_first_files": [
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "web/app.js",
+        "web/app.css",
+        "peer_sync.py"
+      ],
+      "allowed_files": [
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "web/app.js",
+        "web/app.css",
+        "peer_sync.py",
+        "app.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_file_transfer.py",
+        "docs/tasks/**",
+        "docs/handoff/**"
+      ],
+      "forbidden_files": [
+        "android/keystore.jks",
+        "docs/archive/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T016_e2e_download_progress_bar_and_speed_visible"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T016_java_download_broadcasts_progress_and_speed"
+          ]
+        }
+      ],
+      "status": "待开发",
+      "change_summary": "",
+      "changed_files": [],
+      "impact_check": "",
+      "test_runs": [],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798452041358,
+          "by": "ai",
+          "note": "用户要求后台接收时前台能看到进度滑块和传输速度，不要干等"
+        }
+      ],
+      "created_at": 1798452041358,
+      "updated_at": 1798452041358
     }
   ]
 }

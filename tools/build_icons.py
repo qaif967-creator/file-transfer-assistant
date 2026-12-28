@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""LinkDrop icon generator (design D "双滴": one file, one copy on the other device).
+"""LinkDrop icon generator (design "榫卯直递": two endpoints interlocked by a direct channel).
 
 Fixed rules of this mark:
-  * one corner radius for the whole system (228 / 1024)
-  * two colours only on the field: paper + mint, plus the pine ground
-  * no gradient, no drop shadow, no badge, no outline stack
-  * every gap >= 24 at 1024 so 32px still separates the two drops
+  * one outer corner radius for the whole system (228 / 1024)
+  * aligned with the real app UI: bamboo #0B8F5A, paper #FFFFFF, mint #9EEBC9
+  * no gradient, no drop shadow, no badge, no outline stack, no blur/3D
+  * exact analytic tangent-arc rounded polygons, pure closed <path> (no mask/halo hacks)
+  * uniform 66px perpendicular channel at 1024 so 16px still separates both halves cleanly
+  * monochrome themed icon keeps both halves and the transparent pass channel
 
 Outputs
-  assets/icon/*.svg                      design sources
-  android/res/mipmap-*/ic_launcher.png    legacy launcher (5 densities)
-  android/res/mipmap-*/ic_launcher_foreground.png   adaptive foreground
-  android/res/mipmap-*/ic_launcher_monochrome.png   Android 13 themed icon
-  android/res/drawable/ic_launcher_bg.xml           adaptive background
-  android/res/mipmap-anydpi-v26/ic_launcher.xml     adaptive descriptor
-  app_icon.ico                            Windows 16..256
-  docs/tasks/evidence/T-013/*.png         self-check previews
+  assets/icon/*.svg                               design sources
+  android/res/mipmap-*/ic_launcher.png            legacy launcher (5 densities)
+  android/res/mipmap-*/ic_launcher_foreground.png adaptive foreground
+  android/res/mipmap-*/ic_launcher_monochrome.png Android 13 themed icon
+  android/res/drawable/ic_launcher_bg.xml         adaptive background
+  android/res/mipmap-anydpi-v26/ic_launcher.xml   adaptive descriptor
+  app_icon.ico                                    Windows 16..256
+  web/apple-touch-icon.png                        iOS / web 180x180
+  docs/tasks/evidence/T-013/*.png                 self-check previews
 
 Run:  python -X utf8 tools/build_icons.py
 """
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -30,31 +34,96 @@ ASSETS = ROOT / "assets" / "icon"
 ANDROID_RES = ROOT / "android" / "res"
 EVIDENCE = ROOT / "docs" / "tasks" / "evidence" / "T-013"
 
-INK = "#0B2A22"
-PAPER = "#F6F7F3"
-MINT = "#45E3A4"
+# Brand palette sampled directly from web/app.css
+INK = "#0B8F5A"      # --green: bamboo green ground & pass channel
+PAPER = "#FFFFFF"    # --other / .file-card: sender file half
+MINT = "#9EEBC9"     # --self: receiver bubble half
 
 RADIUS = 228
-# teardrop: tip (0,-420), bulb r=240 centred on the origin
-DROP = "M0 -420 C0 -420 240 -150 240 6 A240 240 0 1 1 -240 6 C-240 -150 0 -420 0 -420 Z"
+ADAPTIVE_SCALE = 0.72  # max outer bounding corner ~297px < 312.89px (33/108 circle)
 
-BIG = (450.0, 545.0, 0.86)
-SMALL = (636.0, 701.0, 0.58)
-GAP = 96.0  # stroke width in the small drop's local units -> 96*0.58 = 56 at 1024
+# Geometry for "榫卯直递" on 1024x1024 (centered at 512, 512)
+# Total mark span: x in [180, 844] (w=664), y in [268, 756] (h=488)
+Y_TOP = 268.0
+Y_MID = 512.0
+Y_BOT = 756.0
+HALF_H = Y_MID - Y_TOP  # 244.0
 
+X_LEFT = 180.0
+X_SHOULDER = 384.0
+X_TIP = 552.0           # slope dx=168.0, dy=244.0 -> ~55.45 deg from horizontal
+X_RIGHT = 844.0
 
-def drops(gap_color: str = INK, big_fill: str = PAPER, small_fill: str = MINT, gap: bool = True) -> str:
-    bx, by, bs = BIG
-    sx, sy, ss = SMALL
-    halo = (
-        f'<path d="{DROP}" fill="{gap_color}" stroke="{gap_color}" stroke-width="{GAP}" '
-        f'stroke-linejoin="round"/>' if gap else ""
-    )
+GAP_PX = 66.0           # exact perpendicular channel width at 1024 (1.03px at 16px)
+DIAG_DX = X_TIP - X_SHOULDER
+SIN_SLOPE = HALF_H / math.hypot(DIAG_DX, HALF_H)  # 0.82365...
+SHIFT_X = GAP_PX / SIN_SLOPE                      # 80.13px horizontal offset
+
+R_OUTER = 84.0
+R_SHOULDER = 56.0
+R_TIP = 44.0
+R_NOTCH = R_TIP + GAP_PX  # 110.0: concentric with left tip for uniform 66px gap
+R_LEAD = 26.0
+
+LEFT_PTS = [
+    (X_LEFT, Y_TOP),
+    (X_SHOULDER, Y_TOP),
+    (X_TIP, Y_MID),
+    (X_SHOULDER, Y_BOT),
+    (X_LEFT, Y_BOT),
+]
+LEFT_RADII = [R_OUTER, R_SHOULDER, R_TIP, R_SHOULDER, R_OUTER]
+
+RIGHT_PTS = [
+    (X_SHOULDER + SHIFT_X, Y_TOP),
+    (X_RIGHT, Y_TOP),
+    (X_RIGHT, Y_BOT),
+    (X_SHOULDER + SHIFT_X, Y_BOT),
+    (X_TIP + SHIFT_X, Y_MID),
+]
+RIGHT_RADII = [R_LEAD, R_OUTER, R_OUTER, R_LEAD, R_NOTCH]
+
+def rounded_poly(points: list[tuple[float, float]], radii: list[float]) -> str:
+    """Build a closed SVG path with exact tangent circular arcs at every vertex."""
+    n = len(points)
+    segs: list[str] = []
+    for i in range(n):
+        p0 = points[(i - 1) % n]
+        p1 = points[i]
+        p2 = points[(i + 1) % n]
+        v0x, v0y = p0[0] - p1[0], p0[1] - p1[1]
+        v2x, v2y = p2[0] - p1[0], p2[1] - p1[1]
+        l0 = math.hypot(v0x, v0y)
+        l2 = math.hypot(v2x, v2y)
+        u0x, u0y = v0x / l0, v0y / l0
+        u2x, u2y = v2x / l2, v2y / l2
+        dot = max(-1.0, min(1.0, u0x * u2x + u0y * u2y))
+        angle = math.acos(dot)
+        r = radii[i]
+        d = r / math.tan(angle / 2.0)
+        if d > l0 * 0.5 or d > l2 * 0.5:
+            raise ValueError(f"Corner radius {r} too large at vertex {i} ({p1})")
+        t0 = (p1[0] + u0x * d, p1[1] + u0y * d)
+        t2 = (p1[0] + u2x * d, p1[1] + u2y * d)
+        cross = u0x * u2y - u0y * u2x
+        sweep = 1 if cross < 0 else 0
+        if i == 0:
+            segs.append(f"M {t0[0]:.2f} {t0[1]:.2f}")
+        else:
+            segs.append(f"L {t0[0]:.2f} {t0[1]:.2f}")
+        segs.append(f"A {r:.2f} {r:.2f} 0 0 {sweep} {t2[0]:.2f} {t2[1]:.2f}")
+    segs.append("Z")
+    return " ".join(segs)
+
+LEFT_PATH = rounded_poly(LEFT_PTS, LEFT_RADII)
+RIGHT_PATH = rounded_poly(RIGHT_PTS, RIGHT_RADII)
+
+def mark(left_fill: str = PAPER, right_fill: str = MINT) -> str:
+    """Two interlocked rounded halves separated by a uniform negative-space channel."""
     return (
-        f'<g transform="translate({bx} {by}) scale({bs})"><path d="{DROP}" fill="{big_fill}"/></g>'
-        f'<g transform="translate({sx} {sy}) scale({ss})">{halo}<path d="{DROP}" fill="{small_fill}"/></g>'
+        f'<path d="{LEFT_PATH}" fill="{left_fill}"/>'
+        f'<path d="{RIGHT_PATH}" fill="{right_fill}"/>'
     )
-
 
 def svg(inner: str) -> str:
     return (
@@ -62,18 +131,18 @@ def svg(inner: str) -> str:
         f'width="1024" height="1024">{inner}</svg>'
     )
 
-
-FULL_SVG = svg(f'<rect x="0" y="0" width="1024" height="1024" rx="{RADIUS}" fill="{INK}"/>' + drops())
-# adaptive foreground: the mask only guarantees a 66/108 circle, so shrink the mark to ~66%
+FULL_SVG = svg(f'<rect x="0" y="0" width="1024" height="1024" rx="{RADIUS}" fill="{INK}"/>' + mark())
+# adaptive foreground: 66/108 guaranteed circle has r=312.89; 0.72 keeps max corner at ~297px
 FOREGROUND_SVG = svg(
-    '<g transform="translate(512 512) scale(0.665) translate(-512 -512)">'
-    + drops(gap_color=INK)
+    f'<g transform="translate(512 512) scale({ADAPTIVE_SCALE}) translate(-512 -512)">'
+    + mark()
     + "</g>"
 )
+# Android 13 monochrome: keep both halves solid white; transparent channel preserves recognition
 MONO_SVG = svg(
-    '<g transform="translate(512 512) scale(0.665) translate(-512 -512)">'
-    f'<g transform="translate({BIG[0]} {BIG[1]}) scale({BIG[2]})"><path d="{DROP}" fill="#FFFFFF"/></g>'
-    "</g>"
+    f'<g transform="translate(512 512) scale({ADAPTIVE_SCALE}) translate(-512 -512)">'
+    + mark(left_fill="#FFFFFF", right_fill="#FFFFFF")
+    + "</g>"
 )
 
 BACKGROUND_DRAWABLE = (
@@ -95,7 +164,6 @@ ADAPTIVE_XML = (
 LEGACY = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 ADAPTIVE = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
 
-
 def render(browser, markup: str, path: Path) -> None:
     page = browser.new_page(viewport={"width": 1024, "height": 1024}, device_scale_factor=1)
     page.set_content(
@@ -105,10 +173,12 @@ def render(browser, markup: str, path: Path) -> None:
         + "</body></html>",
         wait_until="load",
     )
-    page.screenshot(path=str(path), omit_background=True,
-                    clip={"x": 0, "y": 0, "width": 1024, "height": 1024})
+    page.screenshot(
+        path=str(path),
+        omit_background=True,
+        clip={"x": 0, "y": 0, "width": 1024, "height": 1024},
+    )
     page.close()
-
 
 def font(size: int):
     for cand in (r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\seguisb.ttf"):
@@ -118,13 +188,11 @@ def font(size: int):
             continue
     return ImageFont.load_default()
 
-
 def size_sheet(full: Image.Image, path: Path) -> None:
     """Sizes on the two backgrounds the mark actually lives on."""
     rows = [((238, 240, 243), (64, 68, 74)), ((20, 22, 25), (208, 212, 218))]
     width, height = 760, 2 * 200 + 40
     img = Image.new("RGBA", (width, height), (255, 255, 255, 255))
-    draw = ImageDraw.Draw(img)
     f = font(22)
     y = 20
     for bg, fg in rows:
@@ -138,12 +206,12 @@ def size_sheet(full: Image.Image, path: Path) -> None:
         y += 200
     img.convert("RGB").save(path)
 
-
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     (ANDROID_RES / "mipmap-anydpi-v26").mkdir(parents=True, exist_ok=True)
     (ANDROID_RES / "drawable").mkdir(parents=True, exist_ok=True)
+    (ROOT / "web").mkdir(parents=True, exist_ok=True)
 
     (ASSETS / "linkdrop_icon.svg").write_text(FULL_SVG, encoding="utf-8")
     (ASSETS / "linkdrop_foreground.svg").write_text(FOREGROUND_SVG, encoding="utf-8")
@@ -186,7 +254,6 @@ def main() -> None:
     size_sheet(full, EVIDENCE / "icon_preview_sizes.png")
     fg.resize((256, 256), Image.LANCZOS).save(EVIDENCE / "icon_preview_foreground.png")
     print("icons generated")
-
 
 if __name__ == "__main__":
     main()
