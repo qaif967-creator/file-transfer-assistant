@@ -1258,7 +1258,7 @@ public class PeerNodeEngine {
             } catch (Exception connErr) {
                 return 1; // peer offline / unreachable
             }
-            sock.setSoTimeout(15000);
+            sock.setSoTimeout(45000);
             sock.setTcpNoDelay(true);
             StringBuilder req = new StringBuilder();
             req.append("GET /files/").append(NodeUtil.urlEncode(sn)).append(" HTTP/1.1\r\n");
@@ -1271,7 +1271,7 @@ public class PeerNodeEngine {
             so.write(req.toString().getBytes(StandardCharsets.ISO_8859_1));
             so.flush();
 
-            InputStream raw = new BufferedInputStream(sock.getInputStream(), 32768);
+            InputStream raw = new BufferedInputStream(sock.getInputStream(), 262144);
             String statusLine = readCrLfLine(raw);
             if (statusLine == null || !statusLine.startsWith("HTTP/")) return 2;
             int sp = statusLine.indexOf(' ');
@@ -1336,7 +1336,7 @@ public class PeerNodeEngine {
             out = new FileOutputStream(part, append);
             long written = existing;
             long remaining = bodyToRead > 0 ? bodyToRead : -1L;
-            byte[] buf = new byte[65536];
+            byte[] buf = new byte[262144];
             int lastPct = totalRef > 0 ? (int) (written * 100L / totalRef) : 0;
             boolean eofEarly = false;
 

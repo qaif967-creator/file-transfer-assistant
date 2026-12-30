@@ -1,6 +1,7 @@
 package com.filetransfer.node;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -15,6 +16,16 @@ public interface NodeFileAdapter {
 
     /** Upload original stream into local storage, returning the unique saved_name assigned on disk. */
     String saveUpload(String originalName, InputStream in) throws IOException;
+
+    /** Move/promote an already-uploaded temp file into local storage without double-copying when possible. */
+    default String saveUploadFile(String originalName, File tmpFile) throws IOException {
+        FileInputStream fis = new FileInputStream(tmpFile);
+        try {
+            return saveUpload(originalName, fis);
+        } finally {
+            fis.close();
+        }
+    }
 
     /** Return a local File for saved_name if already present locally, else null. */
     File localFile(String savedName);

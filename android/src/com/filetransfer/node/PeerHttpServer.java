@@ -298,7 +298,7 @@ public class PeerHttpServer {
         RewindInputStream in = null;
         OutputStream out = null;
         try {
-            in = new RewindInputStream(new BufferedInputStream(s.getInputStream(), 32768));
+            in = new RewindInputStream(new BufferedInputStream(s.getInputStream(), 262144));
             out = s.getOutputStream();
             String reqLine = readLine(in, 16384);
             if (reqLine == null || reqLine.trim().length() == 0) return;
@@ -517,13 +517,7 @@ public class PeerHttpServer {
                     return HttpResult.err(400, "INVALID_MESSAGE", "missing file field");
                 }
                 String orig = safeName(mp.file.originalName != null ? mp.file.originalName : "未命名文件");
-                FileInputStream fin = new FileInputStream(mp.file.tmpFile);
-                String savedName;
-                try {
-                    savedName = adapter.saveUpload(orig, fin);
-                } finally {
-                    fin.close();
-                }
+                String savedName = adapter.saveUploadFile(orig, mp.file.tmpFile);
                 File local = adapter.localFile(savedName);
                 long size = local != null && local.isFile() ? local.length() : mp.file.size;
                 String senderId = mp.fields.containsKey("sender_id") ? mp.fields.get("sender_id") : "";
@@ -966,7 +960,7 @@ public class PeerHttpServer {
                     }
                     skipped += s;
                 }
-                byte[] buf = new byte[65536];
+                byte[] buf = new byte[262144];
                 long remaining = r.length;
                 while (remaining > 0) {
                     int toRead = (int) Math.min(buf.length, remaining);
@@ -1178,7 +1172,7 @@ public class PeerHttpServer {
 
     /** Stream bytes until CRLF--boundary is reached; consume the delimiter and return byte count written. */
     private static long copyUntilBoundary(RewindInputStream in, byte[] delim, OutputStream sink) throws IOException {
-        byte[] carry = new byte[delim.length + 65536];
+        byte[] carry = new byte[delim.length + 262144];
         int clen = 0;
         long total = 0L;
         while (true) {
@@ -1199,7 +1193,7 @@ public class PeerHttpServer {
                 System.arraycopy(carry, safe, carry, 0, clen - safe);
                 clen -= safe;
             }
-            int n = in.read(carry, clen, 65536);
+            int n = in.read(carry, clen, 262144);
             if (n < 0) throw new IOException("unexpected EOF before multipart boundary");
             clen += n;
         }

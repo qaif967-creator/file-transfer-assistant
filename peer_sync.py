@@ -1870,7 +1870,7 @@ class FileDownloadManager:
 
             while True:
                 try:
-                    chunk = resp.read1(65536)
+                    chunk = resp.read1(262144)
                 except (http.client.HTTPException, OSError):
                     return False, 2
                 if not chunk:

@@ -1235,7 +1235,7 @@ def _iter_file_slice(path: Path, start: int, length: int):
         f.seek(start)
         remaining = length
         while remaining > 0:
-            chunk = f.read(min(65536, remaining))
+            chunk = f.read(min(262144, remaining))
             if not chunk:
                 break
             remaining -= len(chunk)

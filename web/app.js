@@ -5372,6 +5372,13 @@ return wrap;
         }
       };
     }
+    const enterCodeBtn = document.getElementById('enterPairCodeBtn');
+    if (enterCodeBtn) {
+      enterCodeBtn.onclick = () => {
+        closeModal(document.getElementById('qrModal'));
+        openJoinGroupDialog(enterCodeBtn, 'join');
+      };
+    }
     document.getElementById('copyInviteBtn').onclick = () => { if (currentInviteJson) copyText(currentInviteJson); else toast('邀请信息还没准备好'); };
     document.getElementById('refreshInviteBtn').onclick = () => { refreshInvitePanel().then(() => toast('已刷新邀请二维码')); };
     document.getElementById('rotateGroupBtn').onclick = async (e) => {

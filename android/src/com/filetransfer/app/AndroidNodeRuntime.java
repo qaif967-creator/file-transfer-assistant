@@ -81,7 +81,7 @@ public final class AndroidNodeRuntime {
                 File part = new File(filesDir, target.getName() + ".upload.part");
                 FileOutputStream out = new FileOutputStream(part);
                 try {
-                    byte[] buf = new byte[65536];
+                    byte[] buf = new byte[262144];
                     int n;
                     while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
                     out.flush();
@@ -91,6 +91,29 @@ public final class AndroidNodeRuntime {
                 if (target.exists()) target.delete();
                 if (!part.renameTo(target)) throw new IOException("发布上传文件失败");
                 return target.getName();
+            }
+
+            @Override public String saveUploadFile(String originalName, File tmpFile) throws IOException {
+                if (tmpFile == null || !tmpFile.isFile()) throw new IOException("临时上传文件不存在");
+                String base = PeerNodeEngine.safeFileName(originalName);
+                if (base.length() == 0 || base.contains("..")) base = "file.bin";
+                String stem = base, ext = "";
+                int dot = base.lastIndexOf('.');
+                if (dot >= 0) { stem = base.substring(0, dot); ext = base.substring(dot); }
+                File target = new File(filesDir, base);
+                for (int i = 1; target.exists() && i < 100000; i++) {
+                    target = new File(filesDir, stem + " (" + i + ")" + ext);
+                }
+                if (tmpFile.renameTo(target)) {
+                    return target.getName();
+                }
+                // Fallback to streaming copy only when cross-filesystem rename fails
+                FileInputStream fis = new FileInputStream(tmpFile);
+                try {
+                    return saveUpload(originalName, fis);
+                } finally {
+                    fis.close();
+                }
             }
 
             @Override public File localFile(String savedName) {
