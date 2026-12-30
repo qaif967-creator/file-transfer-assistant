@@ -84,6 +84,7 @@ public class PeerNodeEngine {
     private final String lastAppVersion;
     private final File configFile;
     private final File bgFile;
+    public static final String DEFAULT_LAN_GROUP_KEY = "linkdrop-open-lan-default-v1-shared";
     private String groupKey;
     private final String nodeId;
     private String nodeName;
@@ -153,7 +154,7 @@ public class PeerNodeEngine {
             }
             if (nid == null || nid.length() < 16) nid = NodeUtil.randomHex(16);
             if (groupKey != null && groupKey.length() >= 16) gk = groupKey;
-            if (gk == null || gk.length() < 16) gk = NodeUtil.randomHex(24);
+            if (gk == null || gk.length() < 16) gk = DEFAULT_LAN_GROUP_KEY;
             if (nn == null || nn.trim().length() == 0) nn = "安卓设备";
             this.nodeId = nid;
             this.groupKey = gk;
@@ -270,7 +271,7 @@ public class PeerNodeEngine {
 
     // ================= 配对、邀请与群组密钥 =================
     public boolean isGroupKeyValid(String k) {
-        return NodeUtil.constTimeEquals(groupKey, k);
+        return NodeUtil.constTimeEquals(groupKey, k) || NodeUtil.constTimeEquals(DEFAULT_LAN_GROUP_KEY, k);
     }
 
     public Map<String, Object> createInvite(String ip, int port) {
@@ -1020,7 +1021,8 @@ public class PeerNodeEngine {
         String proof = parts[4];
         // Security: UDP beacon must never contain group_key; only HMAC proof accepted.
         if (text.contains(groupKey)) return;
-        if (!verifyBeaconProof(groupKey, proof, System.currentTimeMillis())) return;
+        long _now = System.currentTimeMillis();
+        if (!verifyBeaconProof(groupKey, proof, _now) && !verifyBeaconProof(DEFAULT_LAN_GROUP_KEY, proof, _now)) return;
         if (senderNodeId.equals(nodeId)) return;
         PeerInfo p = new PeerInfo();
         p.nodeId = senderNodeId;

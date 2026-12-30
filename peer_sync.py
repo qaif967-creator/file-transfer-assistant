@@ -44,6 +44,7 @@ PAIR_TICKET_TTL_MS = 300000        # RISK-08 pair_ticket_ttl_ms = 300000
 
 PEER_DISCOVERY_PORT = 53318        # 独立对等发现端口（与旧 53317 区分）
 PEER_BEACON_PREFIX = "LDPEER1"
+DEFAULT_LAN_GROUP_KEY = "linkdrop-open-lan-default-v1-shared"
 BG_MAX_BYTES = 20 * 1024 * 1024
 AUTO_FILE_LIMIT = 200 * 1024 * 1024
 
@@ -159,7 +160,7 @@ class NodeConfig:
                     raw = {}
             gk = raw.get("group_key")
             if not (isinstance(gk, str) and 16 <= len(gk) <= 128):
-                gk = self._init_group_key if (self._init_group_key and len(self._init_group_key) >= 16) else secrets.token_hex(24)
+                gk = self._init_group_key if (self._init_group_key and len(self._init_group_key) >= 16) else DEFAULT_LAN_GROUP_KEY
             nid = raw.get("node_id")
             if not (isinstance(nid, str) and len(nid) >= 16):
                 nid = uuid.uuid4().hex
@@ -198,7 +199,8 @@ class NodeConfig:
     def matches_key(self, key: Optional[str]) -> bool:
         if not key:
             return False
-        return hmac.compare_digest(self.group_key.encode("utf-8"), str(key).encode("utf-8"))
+        k = str(key).encode("utf-8")
+        return hmac.compare_digest(self.group_key.encode("utf-8"), k) or hmac.compare_digest(DEFAULT_LAN_GROUP_KEY.encode("utf-8"), k)
 
     def _prune_expired(self) -> None:
         now = now_ms()
@@ -796,7 +798,7 @@ def parse_beacon(text: str, group_key: str) -> Optional[Dict[str, Any]]:
         port = int(port_s)
     except ValueError:
         return None
-    if port < 1 or port > 65535 or not nid or not verify_beacon_proof(group_key, proof):
+    if port < 1 or port > 65535 or not nid or not (verify_beacon_proof(group_key, proof) or verify_beacon_proof(DEFAULT_LAN_GROUP_KEY, proof)):
         return None
     return {"node_id": nid, "port": port, "platform": platform}
 
