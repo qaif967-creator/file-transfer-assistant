@@ -1,0 +1,78 @@
+﻿name: Build Android APK (Cloud)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'apk-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore Android keystore
+        shell: pwsh
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if (-not $env:KEYSTORE_B64 -or -not $env:KS_PASS -or -not $env:KEY_PASS) {
+            Write-Host "::error::Missing one or more required secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KS_PASS, ANDROID_KEY_PASS"
+            exit 1
+          }
+          $path = Join-Path $env:GITHUB_WORKSPACE 'android\keystore.jks'
+          [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:KEYSTORE_B64))
+          Write-Host "Keystore restored: $((Get-Item $path).Length) bytes"
+
+      - name: Ensure Android SDK 34 & Build-Tools 34.0.0
+        shell: bash
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-C:/Android/android-sdk}"
+          if [ ! -d "$ANDROID_SDK_ROOT/platforms/android-34" ] || [ ! -d "$ANDROID_SDK_ROOT/build-tools/34.0.0" ]; then
+            SDKMGR="$(command -v sdkmanager || find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager.bat 2>/dev/null | head -1)"
+            if [ -n "$SDKMGR" ]; then
+              yes | "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
+            fi
+          fi
+
+      - name: Build & Sign APK
+        shell: bash
+        env:
+          ROOT: ${{ github.workspace }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS || 'filetransfer' }}
+        run: |
+          export ANDROID_SDK="$(cygpath -u "${ANDROID_HOME:-C:\\Android\\android-sdk}")"
+          export JDK_HOME="$(cygpath -u "${JAVA_HOME_17_X64:-${JAVA_HOME}}")"
+          bash build_apk.sh
+
+      - name: List APK output
+        shell: bash
+        run: ls -lh dist/LinkDrop_*_Android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinkDrop-Android-APK
+          path: dist/LinkDrop_*_Android.apk
+          if-no-files-found: error
+
+      - name: Attach APK to GitHub Release (on apk-v* tag)
+        if: startsWith(github.ref, 'refs/tags/apk-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/LinkDrop_*_Android.apk
+          draft: false
+          prerelease: false
