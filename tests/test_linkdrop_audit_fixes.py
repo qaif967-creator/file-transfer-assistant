@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Audit fixes: platform -> device_type mapping and peer platform defaults."""
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -79,6 +81,33 @@ class AuditFixTests(unittest.TestCase):
                     self.assertEqual(devices.get(name), expect, name)
             finally:
                 engine.stop()
+
+    def test_notify_running_instance_requires_ok_true(self):
+        import app
+
+        class _FakeResp:
+            def __init__(self, status, body):
+                self.status = status
+                self._body = body
+
+            def read(self):
+                return self._body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def run_with(status, payload):
+            body = json.dumps(payload).encode("utf-8")
+            with mock.patch.object(
+                app.urllib.request, "urlopen", return_value=_FakeResp(status, body)
+            ):
+                return app._notify_running_instance()
+
+        self.assertFalse(run_with(200, {"ok": False}))
+        self.assertTrue(run_with(200, {"ok": True}))
 
 
 if __name__ == "__main__":

@@ -1478,7 +1478,13 @@ def _notify_running_instance() -> bool:
             headers={"Content-Type": "application/json"},
         )
         with urllib.request.urlopen(req, timeout=1.5) as resp:
-            return resp.status == 200
+            if resp.status != 200:
+                return False
+            try:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+            except Exception:
+                return False
+            return isinstance(data, dict) and bool(data.get("ok"))
     except Exception:
         return False
 
