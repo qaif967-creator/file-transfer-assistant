@@ -80,7 +80,8 @@ def T013_e2e_device_circle_shows_paired_devices_and_no_pair_popup():
             b.goto(f"http://127.0.0.1:{n.port}/")
             b.page.wait_for_function("document.getElementById('onlineCount').textContent.endsWith('台')", timeout=10000)
             assert not b.page.locator("#joinGroupModal").evaluate("el => el.classList.contains('open')"), "pair dialog must not auto-open on paired launch"
-            b.page.locator("#qrBtn").click()
+            assert not b.page.locator("#qrBtn").is_visible(), "#qrBtn must stay hidden under zero-pairing minimal design"
+            b.page.evaluate("() => showQR(document.getElementById('qrBtn'))")
             b.page.wait_for_function("document.getElementById('qrModal').classList.contains('open')", timeout=5000)
             b.page.wait_for_function("document.getElementById('invitePaired').style.display !== 'none' && document.getElementById('invitePaired').textContent.includes('已配对')", timeout=8000)
             txt = b.page.locator("#invitePaired").inner_text()
