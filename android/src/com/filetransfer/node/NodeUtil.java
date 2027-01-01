@@ -46,6 +46,25 @@ public final class NodeUtil {
         return bytesToHex(sha256(text.getBytes(StandardCharsets.UTF_8)));
     }
 
+    public static String sha256File(java.io.File f) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            FileInputStream in = new FileInputStream(f);
+            try {
+                byte[] buf = new byte[262144];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (n > 0) md.update(buf, 0, n);
+                }
+            } finally {
+                try { in.close(); } catch (IOException ignored) { }
+            }
+            return bytesToHex(md.digest());
+        } catch (Exception e) {
+            throw new RuntimeException("SHA-256 unavailable", e);
+        }
+    }
+
     public static byte[] hmacSha256(byte[] key, byte[] data) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

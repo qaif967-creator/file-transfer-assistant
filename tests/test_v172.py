@@ -142,7 +142,7 @@ def T012_static_public_export_and_single_downloader():
     assert "requestFile" in runtime and "localFileFor" in runtime
     engine = (root / "android/src/com/filetransfer/node/PeerNodeEngine.java").read_text(encoding="utf-8")
     assert "newFixedThreadPool(2" in engine
-    assert "sock.setSoTimeout(15000)" in engine
+    assert "sock.setSoTimeout(45000)" in engine
     assert "retryWaitingFilesNow" in engine and "scheduleRecentMissingFiles" in engine
     assert "status == 401 || status == 403 || status == 404) return 3" in engine
     manifest = (root / "android/AndroidManifest.xml").read_text(encoding="utf-8")

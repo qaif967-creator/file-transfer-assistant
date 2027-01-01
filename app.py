@@ -1,4 +1,5 @@
 import ctypes
+import hashlib
 import io
 import ipaddress
 import json
@@ -1078,7 +1079,7 @@ async def group_key_auth_middleware(request: Request, call_next):
 
 
 def build_file_message(save_path: Path, original_name: str, total_size: int,
-                       sender_id: str, device_name: str, client_id: str = ""):
+                       sender_id: str, device_name: str, client_id: str = "", sha256: str = ""):
     """文件字节已落盘后创建本机消息记录并登记本地文件映射（上传与剪贴板导入共用）。"""
     ext = Path(original_name).suffix.lower()
     is_image = ext in IMAGE_EXTS
@@ -1096,13 +1097,15 @@ def build_file_message(save_path: Path, original_name: str, total_size: int,
         "ts": int(time.time()),
         "timestamp": time.strftime("%H:%M"),
     }
+    if sha256:
+        msg["sha256"] = sha256
     if is_image:
         dw, dh = image_dimensions(save_path)
         if dw > 0 and dh > 0:
             msg["nw"], msg["nh"] = dw, dh
     msg["file_id"] = uuid.uuid4().hex
     msg = STORE.create_local_message(msg)
-    STORE.put_file_record(msg["file_id"], str(save_path), total_size, "local_ready")
+    STORE.put_file_record(msg["file_id"], str(save_path), total_size, "local_ready", sha256=sha256)
     return msg
 
 
@@ -1112,6 +1115,7 @@ def import_local_file(src: Path, sender_id: str, device_name: str, client_id: st
     original_name = safe_filename(src.name)
     stream, part_path, save_path = reserve_upload_path(original_name)
     total_size = 0
+    hasher = hashlib.sha256()
     try:
         with stream, open(src, "rb") as rf:
             while True:
@@ -1120,6 +1124,7 @@ def import_local_file(src: Path, sender_id: str, device_name: str, client_id: st
                     break
                 stream.write(chunk)
                 total_size += len(chunk)
+                hasher.update(chunk)
         os.replace(part_path, save_path)
     except Exception:
         try:
@@ -1127,7 +1132,7 @@ def import_local_file(src: Path, sender_id: str, device_name: str, client_id: st
         except OSError:
             pass
         raise
-    return build_file_message(save_path, original_name, total_size, sender_id, device_name, client_id)
+    return build_file_message(save_path, original_name, total_size, sender_id, device_name, client_id, sha256=hasher.hexdigest())
 
 
 @app.post("/api/import_local")
@@ -1185,6 +1190,7 @@ async def upload_file(
     ext = Path(original_name).suffix.lower()
     # 先写独立 .part，完整接收后才发布正式文件；中断绝不留下半截文件。
     total_size = 0
+    hasher = hashlib.sha256()
     stream, part_path, save_path = reserve_upload_path(original_name)
     saved_name = save_path.name
     try:
@@ -1192,6 +1198,7 @@ async def upload_file(
             while chunk := await file.read(1024 * 1024):  # 每次读 1MB，防止大文件爆内存
                 stream.write(chunk)
                 total_size += len(chunk)
+                hasher.update(chunk)
         os.replace(part_path, save_path)
     except Exception as exc:
         try:
@@ -1203,7 +1210,7 @@ async def upload_file(
     finally:
         await file.close()
 
-    msg = build_file_message(save_path, original_name, total_size, sender_id, device_name, client_id)
+    msg = build_file_message(save_path, original_name, total_size, sender_id, device_name, client_id, sha256=hasher.hexdigest())
     await manager.broadcast(msg)
     notify_peers_msg(msg)
     return {"status": "ok", "message": msg}
@@ -1240,6 +1247,21 @@ def _iter_file_slice(path: Path, start: int, length: int):
                 break
             remaining -= len(chunk)
             yield chunk
+
+
+def _iter_file_with_log(path: Path, start: int, length: int, label: str, client_ip: str):
+    t0 = time.monotonic()
+    sent = 0
+    try:
+        for chunk in _iter_file_slice(path, start, length):
+            sent += len(chunk)
+            yield chunk
+    finally:
+        elapsed = max(0.0, time.monotonic() - t0)
+        mb = sent / (1024 * 1024)
+        speed = mb / elapsed if elapsed > 0 else 0.0
+        status = "完成" if sent >= length else "中断"
+        log(f"[下载] {status} {label} | {sent}B ({mb:.2f}MB) | {elapsed:.2f}s | {speed:.2f}MB/s | client={client_ip}")
 
 
 def _parse_range_value(range_header: str, total: int):
@@ -1302,9 +1324,12 @@ async def download_file(saved_name: str, request: Request, name: str = None, inl
                 h["Content-Disposition"] = disp
             return StreamingResponse(_iter_file_slice(file_path, start, length), status_code=206, media_type=media_type, headers=h)
 
-    if inline:
-        return FileResponse(file_path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
-    return FileResponse(file_path, media_type=media_type, headers={"Content-Disposition": disp, "Accept-Ranges": "bytes"})
+    client_ip = request.client.host if request.client else "unknown"
+    total = file_path.stat().st_size
+    h = {"Content-Length": str(total), "Accept-Ranges": "bytes"}
+    if not inline:
+        h["Content-Disposition"] = disp
+    return StreamingResponse(_iter_file_with_log(file_path, 0, total, download_name, client_ip), media_type=media_type, headers=h)
 
 
 # ================= 文件类型（只用于前端判断图片 / 视频） =================
@@ -2355,6 +2380,41 @@ def keep_alive():
         time.sleep(3600)
 
 
+def warn_if_firewall_incomplete():
+    """轻量检查 Windows 防火墙入站规则：仅提示不阻塞、不需管理员权限、异常静默。"""
+    if os.name != "nt":
+        return
+    try:
+        try:
+            out = subprocess.run(
+                ["netsh", "advfirewall", "firewall", "show", "rule", "name=all", "dir=in"],
+                capture_output=True, timeout=3,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            ).stdout or b""
+        except Exception:
+            return
+        text = out.decode("gbk", "replace") if isinstance(out, (bytes, bytearray)) else str(out)
+        exe_name = Path(sys.executable).name.lower()
+        for block in re.split(r"\r?\n\s*-{5,}\s*\r?\n", text):
+            low = block.lower()
+            if "linkdrop" not in low and exe_name not in low:
+                continue
+            enabled = re.search(r"(已启用|enabled)\s*[:：]\s*(是|yes)", block, re.I)
+            allow = re.search(r"(操作|action)\s*[:：]\s*(允许|allow)", block, re.I)
+            prof_match = re.search(r"(配置文件|profiles?)\s*[:：]\s*([^\r\n]+)", block, re.I)
+            prof_val = prof_match.group(2) if prof_match else ""
+            covers_all = re.search(r"(任何|所有|any)", prof_val, re.I)
+            private = re.search(r"(专用|私人|private)", prof_val, re.I)
+            public = re.search(r"(公用|public)", prof_val, re.I)
+            if enabled and allow and (covers_all or (private and public)):
+                return
+        msg = "提示：未检测到同时放行专用/公用网络的 Windows 防火墙入站规则；手机连不上时请在防火墙弹窗点允许，或用管理员身份放行 LinkDrop。"
+        log(msg)
+        print(msg)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     log("=" * 30)
     log(f"程序启动，frozen={getattr(sys, 'frozen', False)}，数据目录={BASE_DIR}")
@@ -2363,10 +2423,11 @@ if __name__ == "__main__":
     print("=" * 45)
     print("LinkDrop已启动！")
     print(f"本机访问: http://127.0.0.1:{PORT}")
-    print(f"手机访问: http://{lan_ip}:{PORT}")
+    print(f"局域网访问: http://{lan_ip}:{PORT}（手机/电脑同 Wi-Fi 打开）")
     print(f"数据目录: {BASE_DIR}")
     print("=" * 45)
 
+    threading.Thread(target=warn_if_firewall_incomplete, daemon=True).start()
     threading.Thread(target=run_server, daemon=True).start()
     if os.environ.get("LINKDROP_DISABLE_DISCOVERY") != "1":
         threading.Thread(target=discovery_beacon, daemon=True).start()

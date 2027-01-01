@@ -1231,21 +1231,72 @@ public class PeerNodeEngine {
         String msgId = LdJson.str(msg, "id", "");
         if (sn.length() == 0 || sn.contains("..")) return 1;
         long expected = LdJson.lng(msg, "size", 0L);
+        String wantSha = LdJson.str(msg, "sha256", "").toLowerCase(Locale.ROOT);
+        if (!isSha256Hex(wantSha)) wantSha = "";
         File dest = new File(adapter.filesDir(), sn);
         if (dest.isFile() && (expected <= 0 || dest.length() == expected)) {
-            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready", wantSha);
             setFileState(fid, msgId, "local_ready");
             return 0;
         }
         File dir = adapter.filesDir();
         if (!dir.isDirectory()) dir.mkdirs();
+        if (wantSha.length() == 64) {
+            Map<String, Object> rec = store.findFileBySha256(wantSha, expected);
+            if (rec != null) {
+                String srcPath = LdJson.str(rec, "path", "");
+                File src = srcPath.length() > 0 ? new File(srcPath) : null;
+                if (src != null && src.isFile()) {
+                    boolean shaOk = false;
+                    try { shaOk = wantSha.equals(NodeUtil.sha256File(src)); } catch (Exception ignore) { }
+                    if (shaOk) {
+                        File tmp = new File(dir, sn + ".dedup.tmp");
+                        FileInputStream in = null;
+                        FileOutputStream fos = null;
+                        boolean copied = false;
+                        try {
+                            in = new FileInputStream(src);
+                            fos = new FileOutputStream(tmp);
+                            byte[] buf = new byte[262144];
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (n > 0) fos.write(buf, 0, n);
+                            }
+                            fos.flush();
+                            fos.close(); fos = null;
+                            in.close(); in = null;
+                            if (dest.exists() && !dest.delete()) throw new IOException("dest delete failed");
+                            if (!tmp.renameTo(dest)) throw new IOException("dedup rename failed");
+                            copied = true;
+                        } catch (Exception ignore) {
+                            copied = false;
+                        } finally {
+                            try { if (in != null) in.close(); } catch (Exception ignored) { }
+                            try { if (fos != null) fos.close(); } catch (Exception ignored) { }
+                            if (!copied) { try { tmp.delete(); } catch (Exception ignored) { } }
+                        }
+                        if (copied) {
+                            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready", wantSha);
+                            setFileState(fid, msgId, "local_ready");
+                            adapter.onFileReady(fid, sn, dest, dest.length());
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
         File part = new File(dir, sn + "." + fid.substring(0, Math.min(8, fid.length())) + ".part");
         long existing = part.isFile() ? part.length() : 0L;
         if (expected > 0 && existing > expected) { part.delete(); existing = 0L; }
         if (expected > 0 && existing == expected) {
+            if (wantSha.length() == 64) {
+                boolean shaOk = false;
+                try { shaOk = wantSha.equals(NodeUtil.sha256File(part)); } catch (Exception ignore) { }
+                if (!shaOk) { part.delete(); return 2; }
+            }
             if (dest.exists() && !dest.delete()) return 2;
             if (!part.renameTo(dest)) return 2;
-            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready", wantSha);
             setFileState(fid, msgId, "local_ready");
             adapter.onFileReady(fid, sn, dest, dest.length());
             return 0;
@@ -1255,6 +1306,7 @@ public class PeerNodeEngine {
         OutputStream out = null;
         try {
             sock = new java.net.Socket();
+            try { sock.setReceiveBufferSize(512 * 1024); } catch (Exception ignore) {}
             try {
                 sock.connect(new InetSocketAddress(p.host, p.port), SYNC_HTTP_TIMEOUT_MS);
             } catch (Exception connErr) {
@@ -1288,9 +1340,14 @@ public class PeerNodeEngine {
             }
             if (status == 416) {
                 if (existing > 0 && expected > 0 && existing == expected) {
+                    if (wantSha.length() == 64) {
+                        boolean shaOk = false;
+                        try { shaOk = wantSha.equals(NodeUtil.sha256File(part)); } catch (Exception ignore) { }
+                        if (!shaOk) { part.delete(); return 2; }
+                    }
                     if (dest.exists() && !dest.delete()) return 2;
                     if (!part.renameTo(dest)) return 2;
-                    store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+                    store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready", wantSha);
                     setFileState(fid, msgId, "local_ready");
                     adapter.onFileReady(fid, sn, dest, dest.length());
                     return 0;
@@ -1449,9 +1506,14 @@ public class PeerNodeEngine {
             if (eofEarly) return 2; // peer closed before Content-Length complete; .part kept
             long finalLen = part.length();
             if (expected > 0 && finalLen != expected) return 2;
+            if (wantSha.length() == 64) {
+                boolean shaOk = false;
+                try { shaOk = wantSha.equals(NodeUtil.sha256File(part)); } catch (Exception ignore) { }
+                if (!shaOk) { part.delete(); return 2; }
+            }
             if (dest.exists() && !dest.delete()) return 2;
             if (!part.renameTo(dest)) return 2;
-            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready");
+            store.putFileRecord(fid, dest.getAbsolutePath(), dest.length(), "local_ready", wantSha);
             setFileState(fid, msgId, "local_ready");
             adapter.onFileReady(fid, sn, dest, dest.length());
             return 0;
@@ -1461,6 +1523,15 @@ public class PeerNodeEngine {
             try { if (out != null) out.close(); } catch (Exception ignored) { }
             try { if (sock != null) sock.close(); } catch (Exception ignored) { }
         }
+    }
+
+    private static boolean isSha256Hex(String s) {
+        if (s == null || s.length() != 64) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        }
+        return true;
     }
 
     private static String readCrLfLine(InputStream in) throws IOException {

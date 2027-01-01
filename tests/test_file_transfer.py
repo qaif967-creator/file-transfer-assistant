@@ -585,7 +585,7 @@ def T012_java_single_native_downloader_static():
     assert "newFixedThreadPool(2" in src, "background download queue is still single-threaded"
     seg = src[src.index("private int downloadFromPeerCode"):src.index("private static String readCrLfLine")]
     assert "status == 401 || status == 403 || status == 404) return 3" in seg
-    assert "sock.setSoTimeout(15000)" in src
+    assert "sock.setSoTimeout(45000)" in src
     assert "retryWaitingFilesNow" in src and "scheduleRecentMissingFiles" in src
     runtime = (Path(__file__).resolve().parent.parent / "android" / "src" / "com" / "filetransfer" / "app" / "AndroidNodeRuntime.java").read_text(encoding="utf-8")
     assert "PublicStore.export" in runtime and "onFileReady" in runtime

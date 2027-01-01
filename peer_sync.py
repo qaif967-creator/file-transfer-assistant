@@ -130,6 +130,42 @@ def hmac_hex(key: str, msg: str) -> str:
     return hmac.new(key.encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def sha256_file(path: Path, chunk_size: int = 262144) -> str:
+    """分块流式计算文件 SHA-256（小写十六进制），内存占用恒定，适合大文件。"""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _normalize_sha256(val: Any) -> str:
+    """仅接受 64 位十六进制字符串并转小写，其余一律返回空串。"""
+    if not isinstance(val, str):
+        return ""
+    s = val.strip().lower()
+    if len(s) != 64:
+        return ""
+    for ch in s:
+        if ch not in "0123456789abcdef":
+            return ""
+    return s
+
+
+def _platform_to_device_type(platform: str) -> str:
+    p = str(platform or "").strip().lower()
+    if p in {"windows", "macos", "darwin", "linux", "desktop"}:
+        return "desktop"
+    if p in {"android", "ios", "phone"}:
+        return "phone"
+    if p in {"ipad", "tablet"}:
+        return "tablet"
+    return "unknown"
+
+
 # ================= 节点配置与群组密钥 =================
 class NodeConfig:
     def __init__(self, data_dir: Path, group_key: Optional[str] = None, node_name: Optional[str] = None):
@@ -174,7 +210,23 @@ class NodeConfig:
             self.origin_seq = int(raw.get("origin_seq") or 0)
             self.tickets: Dict[str, int] = {str(k): int(v) for k, v in (raw.get("tickets") or {}).items() if isinstance(v, (int, float))}
             self.codes: Dict[str, int] = {str(k): int(v) for k, v in (raw.get("codes") or {}).items() if isinstance(v, (int, float))}
-            self.seeds: List[str] = [str(s) for s in (raw.get("seeds") or []) if isinstance(s, str)]
+            self.seeds: List[str] = []
+            for s in (raw.get("seeds") or []):
+                if not isinstance(s, str):
+                    continue
+                item = s.strip()
+                if ":" not in item:
+                    continue
+                h, _, ps = item.rpartition(":")
+                try:
+                    pt = int(ps)
+                except ValueError:
+                    continue
+                if not h or pt <= 0 or pt > 65535:
+                    continue
+                if is_invalid_seed_host(h, allow_loopback=True):
+                    continue
+                self.seeds.append(item)
             self.save()
 
     def to_dict(self) -> Dict[str, Any]:
@@ -291,8 +343,10 @@ class NodeConfig:
             return self.origin_seq
 
     def add_seed(self, host: str, port: int) -> None:
-        h = str(host or "").strip()
+        h = str(host or "").strip().strip("[]")
         if not h or h in ("localhost", "::1") or h.startswith("127.") or h.startswith("::1"):
+            return
+        if is_invalid_seed_host(h, allow_loopback=False):
             return
         item = f"{h}:{int(port)}"
         with self._lock:
@@ -671,18 +725,52 @@ class HistoryStore:
             return {"msgs": page, "tombstones": tombs, "has_more": len(missing) > cap}
 
     # ---- 文件映射 / 重试 / 背景版本 ----
-    def put_file_record(self, file_id: str, path: str, size: int, state: str) -> None:
+    def put_file_record(self, file_id: str, path: str, size: int, state: str = "local_ready", sha256: str = "") -> None:
         if not file_id:
             return
         assert state in FILE_STATES, f"invalid file state {state}"
+        rec = {"path": str(path or ""), "size": int(size or 0), "state": state}
+        norm_sha = _normalize_sha256(sha256)
+        if norm_sha:
+            rec["sha256"] = norm_sha
         with self._lock:
-            self._file_map[file_id] = {"path": str(path or ""), "size": int(size or 0), "state": state}
+            self._file_map[file_id] = rec
             self._save_file_map_locked()
 
     def get_file_record(self, file_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
             r = self._file_map.get(file_id)
             return dict(r) if r else None
+
+    def find_file_by_sha256(self, sha256: str, size: int = 0) -> Optional[Dict[str, Any]]:
+        want = _normalize_sha256(sha256)
+        if not want:
+            return None
+        want_size = int(size or 0)
+        with self._lock:
+            candidates = [(k, dict(v)) for k, v in self._file_map.items() if isinstance(v, dict)]
+        for _fid, rec in candidates:
+            if rec.get("state") != "local_ready":
+                continue
+            if _normalize_sha256(rec.get("sha256")) != want:
+                continue
+            p = str(rec.get("path") or "")
+            if not p:
+                continue
+            try:
+                fp = Path(p)
+                if not fp.is_file():
+                    continue
+                disk_size = fp.stat().st_size
+                rec_size = int(rec.get("size") or 0)
+                if disk_size != rec_size:
+                    continue
+                if want_size > 0 and disk_size != want_size:
+                    continue
+            except OSError:
+                continue
+            return rec
+        return None
 
     def all_file_records(self) -> Dict[str, Dict[str, Any]]:
         with self._lock:
@@ -723,6 +811,90 @@ def is_loopback_host(host: Optional[str]) -> bool:
         return ipaddress.ip_address(h).is_loopback
     except ValueError:
         return False
+
+
+_VIRTUAL_PROXY_NETS = (ipaddress.ip_network("198.18.0.0/15"),)
+_LOCAL_IP_CACHE = {"ts": 0.0, "ips": frozenset()}
+
+
+def is_virtual_proxy_ip(host: Optional[str]) -> bool:
+    if not host:
+        return False
+    h = str(host).strip().strip("[]")
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    for net in _VIRTUAL_PROXY_NETS:
+        if ip.version == net.version and ip in net:
+            return True
+    return False
+
+
+def _local_ipv4_addrs() -> set:
+    now = time.monotonic()
+    cached_ts = float(_LOCAL_IP_CACHE.get("ts") or 0.0)
+    if cached_ts > 0 and now - cached_ts < 5.0:
+        return set(_LOCAL_IP_CACHE.get("ips") or ())
+    ips = set()
+    try:
+        hostname = socket.gethostname()
+        for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+            addr = info[4][0]
+            if addr:
+                ips.add(str(addr))
+    except Exception:
+        pass
+    try:
+        for addr in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if addr:
+                ips.add(str(addr))
+    except Exception:
+        pass
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.connect(("8.8.8.8", 80))
+            addr = probe.getsockname()[0]
+            if addr:
+                ips.add(str(addr))
+        finally:
+            probe.close()
+    except Exception:
+        pass
+    out = set()
+    for ip in ips:
+        if not ip:
+            continue
+        try:
+            if ipaddress.ip_address(ip).is_loopback:
+                continue
+        except ValueError:
+            continue
+        out.add(ip)
+    _LOCAL_IP_CACHE["ts"] = now
+    _LOCAL_IP_CACHE["ips"] = frozenset(out)
+    return out
+
+
+def is_self_ip(host: Optional[str], include_loopback: bool = True) -> bool:
+    if is_loopback_host(host):
+        return include_loopback
+    h = str(host or "").strip().strip("[]")
+    if not h:
+        return False
+    return h in _local_ipv4_addrs()
+
+
+def is_invalid_seed_host(host: Optional[str], allow_loopback: bool = False) -> bool:
+    h = str(host or "").strip().strip("[]")
+    if not h:
+        return True
+    if is_virtual_proxy_ip(h):
+        return True
+    if is_self_ip(h, include_loopback=not allow_loopback):
+        return True
+    return False
 
 
 class PairGuard:
@@ -988,6 +1160,10 @@ class SyncEngine:
     def _is_self_addr(self, host: str, port: int) -> bool:
         if int(port) == self.port and is_loopback_host(host):
             return True
+        if is_virtual_proxy_ip(host):
+            return True
+        if is_self_ip(host, include_loopback=False):
+            return True
         return False
 
     def _register_peer(self, node_id: Optional[str], host: str, port: int, name: str, platform: str) -> bool:
@@ -1002,9 +1178,10 @@ class SyncEngine:
                 key = f"id:{node_id}"
                 old = self._peers.get(key)
                 is_new = old is None
+                eff_platform = platform or ((old or {}).get("platform") or "") or "unknown"
                 self._peers[key] = {
                     "node_id": node_id, "host": host, "port": port,
-                    "name": name or host, "platform": platform or "android", "last_seen": time.time(),
+                    "name": name or host, "platform": eff_platform, "last_seen": time.time(),
                 }
             else:
                 key = f"addr:{host}:{port}"
@@ -1014,10 +1191,14 @@ class SyncEngine:
                     old["last_seen"] = time.time()
                     old["host"] = host
                     old["port"] = port
+                    if name:
+                        old["name"] = name
+                    if platform:
+                        old["platform"] = platform
                 else:
                     self._peers[key] = {
                         "node_id": None, "host": host, "port": port,
-                        "name": name or host, "platform": platform or "android", "last_seen": time.time(),
+                        "name": name or host, "platform": platform or "unknown", "last_seen": time.time(),
                     }
             first_addr = f"{host}:{port}" not in self._known_peer_addrs
             self._known_peer_addrs.add(f"{host}:{port}")
@@ -1081,7 +1262,7 @@ class SyncEngine:
             {
                 "device_id": "node:" + (p.get("node_id") or f"{p['host']}:{p['port']}"),
                 "device_name": p.get("name") or p["host"],
-                "device_type": "desktop" if p.get("platform") == "windows" else "phone",
+                "device_type": _platform_to_device_type(str(p.get("platform") or "")),
                 "ip": p["host"],
             }
             for p in self.online_peers()
@@ -1105,9 +1286,9 @@ class SyncEngine:
                     pt = int(ps)
                 except ValueError:
                     continue
-                if self._is_self_addr(h, pt) or f"{h}:{pt}" in by_addr:
+                if self._is_self_addr(h, pt) or is_invalid_seed_host(h, allow_loopback=True) or f"{h}:{pt}" in by_addr:
                     continue
-                by_addr[f"{h}:{pt}"] = {"node_id": None, "host": h, "port": pt, "name": h, "platform": "android", "last_seen": 0.0}
+                by_addr[f"{h}:{pt}"] = {"node_id": None, "host": h, "port": pt, "name": h, "platform": "unknown", "last_seen": 0.0}
             return list(by_addr.values())
 
     # ---- 出向 HTTP（http.client 直连绕过系统代理） ----
@@ -1311,7 +1492,7 @@ class SyncEngine:
             fport = int(from_info.get("port") or 0)
             fid = str(from_info.get("id") or "") or None
             fname = str(from_info.get("name") or client_ip)
-            fplat = str(from_info.get("platform") or "android")
+            fplat = str(from_info.get("platform") or "unknown")
             if fport > 0:
                 is_new = True
                 with self._peers_lock:
@@ -1338,7 +1519,7 @@ class SyncEngine:
             fport = int(from_info.get("port") or 0)
             fid = str(from_info.get("id") or "") or None
             if fport > 0 and client_ip and fid != self.config.node_id:
-                self._register_peer(fid, client_ip, fport, str(from_info.get("name") or client_ip), str(from_info.get("platform") or "windows"))
+                self._register_peer(fid, client_ip, fport, str(from_info.get("name") or client_ip), str(from_info.get("platform") or "unknown"))
                 # Reverse push what caller lacks so one round of pull converges both directions
                 self.push_local_diff_to(client_ip, fport, set(ids), set(tombs))
         out = dict(missing)
@@ -1404,7 +1585,7 @@ class SyncEngine:
             self.pull_from(base_url)
             # Also push our existing local messages to inviter so merge is two-way
             self._push_local_diff(h, p, set(), set())
-            self._register_peer(None, h, p, h, "android")
+            self._register_peer(None, h, p, h, "unknown")
         if self._devices_changed_fn:
             self._safe_devices_changed()
         return {"ok": True, "group_key": new_gk}
@@ -1551,14 +1732,19 @@ class FileDownloadManager:
         sn = safe_name(str(msg["saved_name"]))
         expected = int(msg.get("size") or 0)
         mid = str(msg.get("id") or "")
+        want_sha = _normalize_sha256(msg.get("sha256"))
 
         lp = self._local_ready_path(fid, sn, expected)
         if lp is not None:
-            self.store.put_file_record(fid, str(lp), lp.stat().st_size, "local_ready")
+            self.store.put_file_record(fid, str(lp), lp.stat().st_size, "local_ready", sha256=want_sha)
             with self._lock:
                 m = self._meta.setdefault(fid, {"msg_ids": []})
                 if mid and mid not in m["msg_ids"]:
                     m["msg_ids"].append(mid)
+                if want_sha:
+                    m["sha256"] = want_sha
+                else:
+                    m.setdefault("sha256", "")
             self._set_state(fid, "local_ready", 100)
             return "local_ready"
 
@@ -1566,6 +1752,10 @@ class FileDownloadManager:
             m = self._meta.setdefault(fid, {"msg_ids": [], "retries": 0, "pct": 0})
             if mid and mid not in m["msg_ids"]:
                 m["msg_ids"].append(mid)
+            if want_sha:
+                m["sha256"] = want_sha
+            else:
+                m.setdefault("sha256", "")
             m["saved_name"] = sn
             m["size"] = expected
             active = fid in self._inflight or bool(m.get("active_job"))
@@ -1743,14 +1933,77 @@ class FileDownloadManager:
                 self._flocks[fid] = l
             return l
 
+    def _publish_local_ready(self, fid: str, final_path: Path, msg_ids: List[str], sha256: str = "") -> None:
+        actual = final_path.stat().st_size
+        self.store.put_file_record(fid, str(final_path), actual, "local_ready", sha256=sha256)
+        self._set_state(fid, "local_ready", 100)
+        for mid in (msg_ids or [""]):
+            self.engine._broadcast_fn({"type": "file_ready", "id": mid, "file_id": fid, "size": actual})
+            self.engine._broadcast_fn({"type": "recv_progress", "id": mid, "pct": 100})
+
+    def _try_dedup_local(self, fid: str, sn: str, expected: int, want_sha: str, msg_ids: List[str]) -> bool:
+        """本地已有同 SHA-256 完整文件时秒传复用（硬链接优先，失败回退分块原子复制），不发网络请求。"""
+        want_sha = _normalize_sha256(want_sha)
+        if not want_sha:
+            return False
+        rec = self.store.find_file_by_sha256(want_sha, expected)
+        if not rec:
+            return False
+        src = Path(str(rec.get("path") or ""))
+        try:
+            if not src.is_file():
+                return False
+            if sha256_file(src) != want_sha:
+                return False
+        except OSError:
+            return False
+
+        final_path = self.dest_dir / sn
+        if final_path.exists():
+            same = False
+            try:
+                same = final_path.is_file() and sha256_file(final_path) == want_sha
+            except OSError:
+                same = False
+            if not same:
+                final_path = unique_dest(self.dest_dir, sn)
+        if not final_path.exists():
+            try:
+                os.link(src, final_path)
+            except OSError:
+                part_path = self.dest_dir / f"{sn}.{fid[:8]}.part"
+                try:
+                    with open(src, "rb") as rf, open(part_path, "wb") as wf:
+                        while True:
+                            chunk = rf.read(262144)
+                            if not chunk:
+                                break
+                            wf.write(chunk)
+                    os.replace(part_path, final_path)
+                except OSError:
+                    try:
+                        part_path.unlink()
+                    except OSError:
+                        pass
+                    return False
+        try:
+            self._publish_local_ready(fid, final_path, msg_ids, want_sha)
+        except OSError:
+            return False
+        return True
+
     def _run_download(self, fid: str, meta: Dict[str, Any]) -> None:
         with self._flock(fid):
             # Recheck inside per-file lock: another lane may have already finished this file_id.
             with self._lock:
                 sn_c = meta.get("saved_name") or ""
                 exp_c = int(meta.get("size") or 0)
+                want_sha_c = _normalize_sha256(meta.get("sha256") or "")
+                msg_ids_c = list(meta.get("msg_ids") or [])
             if sn_c and self._local_ready_path(fid, sn_c, exp_c) is not None:
                 self._set_state(fid, "local_ready", 100)
+                return
+            if sn_c and self._try_dedup_local(fid, sn_c, exp_c, want_sha_c, msg_ids_c):
                 return
             self._run_download_inner(fid, meta)
 
@@ -1759,6 +2012,7 @@ class FileDownloadManager:
             sn = meta["saved_name"]
             expected = int(meta.get("size") or 0)
             msg_ids = list(meta.get("msg_ids") or [])
+            want_sha = _normalize_sha256(meta.get("sha256") or "")
         for attempt in range(FILE_DOWNLOAD_MAX_RETRIES):
             if self._stop.is_set():
                 return
@@ -1766,7 +2020,7 @@ class FileDownloadManager:
             sources = self._ordered_sources(fid, msg_ids)
             any_transfer_err = False
             for src in sources:
-                ok, kind = self._try_fetch(src["host"], int(src["port"]), fid, sn, expected, msg_ids)
+                ok, kind = self._try_fetch(src["host"], int(src["port"]), fid, sn, expected, msg_ids, want_sha=want_sha)
                 if ok:
                     return
                 if kind == 2:
@@ -1788,7 +2042,8 @@ class FileDownloadManager:
         self.store.set_file_retry(fid, cnt)
         self._set_state(fid, "failed")
 
-    def _try_fetch(self, host: str, port: int, fid: str, sn: str, expected: int, msg_ids: List[str]):
+    def _try_fetch(self, host: str, port: int, fid: str, sn: str, expected: int, msg_ids: List[str], want_sha: str = ""):
+        want_sha = _normalize_sha256(want_sha)
         final_path = self.dest_dir / sn
         if final_path.exists() and expected > 0 and final_path.stat().st_size != expected:
             final_path = unique_dest(self.dest_dir, sn)
@@ -1801,6 +2056,28 @@ class FileDownloadManager:
             except OSError:
                 pass
             offset = 0
+
+        # 满额 .part 先校验再原子提交，避免对服务端发多余请求
+        if part_path.is_file() and expected > 0 and offset == expected:
+            ok_hash = True
+            if want_sha:
+                try:
+                    ok_hash = sha256_file(part_path) == want_sha
+                except OSError:
+                    ok_hash = False
+            if not ok_hash:
+                try:
+                    part_path.unlink()
+                except OSError:
+                    pass
+                offset = 0
+            else:
+                try:
+                    os.replace(part_path, final_path)
+                    self._publish_local_ready(fid, final_path, msg_ids, want_sha)
+                except OSError:
+                    return False, 2
+                return True, 0
 
         conn = http.client.HTTPConnection(host, int(port), timeout=SYNC_HTTP_TIMEOUT)
         out = None
@@ -1819,6 +2096,31 @@ class FileDownloadManager:
             conn.request("GET", "/files/" + urllib.parse.quote(sn), headers=headers)
             resp = conn.getresponse()
             status = resp.status
+            if status == 416:
+                try:
+                    resp.read()
+                except Exception:
+                    pass
+                if expected > 0 and offset == expected and part_path.is_file():
+                    if want_sha:
+                        ok_hash = False
+                        try:
+                            ok_hash = sha256_file(part_path) == want_sha
+                        except OSError:
+                            ok_hash = False
+                        if not ok_hash:
+                            try:
+                                part_path.unlink()
+                            except OSError:
+                                pass
+                            return False, 2
+                    try:
+                        os.replace(part_path, final_path)
+                        self._publish_local_ready(fid, final_path, msg_ids, want_sha)
+                    except OSError:
+                        return False, 2
+                    return True, 0
+                return False, 2
             if status in (404, 401, 403):
                 resp.read()
                 return False, 1
@@ -1828,17 +2130,22 @@ class FileDownloadManager:
 
             append = False
             cr_total = 0
+            expected_body = None
             if status == 206:
                 cr = resp.getheader("Content-Range") or ""
                 # bytes start-end/total
                 try:
                     rng = cr.split()[1]
-                    s_part = rng.split("-")[0]
-                    cr_start = int(s_part)
-                    cr_total = int(cr.rsplit("/", 1)[1])
+                    range_part, total_part = rng.rsplit("/", 1)
+                    start_part, end_part = range_part.split("-", 1)
+                    cr_start = int(start_part)
+                    cr_end = int(end_part)
+                    cr_total = int(total_part)
+                    expected_body = cr_end - cr_start + 1
                 except Exception:
                     cr_start = 0
                     cr_total = 0
+                    expected_body = None
                 if cr_start == offset and offset > 0:
                     append = True
                 elif cr_start == 0:
@@ -1846,6 +2153,15 @@ class FileDownloadManager:
                     append = False
                 else:
                     return False, 2
+            else:
+                cl = resp.getheader("Content-Length")
+                if cl is not None:
+                    try:
+                        expected_body = int(cl.strip())
+                        if expected_body < 0:
+                            expected_body = None
+                    except ValueError:
+                        expected_body = None
 
             mode = "ab" if append else "wb"
             out = open(part_path, mode)
@@ -1933,15 +2249,28 @@ class FileDownloadManager:
             out = None
             conn.close()
 
+            if expected_body is not None and session_bytes < expected_body:
+                return False, 2  # early EOF: keep .part for next resume
+
             actual = part_path.stat().st_size
             if expected > 0 and actual != expected:
                 return False, 2  # keep .part for next resume
-            os.replace(part_path, final_path)
-            self.store.put_file_record(fid, str(final_path), actual, "local_ready")
-            self._set_state(fid, "local_ready", 100)
-            for mid in (msg_ids or [""]):
-                self.engine._broadcast_fn({"type": "file_ready", "id": mid, "file_id": fid, "size": actual})
-                self.engine._broadcast_fn({"type": "recv_progress", "id": mid, "pct": 100})
+            if want_sha:
+                try:
+                    actual_sha = sha256_file(part_path)
+                except OSError:
+                    return False, 2
+                if actual_sha != want_sha:
+                    try:
+                        part_path.unlink()
+                    except OSError:
+                        pass
+                    return False, 2  # corrupted bytes: delete .part and refuse success
+            try:
+                os.replace(part_path, final_path)
+            except OSError:
+                return False, 2
+            self._publish_local_ready(fid, final_path, msg_ids, want_sha)
             return True, 0
         except (OSError, http.client.HTTPException):
             return False, 2

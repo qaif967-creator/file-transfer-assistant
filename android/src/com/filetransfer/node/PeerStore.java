@@ -493,13 +493,51 @@ public class PeerStore {
     }
 
     public synchronized void putFileRecord(String fileId, String path, long size, String state) {
+        putFileRecord(fileId, path, size, state, "");
+    }
+
+    public synchronized void putFileRecord(String fileId, String path, long size, String state, String sha256) {
         if (fileId == null || fileId.length() == 0) return;
         Map<String, Object> rec = new LinkedHashMap<String, Object>();
         rec.put("path", path == null ? "" : path);
         rec.put("size", size);
         rec.put("state", state);
+        String normSha = normalizeSha256(sha256);
+        if (normSha.length() > 0) rec.put("sha256", normSha);
         fileMap.put(fileId, rec);
         try { saveFileMapLocked(); } catch (IOException ignored) { }
+    }
+
+    private static String normalizeSha256(String val) {
+        if (val == null) return "";
+        String s = val.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.length() != 64) return "";
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+        }
+        return s;
+    }
+
+    public synchronized Map<String, Object> findFileBySha256(String sha256, long size) {
+        String want = normalizeSha256(sha256);
+        if (want.length() == 0) return null;
+        for (Map.Entry<String, Map<String, Object>> e : fileMap.entrySet()) {
+            Map<String, Object> rec = e.getValue();
+            if (rec == null) continue;
+            if (!"local_ready".equals(LdJson.str(rec, "state", ""))) continue;
+            if (!want.equals(normalizeSha256(LdJson.str(rec, "sha256", "")))) continue;
+            String p = LdJson.str(rec, "path", "");
+            if (p.length() == 0) continue;
+            File f = new File(p);
+            if (!f.isFile()) continue;
+            long disk = f.length();
+            long recSize = LdJson.lng(rec, "size", 0L);
+            if (disk != recSize) continue;
+            if (size > 0 && disk != size) continue;
+            return new LinkedHashMap<String, Object>(rec);
+        }
+        return null;
     }
 
     public synchronized Map<String, Object> getFileRecord(String fileId) {
