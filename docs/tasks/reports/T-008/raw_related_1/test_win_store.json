@@ -1,0 +1,62 @@
+{
+  "tests": [
+    {
+      "name": "T003_config_generated_stable",
+      "status": "passed",
+      "duration_s": 0.031
+    },
+    {
+      "name": "T003_migrate_60_legacy_preserves_ids_and_fills_fields",
+      "status": "passed",
+      "duration_s": 0.063
+    },
+    {
+      "name": "T003_bak_fallback_on_corrupt_main",
+      "status": "passed",
+      "duration_s": 0.093
+    },
+    {
+      "name": "T003_double_corrupt_refuses_write",
+      "status": "passed",
+      "duration_s": 0.047
+    },
+    {
+      "name": "T003_lamport_order_and_clock_advance",
+      "status": "passed",
+      "duration_s": 0.063
+    },
+    {
+      "name": "T003_tombstone_no_resurrect_and_keeps_disk_file",
+      "status": "passed",
+      "duration_s": 0.047
+    },
+    {
+      "name": "T003_star_lww_sync_merge",
+      "status": "passed",
+      "duration_s": 0.046
+    },
+    {
+      "name": "T003_api_info_peer_fields",
+      "status": "passed",
+      "duration_s": 1.719
+    },
+    {
+      "name": "T003_api_text_and_history_sorted",
+      "status": "passed",
+      "duration_s": 1.735
+    },
+    {
+      "name": "T003_api_star_and_delete_broadcast_tombstone",
+      "status": "passed",
+      "duration_s": 1.687
+    },
+    {
+      "name": "T003_delete_batch_and_clear_keep_files",
+      "status": "passed",
+      "duration_s": 1.813
+    }
+  ],
+  "passed": 11,
+  "failed": 0,
+  "total": 11
+}

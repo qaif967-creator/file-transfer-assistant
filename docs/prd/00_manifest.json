@@ -1,0 +1,238 @@
+{
+  "version": "3.2.0",
+  "requirements": [
+    {
+      "id": "R-01",
+      "title": "前端静态资源独立化并双端同源打包",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-01",
+        "AC-02"
+      ]
+    },
+    {
+      "id": "R-02",
+      "title": "去中心平等节点自托管聊天（只做安卓与 Windows）",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-03",
+        "AC-04"
+      ]
+    },
+    {
+      "id": "R-03",
+      "title": "聊天记录实时推送与按唯一编号去重合并",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-05",
+        "AC-06"
+      ]
+    },
+    {
+      "id": "R-04",
+      "title": "离线断线增量对账补齐与防漏防循环",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-07",
+        "AC-08"
+      ]
+    },
+    {
+      "id": "R-05",
+      "title": "确定性排序与逻辑时钟消除设备时钟偏差",
+      "priority": "P1",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-09",
+        "AC-10"
+      ]
+    },
+    {
+      "id": "R-06",
+      "title": "Windows 旧历史记录自动迁移保留与备份保护",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-11",
+        "AC-12"
+      ]
+    },
+    {
+      "id": "R-07",
+      "title": "文件本体多源拉取与本机映射单设备去重",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-14"
+      ]
+    },
+    {
+      "id": "R-08",
+      "title": "HTTP Range 断点续传、原子落盘与进度反馈",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-15",
+        "AC-16"
+      ]
+    },
+    {
+      "id": "R-09",
+      "title": "设备圈群组密钥配对与圈外访问拒绝",
+      "priority": "P0",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-17",
+        "AC-18"
+      ]
+    },
+    {
+      "id": "R-10",
+      "title": "删除墓碑与收藏星标同步且不删本地已落盘文件",
+      "priority": "P1",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-19",
+        "AC-20"
+      ]
+    },
+    {
+      "id": "R-11",
+      "title": "安卓前台服务保活与原生后台接收守护",
+      "priority": "P1",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-21",
+        "AC-22"
+      ]
+    },
+    {
+      "id": "R-12",
+      "title": "聊天背景跨节点共享与本地兜底",
+      "priority": "P1",
+      "books": [
+        "01",
+        "02",
+        "05",
+        "07"
+      ],
+      "ac_ids": [
+        "AC-23",
+        "AC-24"
+      ]
+    }
+  ],
+  "enums": {
+    "platforms": [
+      "windows",
+      "android"
+    ],
+    "node_roles": [
+      "peer"
+    ],
+    "file_states": [
+      "local_ready",
+      "queued",
+      "downloading",
+      "waiting_peer",
+      "failed"
+    ],
+    "sync_kinds": [
+      "text",
+      "image",
+      "file",
+      "tombstone",
+      "star",
+      "background"
+    ],
+    "http_auth_codes": [
+      "UNAUTHORIZED",
+      "PAIR_REQUIRED",
+      "PAIR_INVALID",
+      "INVALID_TICKET"
+    ],
+    "error_codes": [
+      "INVALID_MESSAGE",
+      "FILE_TOO_LARGE",
+      "PEER_UNREACHABLE",
+      "RANGE_NOT_SATISFIABLE"
+    ]
+  },
+  "forbidden_terms": [
+    "HOST_ELECTION_SPECIAL_MODE"
+  ],
+  "protected_assets": {
+    "routes": [],
+    "tables": [],
+    "files": [
+      "app.py",
+      "build_apk.sh",
+      "文件传输助手.spec",
+      "requirements.txt",
+      "android/AndroidManifest.xml",
+      "android/src/com/filetransfer/app/MainActivity.java",
+      "android/src/com/filetransfer/app/QrScanActivity.java",
+      "android/src/com/filetransfer/app/DownloadProvider.java"
+    ]
+  }
+}

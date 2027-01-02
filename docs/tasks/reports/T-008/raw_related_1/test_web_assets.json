@@ -1,0 +1,52 @@
+{
+  "tests": [
+    {
+      "name": "T001_extract_files_exist_non_empty",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T001_css_js_split_complete",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T001_node_syntax_check_ok",
+      "status": "passed",
+      "duration_s": 0.093
+    },
+    {
+      "name": "T001_index_html_served_200",
+      "status": "passed",
+      "duration_s": 1.657
+    },
+    {
+      "name": "T001_static_css_js_200_mime",
+      "status": "passed",
+      "duration_s": 1.656
+    },
+    {
+      "name": "T001_static_traversal_404",
+      "status": "passed",
+      "duration_s": 1.687
+    },
+    {
+      "name": "T001_missing_static_404",
+      "status": "passed",
+      "duration_s": 1.704
+    },
+    {
+      "name": "T001_spec_and_apk_script_pack_web",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T001_index_no_inline_megabyte_script",
+      "status": "passed",
+      "duration_s": 0.0
+    }
+  ],
+  "passed": 9,
+  "failed": 0,
+  "total": 9
+}

@@ -1,0 +1,57 @@
+{
+  "tests": [
+    {
+      "name": "T005_three_node_push_pull_converge",
+      "status": "passed",
+      "duration_s": 6.078
+    },
+    {
+      "name": "T005_node_down_remaining_two_keep_syncing",
+      "status": "passed",
+      "duration_s": 5.297
+    },
+    {
+      "name": "T005_offline_30_msgs_2_deleted_catchup_exact",
+      "status": "passed",
+      "duration_s": 10.0
+    },
+    {
+      "name": "T005_duplicate_and_ring_push_no_loop_no_dup",
+      "status": "passed",
+      "duration_s": 12.015
+    },
+    {
+      "name": "T005_pair_by_ticket_and_6digit_code_and_cookie",
+      "status": "passed",
+      "duration_s": 2.344
+    },
+    {
+      "name": "T005_non_loopback_unauthorized_401_all_endpoints",
+      "status": "passed",
+      "duration_s": 1.984
+    },
+    {
+      "name": "T005_pair_wrong_code_cooldown_after_limit",
+      "status": "passed",
+      "duration_s": 1.75
+    },
+    {
+      "name": "T005_pair_expired_ticket_401",
+      "status": "passed",
+      "duration_s": 1.657
+    },
+    {
+      "name": "T005_udp_beacon_no_group_key_and_hmac_filter",
+      "status": "passed",
+      "duration_s": 3.453
+    },
+    {
+      "name": "T005_background_sync_between_nodes_and_oversize_rejected",
+      "status": "passed",
+      "duration_s": 3.875
+    }
+  ],
+  "passed": 10,
+  "failed": 0,
+  "total": 10
+}

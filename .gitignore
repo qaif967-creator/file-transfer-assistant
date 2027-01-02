@@ -1,0 +1,44 @@
+# ---- 运行时数据 / 构建产物（不进仓库）----
+dist/
+build/
+uploads/
+history.json
+history.json.bak
+history.json.tmp
+peer_config.json
+tombstones.json
+node_files.json
+node_state.json
+peer_state.json
+peer_config.json.*.tmp
+chat_bg.jpg
+ReceivedFiles/
+*.part
+*.log
+启动日志.txt
+
+# ---- .workbuddy（本地备份/记忆/历史）----
+.workbuddy/
+
+# ---- Android 构建中间产物与签名密钥 ----
+# build_out_old_* 是本地打包时留下的旧中间产物，同样不进仓库
+android/build_out/
+android/build_out_old_*/
+android/keystore.jks
+*.jks
+*.idsig
+
+# ---- Python / OS 杂项 ----
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.venv/
+venv/
+Thumbs.db
+.DS_Store
+
+# ---- 本地环境 ----
+*.local
+.env

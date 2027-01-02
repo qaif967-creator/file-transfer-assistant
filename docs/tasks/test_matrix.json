@@ -1,0 +1,405 @@
+{
+  "version": "1.7.4",
+  "prd_version": "3.2.0",
+  "domains": [
+    {
+      "id": "D-01",
+      "name": "聊天主界面与导航入口（默认首页、搜索/收藏/更多/二维码入口、草稿与滚动保持）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_ui_e2e.py",
+        "tests/test_web_assets.py",
+        "tests/test_ui_polish.py"
+      ],
+      "task_ids": [
+        "T-001",
+        "T-008",
+        "T-011",
+        "T-013"
+      ]
+    },
+    {
+      "id": "D-02",
+      "name": "本地存储、迁移与备份恢复（字段迁移、原子替换、.bak 回退、双坏拒写）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
+      ],
+      "task_ids": [
+        "T-002",
+        "T-003"
+      ]
+    },
+    {
+      "id": "D-03",
+      "name": "消息唯一编号与实时广播（UUID 去重、WS 收发、client_id 替换）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_java_server.py",
+        "tests/test_ui_e2e.py"
+      ],
+      "task_ids": [
+        "T-004",
+        "T-008"
+      ]
+    },
+    {
+      "id": "D-04",
+      "name": "逻辑时钟与确定性排序收敛（Lamport 推进、时钟偏移免疫）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
+      ],
+      "task_ids": [
+        "T-002",
+        "T-003"
+      ]
+    },
+    {
+      "id": "D-05",
+      "name": "无主机节点发现与存活管理（UDP HMAC 心跳、TTL 剔除、自托管在线）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_java_server.py",
+        "tests/test_win_sync.py"
+      ],
+      "task_ids": [
+        "T-004",
+        "T-005"
+      ]
+    },
+    {
+      "id": "D-06",
+      "name": "实时推送与幂等合并（push 去重、防循环、无主机互发）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_win_sync.py",
+        "tests/test_pairing_persist.py"
+      ],
+      "task_ids": [
+        "T-005",
+        "T-009",
+        "T-013"
+      ]
+    },
+    {
+      "id": "D-07",
+      "name": "离线对账与增量补齐（pull 差集、分页 has_more、重连对账）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_win_sync.py",
+        "tests/test_pairing_persist.py"
+      ],
+      "task_ids": [
+        "T-005",
+        "T-009",
+        "T-013"
+      ]
+    },
+    {
+      "id": "D-08",
+      "name": "文件上传与多源下载队列（原名防撞、多源回退、单设备去重）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_file_transfer.py",
+        "tests/test_java_server.py",
+        "tests/test_v172.py"
+      ],
+      "task_ids": [
+        "T-004",
+        "T-006",
+        "T-009",
+        "T-012",
+        "T-014"
+      ]
+    },
+    {
+      "id": "D-09",
+      "name": "断点续传与原子落盘（Range 206/416、.part 续传、MediaStore IS_PENDING）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_android_runtime.py",
+        "tests/test_file_transfer.py",
+        "tests/test_v172.py",
+        "tests/test_pairing_persist.py"
+      ],
+      "task_ids": [
+        "T-006",
+        "T-007",
+        "T-012",
+        "T-013",
+        "T-014"
+      ]
+    },
+    {
+      "id": "D-10",
+      "name": "文件状态与进度反馈（五态枚举、recv_progress/file_ready、优先队列）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_v172.py"
+      ],
+      "task_ids": [
+        "T-006",
+        "T-008",
+        "T-012",
+        "T-016"
+      ],
+      "note": "v1.7.4 起下载中前台显示 .recv-bar + .recv-meta（48% · 3.2 MB/s）：Java 与 Python 两条下载链路广播 pct + bytesPerSec（250ms 采样 + EWMA τ=0.8s + 首帧/5%/100ms 跳变/300ms 心跳四规则节流），前端不再用 200MB 闸门；完成/失败即清除。用例：T016_java_download_broadcasts_progress_and_speed、T016_e2e_download_progress_bar_and_speed_visible"
+    },
+    {
+      "id": "D-11",
+      "name": "设备圈配对与群组密钥鉴权（票据/配对码、Cookie/Header、回环豁免边界、冷却）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_java_server.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_win_sync.py"
+      ],
+      "task_ids": [
+        "T-004",
+        "T-005",
+        "T-008",
+        "T-011"
+      ]
+    },
+    {
+      "id": "D-12",
+      "name": "删除墓碑与收藏同步（墓碑防复活、星标 LWW、不删本地文件）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_win_store.py"
+      ],
+      "task_ids": [
+        "T-003",
+        "T-009"
+      ]
+    },
+    {
+      "id": "D-13",
+      "name": "聊天背景同步与本地兜底（bg_v 比对、跨节点拉取、超限保护）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_win_sync.py"
+      ],
+      "task_ids": [
+        "T-005",
+        "T-009"
+      ]
+    },
+    {
+      "id": "D-14",
+      "name": "安卓原生壳与前台服务（本机自托管加载、NodeService 保活、扫码入圈路由）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_android_runtime.py",
+        "tests/test_v172.py"
+      ],
+      "task_ids": [
+        "T-007",
+        "T-012",
+        "T-013"
+      ]
+    },
+    {
+      "id": "D-15",
+      "name": "看图预览、搜索与收藏体验（弹簧预览入口、气泡复刻、定位原文）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_ui_e2e.py",
+        "tests/test_web_assets.py",
+        "tests/test_ui_polish.py"
+      ],
+      "task_ids": [
+        "T-001",
+        "T-008",
+        "T-011",
+        "T-013"
+      ]
+    },
+    {
+      "id": "D-16",
+      "name": "安全隐私与横切构建检查（密钥不进 UDP/日志、401 覆盖、路径穿越、EXE/APK 签名与资源）",
+      "status": "covered",
+      "existing_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_win_sync.py",
+        "tests/test_icon_assets.py",
+        "tests/test_ui_e2e.py"
+      ],
+      "task_ids": [
+        "T-005",
+        "T-009",
+        "T-010",
+        "T-013",
+        "T-015"
+      ],
+      "note": "v1.7.4 品牌图标定稿 V2「投递入位」：tests/test_icon_assets.py 直接量 app_icon.ico 真 16px 帧；16px 另出像素对齐简化版（视觉审稿 C 方案），断言颜色≤4（无抗锯齿）、纸白↔薄荷间隙≥1 格、ICO 16 帧逐格等于 web/favicon-16.png、24 帧仍是定稿大图，并核验 PC/手机两端 favicon 路由、免群组密钥白名单、Android openWebAsset 放行、spec 打进 app_icon.ico；tests/test_release_artifacts.py 另验包内 favicon 与仓库逐字节一致；tests/test_icon_assets.py 新增断言 ICO 七帧必须 32 位 BMP/DIB（GDI+ 解 PNG 压缩帧会出乱码）、托盘按 SystemInformation.SmallIconSize 点帧且有三级回退，tools/verify_tray_icon.py 用托盘同款 .NET API 实测 16 帧 256/256 逐像素等简化版；tests/test_ui_e2e.py 用真浏览器解码验 16×16 且 ≤4 色、四角透明、/favicon.ico 7 帧首帧 16"
+    }
+  ],
+  "requirement_coverage": {
+    "R-01": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_release_artifacts.py",
+        "tests/test_web_assets.py",
+        "tests/test_pairing_persist.py"
+      ],
+      "task_ids": [
+        "T-001",
+        "T-010",
+        "T-013"
+      ]
+    },
+    "R-02": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_android_runtime.py",
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_java_server.py"
+      ],
+      "task_ids": [
+        "T-004",
+        "T-007",
+        "T-009"
+      ]
+    },
+    "R-03": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_java_server.py",
+        "tests/test_win_sync.py"
+      ],
+      "task_ids": [
+        "T-004",
+        "T-005",
+        "T-009"
+      ]
+    },
+    "R-04": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_win_sync.py"
+      ],
+      "task_ids": [
+        "T-005",
+        "T-009"
+      ]
+    },
+    "R-05": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
+      ],
+      "task_ids": [
+        "T-002",
+        "T-003"
+      ]
+    },
+    "R-06": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_win_store.py"
+      ],
+      "task_ids": [
+        "T-003"
+      ]
+    },
+    "R-07": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_file_transfer.py",
+        "tests/test_v172.py"
+      ],
+      "task_ids": [
+        "T-006",
+        "T-009",
+        "T-012",
+        "T-014"
+      ]
+    },
+    "R-08": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_android_runtime.py",
+        "tests/test_file_transfer.py",
+        "tests/test_v172.py"
+      ],
+      "task_ids": [
+        "T-006",
+        "T-007",
+        "T-012",
+        "T-014"
+      ]
+    },
+    "R-09": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_win_sync.py",
+        "tests/test_ui_polish.py",
+        "tests/test_pairing_persist.py"
+      ],
+      "task_ids": [
+        "T-005",
+        "T-008",
+        "T-009",
+        "T-011",
+        "T-013"
+      ]
+    },
+    "R-10": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_java_core.py",
+        "tests/test_win_store.py"
+      ],
+      "task_ids": [
+        "T-002",
+        "T-003",
+        "T-009"
+      ]
+    },
+    "R-11": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_v172.py",
+        "tests/test_pairing_persist.py"
+      ],
+      "task_ids": [
+        "T-007",
+        "T-010",
+        "T-012",
+        "T-013"
+      ]
+    },
+    "R-12": {
+      "status": "covered",
+      "automated_tests": [
+        "tests/test_cross_lang_cluster.py",
+        "tests/test_win_sync.py"
+      ],
+      "task_ids": [
+        "T-005",
+        "T-009"
+      ]
+    }
+  }
+}

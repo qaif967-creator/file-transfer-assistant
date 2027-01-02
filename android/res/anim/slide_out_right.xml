@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 退出：本页向右滑回屏幕外，并渐渐变透明（微信式） -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="260"
+    android:fromXDelta="0"
+    android:toXDelta="100%p"
+    android:interpolator="@android:interpolator/fast_out_linear_in" />

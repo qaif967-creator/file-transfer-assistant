@@ -1,0 +1,17 @@
+{
+  "tests": [
+    {
+      "name": "T014_java_orphan_and_space_plus_filename_auto_fetch",
+      "status": "passed",
+      "duration_s": 7.375
+    },
+    {
+      "name": "T014_java_upgrade_rescues_failed_files_once",
+      "status": "passed",
+      "duration_s": 1.297
+    }
+  ],
+  "passed": 2,
+  "failed": 0,
+  "total": 2
+}

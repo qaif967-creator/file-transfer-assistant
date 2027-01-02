@@ -1,0 +1,83 @@
+{
+  "tests": [
+    {
+      "name": "T002_ldjson_roundtrip_unicode_escape",
+      "status": "passed"
+    },
+    {
+      "name": "T002_ldjson_reject_truncated",
+      "status": "passed"
+    },
+    {
+      "name": "T002_peerstore_dedup_idempotent",
+      "status": "passed"
+    },
+    {
+      "name": "T002_tombstone_blocks_late_msg",
+      "status": "passed"
+    },
+    {
+      "name": "T002_star_lww_by_star_ts",
+      "status": "passed"
+    },
+    {
+      "name": "T002_lamport_order_deterministic_under_skew",
+      "status": "passed"
+    },
+    {
+      "name": "T002_lamport_advances_after_remote_50",
+      "status": "passed"
+    },
+    {
+      "name": "T002_bak_fallback_and_double_corrupt_refuse",
+      "status": "passed"
+    },
+    {
+      "name": "T002_legacy_migration_fields_filled",
+      "status": "passed"
+    },
+    {
+      "name": "T002_android_bootclasspath_compile_clean",
+      "status": "passed"
+    },
+    {
+      "name": "T001_extract_files_exist_non_empty",
+      "status": "passed"
+    },
+    {
+      "name": "T001_css_js_split_complete",
+      "status": "passed"
+    },
+    {
+      "name": "T001_node_syntax_check_ok",
+      "status": "passed"
+    },
+    {
+      "name": "T001_index_html_served_200",
+      "status": "passed"
+    },
+    {
+      "name": "T001_static_css_js_200_mime",
+      "status": "passed"
+    },
+    {
+      "name": "T001_static_traversal_404",
+      "status": "passed"
+    },
+    {
+      "name": "T001_missing_static_404",
+      "status": "passed"
+    },
+    {
+      "name": "T001_spec_and_apk_script_pack_web",
+      "status": "passed"
+    },
+    {
+      "name": "T001_index_no_inline_megabyte_script",
+      "status": "passed"
+    }
+  ],
+  "passed": 19,
+  "failed": 0,
+  "total": 19
+}

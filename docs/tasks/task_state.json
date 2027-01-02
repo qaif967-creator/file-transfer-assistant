@@ -1,0 +1,4690 @@
+{
+  "version": "1.7.4",
+  "prd_version": "3.2.0",
+  "updated_at": 1798471340815,
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "前端静态资源抽取到 web 目录并接入 FastAPI 与双端打包",
+      "milestone": "M1",
+      "priority": "P0",
+      "r_ids": [
+        "R-01"
+      ],
+      "ac_ids": [
+        "AC-01",
+        "AC-02"
+      ],
+      "depends_on": [],
+      "read_first_files": [
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "docs/prd/04_Tech_Architecture_Stack.md"
+      ],
+      "allowed_files": [
+        "web/index.html",
+        "web/app.css",
+        "web/app.js",
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "tests/_runner.py",
+        "tests/test_web_assets.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "unit",
+          "file": "tests/test_web_assets.py",
+          "names": [
+            "T001_extract_files_exist_non_empty",
+            "T001_css_js_split_complete",
+            "T001_node_syntax_check_ok"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_web_assets.py",
+          "names": [
+            "T001_index_html_served_200",
+            "T001_static_css_js_200_mime",
+            "T001_static_traversal_404",
+            "T001_missing_static_404"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_web_assets.py",
+          "names": [
+            "T001_spec_and_apk_script_pack_web",
+            "T001_index_no_inline_megabyte_script"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "从 app.py 抽离 index.html/app.css/app.js 到 web/ 并外链引用；FastAPI 提供 / 与 /static/{filename} 白名单静态服务（防路径穿越）；支持 LINKDROP_DATA_DIR/LINKDROP_PORT/LINKDROP_SERVER_ONLY 环境隔离；spec 与 build_apk.sh 纳入 web 资源打包",
+      "changed_files": [
+        "web/index.html",
+        "web/app.css",
+        "web/app.js",
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "tests/_runner.py",
+        "tests/test_web_assets.py"
+      ],
+      "impact_check": "关联模块影响检查：默认首页仍返回完整聊天 DOM（chatBox/msgInput 等 id 保留）；原 CSS/JS 内容逐字抽出未改逻辑，node --check 通过；/api/history 与 WS 未改动；新增环境变量不设时默认值与原行为完全一致。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307018306,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-001/task_1.json",
+          "report_sha256": "0d2cd959950e9ab4a08e5adf758c53d64a96c77f1676ff0d7873f20286e4e676"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307025102,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-001/related_1.json",
+          "report_sha256": "0d2cd959950e9ab4a08e5adf758c53d64a96c77f1676ff0d7873f20286e4e676"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307031897,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-001/full_regression_1.json",
+          "report_sha256": "0d2cd959950e9ab4a08e5adf758c53d64a96c77f1676ff0d7873f20286e4e676"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798306881024,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 4 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798306991894,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798307032002,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798307032002,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798306881022,
+          "chars": 307899,
+          "sha256": "090cd838b868c5f7"
+        },
+        {
+          "file": "文件传输助手.spec",
+          "at": 1798306881023,
+          "chars": 1821,
+          "sha256": "d1344a10d48968f0"
+        },
+        {
+          "file": "build_apk.sh",
+          "at": 1798306881023,
+          "chars": 4532,
+          "sha256": "25cd2d644e7dfb8d"
+        },
+        {
+          "file": "docs/prd/04_Tech_Architecture_Stack.md",
+          "at": 1798306881024,
+          "chars": 6414,
+          "sha256": "74009f6b020bfc50"
+        }
+      ]
+    },
+    {
+      "id": "T-002",
+      "title": "纯 Java 节点数据核心 LdJson 与 PeerStore（去重合并、墓碑、LWW、Lamport、原子备份）",
+      "milestone": "M2",
+      "priority": "P0",
+      "r_ids": [
+        "R-05",
+        "R-10"
+      ],
+      "ac_ids": [
+        "AC-09",
+        "AC-10",
+        "AC-19",
+        "AC-20"
+      ],
+      "depends_on": [
+        "T-001"
+      ],
+      "read_first_files": [
+        "docs/prd/05_Data_API_Tool_Contracts.md",
+        "docs/prd/02_Business_Flow_Functional_Spec.md",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css"
+      ],
+      "allowed_files": [
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "tests/java/NodeCoreTestMain.java",
+        "tests/test_java_core.py",
+        "tests/_runner.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "unit",
+          "file": "tests/test_java_core.py",
+          "names": [
+            "T002_ldjson_roundtrip_unicode_escape",
+            "T002_ldjson_reject_truncated",
+            "T002_peerstore_dedup_idempotent",
+            "T002_tombstone_blocks_late_msg",
+            "T002_star_lww_by_star_ts",
+            "T002_lamport_order_deterministic_under_skew",
+            "T002_lamport_advances_after_remote_50",
+            "T002_bak_fallback_and_double_corrupt_refuse",
+            "T002_legacy_migration_fields_filled",
+            "T002_android_bootclasspath_compile_clean"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "新增纯 Java 节点核心 LdJson(JSON 编解码)、NodeUtil(HMAC/SHA256/Base64/原子写入.bak/图片尺寸)、PeerStore(G-Set 去重、墓碑防复活、星标 LWW、Lamport 时钟与 (lamport,id) 排序、旧记录迁移、双坏拒写)、NodeFileAdapter 接口，并配 JVM 测试与 android.jar 兼容编译测试",
+      "changed_files": [
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "tests/java/NodeCoreTestMain.java",
+        "tests/test_java_core.py"
+      ],
+      "impact_check": "关联模块影响检查：全部位于新包 com.filetransfer.node 与 tests/ 下，不改动 app.py、web/、MainActivity 等现有运行路径；严格 Java 8 语法且通过 -bootclasspath android.jar 编译验证，可安全被 build_apk.sh 编译进 APK。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report>",
+          "at": 1798307263354,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-002/task_1.json",
+          "report_sha256": "534a47d09782673a257788728cb1a801ddec8e70e8cd741eb5a6b12a4fb370c7"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307293828,
+          "exit_code": 0,
+          "passed": 19,
+          "failed": 0,
+          "total": 19,
+          "report_path": "docs/tasks/reports/T-002/related_1.json",
+          "report_sha256": "267d47b3bb152f69f166108a16ca3f9c74a880839d7d6164f84f845c34eaee3d"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report>",
+          "at": 1798307324533,
+          "exit_code": 0,
+          "passed": 19,
+          "failed": 0,
+          "total": 19,
+          "report_path": "docs/tasks/reports/T-002/full_regression_1.json",
+          "report_sha256": "267d47b3bb152f69f166108a16ca3f9c74a880839d7d6164f84f845c34eaee3d"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798307071913,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 5 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798307240904,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798307324639,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798307324639,
+      "read_log": [
+        {
+          "file": "docs/prd/05_Data_API_Tool_Contracts.md",
+          "at": 1798307071911,
+          "chars": 8324,
+          "sha256": "95e579a9450ed904"
+        },
+        {
+          "file": "docs/prd/02_Business_Flow_Functional_Spec.md",
+          "at": 1798307071911,
+          "chars": 6648,
+          "sha256": "47e4b56fb731a31a"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798307071911,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798307071913,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798307071913,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        }
+      ]
+    },
+    {
+      "id": "T-003",
+      "title": "Windows 本地存储升级 peer_sync 合并核心、旧 history.json 迁移与契约接口对齐",
+      "milestone": "M2",
+      "priority": "P0",
+      "r_ids": [
+        "R-05",
+        "R-06",
+        "R-10"
+      ],
+      "ac_ids": [
+        "AC-11",
+        "AC-12",
+        "AC-19",
+        "AC-20"
+      ],
+      "depends_on": [
+        "T-002"
+      ],
+      "read_first_files": [
+        "app.py",
+        ".gitignore",
+        "docs/prd/05_Data_API_Tool_Contracts.md",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java"
+      ],
+      "allowed_files": [
+        "peer_sync.py",
+        "app.py",
+        ".gitignore",
+        "tests/test_win_store.py",
+        "tests/_runner.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "python_unit",
+          "file": "tests/test_win_store.py",
+          "names": [
+            "T003_config_generated_stable",
+            "T003_migrate_60_legacy_preserves_ids_and_fills_fields",
+            "T003_bak_fallback_on_corrupt_main",
+            "T003_double_corrupt_refuses_write",
+            "T003_lamport_order_and_clock_advance",
+            "T003_tombstone_no_resurrect_and_keeps_disk_file",
+            "T003_star_lww_sync_merge"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_win_store.py",
+          "names": [
+            "T003_api_info_peer_fields",
+            "T003_api_text_and_history_sorted",
+            "T003_api_star_and_delete_broadcast_tombstone",
+            "T003_delete_batch_and_clear_keep_files"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "新增 peer_sync.py（NodeConfig 设备圈密钥/票据/配对码/Lamport 持久化 + HistoryStore 去重并集/墓碑/星标LWW/旧history迁移/.bak回退/双坏拒写/文件映射），app.py 接入存储与 role=peer 信息接口及同步钩子，.gitignore 纳入节点私有文件",
+      "changed_files": [
+        "peer_sync.py",
+        "app.py",
+        ".gitignore",
+        "tests/test_win_store.py"
+      ],
+      "impact_check": "关联模块影响检查：保留 load_history/save_history/append_message 兼容包装；上传、文字、星标、删除、清空、WS 全部改走 HistoryStore 且广播字段向后兼容并附带 lamport/origin_id/star_ts；默认 / 首页与看图/搜索/收藏逻辑未变；clear/delete 绝不删除 ReceivedFiles 文件。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798307530266,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-003/task_1.json",
+          "report_sha256": "86066f87818aebec5cbb6c52a1a13521f840bff7e0ed67ab4cc52225aba27ef7"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798307567760,
+          "exit_code": 0,
+          "passed": 30,
+          "failed": 0,
+          "total": 30,
+          "report_path": "docs/tasks/reports/T-003/related_1.json",
+          "report_sha256": "e7b0fd6319f0f1b1c1025ba276b7b0ccaa5303995ba9012aaef7c07f5f607758"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798307606135,
+          "exit_code": 0,
+          "passed": 30,
+          "failed": 0,
+          "total": 30,
+          "report_path": "docs/tasks/reports/T-003/full_regression_1.json",
+          "report_sha256": "e7b0fd6319f0f1b1c1025ba276b7b0ccaa5303995ba9012aaef7c07f5f607758"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798307346560,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 10 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798307522813,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798307606253,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798307606253,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798307346557,
+          "chars": 54143,
+          "sha256": "bf312b154a5f57c0"
+        },
+        {
+          "file": ".gitignore",
+          "at": 1798307346557,
+          "chars": 482,
+          "sha256": "ac11fb47b01c07f6"
+        },
+        {
+          "file": "docs/prd/05_Data_API_Tool_Contracts.md",
+          "at": 1798307346558,
+          "chars": 8324,
+          "sha256": "95e579a9450ed904"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798307346558,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798307346559,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798307346560,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798307346560,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798307346560,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798307346560,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798307346560,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        }
+      ]
+    },
+    {
+      "id": "T-004",
+      "title": "纯 Java HTTP+WebSocket 节点服务器 PeerHttpServer 与 PeerNodeEngine 接口骨架",
+      "milestone": "M2",
+      "priority": "P0",
+      "r_ids": [
+        "R-02",
+        "R-03",
+        "R-09"
+      ],
+      "ac_ids": [
+        "AC-03",
+        "AC-17",
+        "AC-18"
+      ],
+      "depends_on": [
+        "T-002",
+        "T-003"
+      ],
+      "read_first_files": [
+        "docs/prd/05_Data_API_Tool_Contracts.md",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java"
+      ],
+      "allowed_files": [
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "tests/java/NodeServerTestMain.java",
+        "tests/test_java_server.py",
+        "tests/_runner.py",
+        "tests/test_java_core.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_java_server.py",
+          "names": [
+            "T004_java_server_binds_and_serves_index_and_static",
+            "T004_java_api_info_peer_platform_android",
+            "T004_java_ws_text_save_and_broadcast",
+            "T004_java_upload_multipart_and_serve_file",
+            "T004_java_sync_push_pull_and_dedup",
+            "T004_java_pair_ticket_and_code_flow",
+            "T004_java_non_loopback_401_without_key_and_200_with_key",
+            "T004_java_range_206_and_416",
+            "T004_java_android_bootclasspath_compile_clean"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "实现纯 Java 节点 HTTP+WebSocket 服务器 PeerHttpServer（自定义非贪婪 RewindInputStream 流式 multipart、Range 206/416、RFC6455 WS、群组密钥/回环鉴权、配对限流冷却、zxing SVG 二维码、背景接口）与 PeerNodeEngine（节点配置、票据/6位码、push/pull 双向收敛、15s对账、UDP HMAC 心跳、多源文件拉取与续传、背景同步）；同步修正 test_java_core.py 编译类路径加入 zxing-core.jar",
+      "changed_files": [
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "tests/java/NodeServerTestMain.java",
+        "tests/test_java_server.py",
+        "tests/test_java_core.py",
+        "tests/_runner.py"
+      ],
+      "impact_check": "关联模块影响检查：首次全量回归捕获到 node/ 新增 ZXing 依赖导致 T-002 编译失败（已如实记录测试失败后回开发中修复）；修正 test_java_core 类路径后重跑全套测试。代码均在 node 包与 tests/ 下，不影响 Windows 运行。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report>",
+          "at": 1798308556624,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-004/task_1.json",
+          "report_sha256": "f7368e8a27510f29f815e6613ed173003ef0c5ac078602f35dfb2ded0489fd96"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308593627,
+          "exit_code": 1,
+          "passed": 29,
+          "failed": 10,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/related_1.json",
+          "report_sha256": "3fc8b6c93205bc646d24ce631729de76627aa29512b5ec1afed769c3d4310456"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308631255,
+          "exit_code": 1,
+          "passed": 29,
+          "failed": 10,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/full_regression_1.json",
+          "report_sha256": "3fc8b6c93205bc646d24ce631729de76627aa29512b5ec1afed769c3d4310456"
+        },
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report>",
+          "at": 1798308702450,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-004/task_2.json",
+          "report_sha256": "f7368e8a27510f29f815e6613ed173003ef0c5ac078602f35dfb2ded0489fd96"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308760066,
+          "exit_code": 0,
+          "passed": 39,
+          "failed": 0,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/related_2.json",
+          "report_sha256": "3aa9bb6a50925114b82b1ff80aea08403390198a6c09a08bea0ea627d5e51633"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report>",
+          "at": 1798308815413,
+          "exit_code": 0,
+          "passed": 39,
+          "failed": 0,
+          "total": 39,
+          "report_path": "docs/tasks/reports/T-004/full_regression_2.json",
+          "report_sha256": "3aa9bb6a50925114b82b1ff80aea08403390198a6c09a08bea0ea627d5e51633"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798307681718,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 9 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798308547613,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "测试失败",
+          "at": 1798308631257,
+          "by": "ai",
+          "note": "自动化测试未全过，转入测试失败待修复"
+        },
+        {
+          "from": "测试失败",
+          "to": "开发中",
+          "at": 1798308669553,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 11 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798308692694,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798308815540,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798308815540,
+      "read_log": [
+        {
+          "file": "docs/prd/05_Data_API_Tool_Contracts.md",
+          "at": 1798307681714,
+          "chars": 8324,
+          "sha256": "95e579a9450ed904"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798307681714,
+          "chars": 27110,
+          "sha256": "d31e0b9604aead35"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798307681715,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798307681715,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798307681716,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798307681717,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798307681717,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798307681717,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798307681718,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "docs/prd/05_Data_API_Tool_Contracts.md",
+          "at": 1798308669546,
+          "chars": 8324,
+          "sha256": "95e579a9450ed904"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798308669547,
+          "chars": 27110,
+          "sha256": "d31e0b9604aead35"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798308669548,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798308669549,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798308669550,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798308669551,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798308669551,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798308669551,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798308669551,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798308669552,
+          "chars": 55285,
+          "sha256": "08a58a08a21433e0"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798308669552,
+          "chars": 59250,
+          "sha256": "5615d6fdfb91e242"
+        }
+      ]
+    },
+    {
+      "id": "T-005",
+      "title": "Windows 实时同步引擎、UDP 安全发现、设备圈配对鉴权与背景共享",
+      "milestone": "M3",
+      "priority": "P0",
+      "r_ids": [
+        "R-02",
+        "R-03",
+        "R-04",
+        "R-09",
+        "R-12"
+      ],
+      "ac_ids": [
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-17",
+        "AC-18",
+        "AC-23",
+        "AC-24"
+      ],
+      "depends_on": [
+        "T-003",
+        "T-004"
+      ],
+      "read_first_files": [
+        "app.py",
+        "docs/prd/06_Security_Risk_Control_Fallback.md",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java"
+      ],
+      "allowed_files": [
+        "peer_sync.py",
+        "app.py",
+        "tests/test_win_sync.py",
+        "tests/_runner.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_win_sync.py",
+          "names": [
+            "T005_three_node_push_pull_converge",
+            "T005_node_down_remaining_two_keep_syncing",
+            "T005_offline_30_msgs_2_deleted_catchup_exact",
+            "T005_duplicate_and_ring_push_no_loop_no_dup",
+            "T005_pair_by_ticket_and_6digit_code_and_cookie",
+            "T005_non_loopback_unauthorized_401_all_endpoints",
+            "T005_pair_wrong_code_cooldown_after_limit",
+            "T005_pair_expired_ticket_401",
+            "T005_udp_beacon_no_group_key_and_hmac_filter",
+            "T005_background_sync_between_nodes_and_oversize_rejected"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "peer_sync.py 增加 PairGuard 配对限流冷却、UDP HMAC 心跳收发与过滤、SyncEngine（http.client 直连 push/pull 双向对账、15s定时与启动即时对账、墓碑与星标实时同步、入圈合并与换密钥、背景版本同步）；app.py 接入群组密钥 HTTP 中间件、WS 鉴权与同源检查、/api/pair、/api/sync/*、/api/node/status、背景与 qrcode 接口、显式 Range 206/416 与 WS/HTTP 在线设备合并",
+      "changed_files": [
+        "peer_sync.py",
+        "app.py",
+        "tests/test_win_sync.py",
+        "tests/_runner.py"
+      ],
+      "impact_check": "关联模块影响检查：T-003 全部 11 项测试回归通过；回环请求不受鉴权拦截，pywebview 与安卓本机自托管加载不受影响；非回环静态壳放行以便配对页加载但 API/WS/文件均强制 401；密钥不进 UDP 包；删除/清空只同步墓碑不动 ReceivedFiles。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798309286347,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-005/task_1.json",
+          "report_sha256": "bf95ff8132a240c6169cdbf8edea5ebb85b2373d1fec521ac0f5ce714026666c"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798309389532,
+          "exit_code": 0,
+          "passed": 49,
+          "failed": 0,
+          "total": 49,
+          "report_path": "docs/tasks/reports/T-005/related_1.json",
+          "report_sha256": "9e4440fc755cc649ac7631560e530b6e94997f3b93472d545c6a638fe6cb51af"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798309500203,
+          "exit_code": 0,
+          "passed": 49,
+          "failed": 0,
+          "total": 49,
+          "report_path": "docs/tasks/reports/T-005/full_regression_1.json",
+          "report_sha256": "9e4440fc755cc649ac7631560e530b6e94997f3b93472d545c6a638fe6cb51af"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798308855023,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 12 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798309238431,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798309500341,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798309500341,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798308855019,
+          "chars": 52740,
+          "sha256": "f2430c994329d164"
+        },
+        {
+          "file": "docs/prd/06_Security_Risk_Control_Fallback.md",
+          "at": 1798308855019,
+          "chars": 3502,
+          "sha256": "92a78128e772f253"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798308855019,
+          "chars": 27110,
+          "sha256": "d31e0b9604aead35"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798308855019,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798308855020,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798308855021,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798308855021,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798308855021,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798308855022,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798308855022,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798308855022,
+          "chars": 55285,
+          "sha256": "08a58a08a21433e0"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798308855023,
+          "chars": 59250,
+          "sha256": "5615d6fdfb91e242"
+        }
+      ]
+    },
+    {
+      "id": "T-006",
+      "title": "文件多源拉取、Range 断点续传、原子落盘与单设备去重优先队列（Windows 与 Java 双实现）",
+      "milestone": "M3",
+      "priority": "P0",
+      "r_ids": [
+        "R-07",
+        "R-08"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-22"
+      ],
+      "depends_on": [
+        "T-004",
+        "T-005"
+      ],
+      "read_first_files": [
+        "app.py",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java"
+      ],
+      "allowed_files": [
+        "peer_sync.py",
+        "app.py",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "tests/java/NodeTransferTestMain.java",
+        "tests/test_file_transfer.py",
+        "tests/_runner.py",
+        "tests/java/NodeServerTestMain.java"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T006_win_multi_source_fallback_when_origin_offline",
+            "T006_win_download_dedup_same_file_id_5_times",
+            "T006_win_range_resume_from_half_part",
+            "T006_win_atomic_part_no_partial_final_file",
+            "T006_win_priority_user_tap_first",
+            "T006_java_range_resume_from_half_part",
+            "T006_java_multi_source_fallback",
+            "T006_java_download_dedup_and_priority",
+            "T006_state_enum_all_valid_and_failed_after_retries"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "实现 Windows FileDownloadManager（独立手动优先通道+2后台线程、file_id 代次与执行锁去重、origin优先多源回退、.part Range 206续传与read1流式、大小校验后os.replace原子发布、五态强校验与waiting_peer/failed分流重试）并接入 app.py /api/file_fetch、/api/file_states 与按需拉取；Java PeerNodeEngine 同步升级为纯Socket精确Content-Length/Range下载与独立 fileHighExecutor 优先通道及file_id锁；MockPeer 测试覆盖双端真实网络行为",
+      "changed_files": [
+        "peer_sync.py",
+        "app.py",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "tests/java/NodeServerTestMain.java",
+        "tests/test_file_transfer.py"
+      ],
+      "impact_check": "关联模块影响检查：上传接口同名防撞与已落盘映射 node_files.json 保持兼容；删除/清理记录不删本地文件；Range 206/416 与既有非Range 200/附件下载头兼容；手动点击下载不清除旧文件；节点离线不阻塞本地发消息。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report>",
+          "at": 1798310219714,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-006/task_1.json",
+          "report_sha256": "cbe0652287259cffdd391003fc568cc8ac362e462f67eff0067466d67870a732"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798310359821,
+          "exit_code": 0,
+          "passed": 58,
+          "failed": 0,
+          "total": 58,
+          "report_path": "docs/tasks/reports/T-006/related_1.json",
+          "report_sha256": "7d178c8a44db886896e5a09a1c6acab7adf39054cf020f910d606bc3880a792f"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798310501120,
+          "exit_code": 0,
+          "passed": 58,
+          "failed": 0,
+          "total": 58,
+          "report_path": "docs/tasks/reports/T-006/full_regression_1.json",
+          "report_sha256": "7d178c8a44db886896e5a09a1c6acab7adf39054cf020f910d606bc3880a792f"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798309596506,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 11 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798310178874,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798310501224,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798310501224,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798309596501,
+          "chars": 64142,
+          "sha256": "ff8f5eb63b93f6e9"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798309596501,
+          "chars": 57970,
+          "sha256": "02c161a0935ef01a"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798309596501,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798309596503,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798309596504,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798309596504,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798309596504,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798309596504,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798309596504,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798309596505,
+          "chars": 55285,
+          "sha256": "08a58a08a21433e0"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798309596506,
+          "chars": 59250,
+          "sha256": "5615d6fdfb91e242"
+        }
+      ]
+    },
+    {
+      "id": "T-007",
+      "title": "安卓原生运行时 AndroidNodeRuntime、前台服务 NodeService 与 MainActivity 自托管集成",
+      "milestone": "M3",
+      "priority": "P1",
+      "r_ids": [
+        "R-02",
+        "R-08",
+        "R-11"
+      ],
+      "ac_ids": [
+        "AC-03",
+        "AC-16",
+        "AC-21",
+        "AC-22"
+      ],
+      "depends_on": [
+        "T-006"
+      ],
+      "read_first_files": [
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/AndroidManifest.xml",
+        "build_apk.sh",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java"
+      ],
+      "allowed_files": [
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/NodeService.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/AndroidManifest.xml",
+        "build_apk.sh",
+        "tests/test_android_runtime.py",
+        "tests/_runner.py",
+        "tests/java/NodeJoinMain.java"
+      ],
+      "test_cases": [
+        {
+          "layer": "static",
+          "file": "tests/test_android_runtime.py",
+          "names": [
+            "T007_manifest_version_41_and_permissions_and_service",
+            "T007_manifest_service_not_exported_dataSync",
+            "T007_bridge_new_methods_present_and_old_kept",
+            "T007_mainactivity_default_local_self_host_load",
+            "T007_qr_invite_json_routed_to_pair_not_loadServer",
+            "T007_all_java_sources_compile_with_android_jar_and_d8"
+          ]
+        },
+        {
+          "layer": "python_unit",
+          "file": "tests/test_android_runtime.py",
+          "names": [
+            "T007_node_core_standalone_without_android_framework_on_jvm"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "新增 AndroidNodeRuntime（实现 NodeFileAdapter 私有缓存/资产 assets/web 页面读取/file_id URI映射持久化/邀请JSON与LDGROUP与链接解析入圈/MulticastLock）与 NodeService 前台服务（dataSync 常驻低扰通知、START_STICKY、不对外导出）；AndroidManifest 升 versionCode=41/versionName=1.7.0 并补齐前台服务权限；MainActivity 默认启动本机节点加载127.0.0.1、Bridge新增4方法且保留全部旧方法、扫码邀请走加圈不调loadServer",
+      "changed_files": [
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/NodeService.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/AndroidManifest.xml",
+        "tests/test_android_runtime.py",
+        "tests/java/NodeJoinMain.java"
+      ],
+      "impact_check": "关联模块影响检查：全部原 Bridge 方法与下载落盘 MediaStore IS_PENDING 流程保留（默认 KEY_SERVER 指向本机 127.0.0.1 节点故 receiveFile/hasPublic 自动改从本机取）；旧 http 连接码扫码兼容逻辑保留；清单 allowBackup/cleartext/权限原有项未删；用真实 aapt2 link + javac(android.jar) + d8 验证所有源码编译与 DEX 打包通过；纯 JVM 无 android.jar 运行验证节点核心零安卓依赖。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report>",
+          "at": 1798310754559,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-007/task_1.json",
+          "report_sha256": "05b725b9c9c1908adfbc5c780e3cfaec903fc7c5d14a0a402c430bd6a9753291"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798310904802,
+          "exit_code": 0,
+          "passed": 65,
+          "failed": 0,
+          "total": 65,
+          "report_path": "docs/tasks/reports/T-007/related_1.json",
+          "report_sha256": "888e00796af1d89aac1ee031160c30813ad083876ff52b16c3d5ddbacb564ada"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798311062011,
+          "exit_code": 0,
+          "passed": 65,
+          "failed": 0,
+          "total": 65,
+          "report_path": "docs/tasks/reports/T-007/full_regression_1.json",
+          "report_sha256": "888e00796af1d89aac1ee031160c30813ad083876ff52b16c3d5ddbacb564ada"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798310560422,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 13 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798310742507,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798311062122,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798311062122,
+      "read_log": [
+        {
+          "file": "android/src/com/filetransfer/app/MainActivity.java",
+          "at": 1798310560417,
+          "chars": 121558,
+          "sha256": "3e02698e1ad5de0a"
+        },
+        {
+          "file": "android/AndroidManifest.xml",
+          "at": 1798310560418,
+          "chars": 4824,
+          "sha256": "42a289fe8f5a04c9"
+        },
+        {
+          "file": "build_apk.sh",
+          "at": 1798310560418,
+          "chars": 5081,
+          "sha256": "e1eb74ac03f97d71"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798310560418,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798310560419,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798310560420,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798310560420,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798310560421,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798310560421,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798310560421,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798310560421,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798310560422,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798310560422,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        }
+      ]
+    },
+    {
+      "id": "T-008",
+      "title": "前端我的设备圈邀请面板、配对流程、节点在线状态与文件状态展示 + Playwright E2E",
+      "milestone": "M3",
+      "priority": "P1",
+      "r_ids": [
+        "R-03",
+        "R-07",
+        "R-09"
+      ],
+      "ac_ids": [
+        "AC-05",
+        "AC-17"
+      ],
+      "depends_on": [
+        "T-007"
+      ],
+      "read_first_files": [
+        "app.py",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/NodeService.java"
+      ],
+      "allowed_files": [
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "app.py",
+        "tests/test_ui_e2e.py",
+        "tests/_runner.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T008_e2e_chat_page_loads_static_and_history",
+            "T008_e2e_ws_send_text_renders_bubble_and_input_draft_kept",
+            "T008_e2e_invite_modal_shows_qr_and_6digit_code",
+            "T008_e2e_join_group_success_and_invalid_code_toast",
+            "T008_e2e_remote_unpaired_401_opens_pair_dialog_then_cookie_allows",
+            "T008_e2e_search_fav_and_image_viewer_entry_preserved",
+            "T008_e2e_file_status_hints_render_and_no_console_errors"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "web/index.html/app.css/app.js 增加我的设备圈邀请面板（二维码/6位配对码/复制/刷新/扫码加入/更换圈密钥二次确认）、加入设备圈弹窗与远程401自动配对换HttpOnly Cookie流程、URL票据清理、moreMenu 邀请/加入两项、handleBack 新弹窗分支、WS file_state/recv_progress/file_ready/sync_batch 处理与文件微文案、单机在线文案与Lamport顺序插入；app.py 增加本机换密钥接口；配套 7 项真实 Chrome E2E",
+      "changed_files": [
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "app.py",
+        "tests/test_ui_e2e.py"
+      ],
+      "impact_check": "关联模块影响检查：保留 qrModal/qrImg/qrRetry/lanUrl id 与原 openModal/closeModal/copyText/askConfirm 机制；搜索、收藏、看图入口及弹簧动画保护未改（E2E 实点验证通过）；msgInput 在 chatBox 外后台同步不重建不丢草稿；非回环未配对访问 API 仍由中间件返回 401，静态壳放行仅供配对页；100% 进度帧不覆盖已存状态（真实 E2E 捕获并修复）；桌面/手机宽度截图人工自查通过。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report>",
+          "at": 1798311761086,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-008/task_1.json",
+          "report_sha256": "c53374422651de8a0fd447fb1ef521c52cbfcbc95e15e38e10b679fafda6383f"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798311936469,
+          "exit_code": 0,
+          "passed": 72,
+          "failed": 0,
+          "total": 72,
+          "report_path": "docs/tasks/reports/T-008/related_1.json",
+          "report_sha256": "5ff18be48787eea4ab9aaca713be5e52cb949109200495e523c80873bd80094e"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798312112654,
+          "exit_code": 0,
+          "passed": 72,
+          "failed": 0,
+          "total": 72,
+          "report_path": "docs/tasks/reports/T-008/full_regression_1.json",
+          "report_sha256": "5ff18be48787eea4ab9aaca713be5e52cb949109200495e523c80873bd80094e"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798311120794,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 13 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798311734635,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798312112755,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798312112755,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798311120790,
+          "chars": 65693,
+          "sha256": "499e34ef76f85bbe"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798311120790,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798311120791,
+          "chars": 11099,
+          "sha256": "18c9dc0d00fb5829"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798311120792,
+          "chars": 191888,
+          "sha256": "cf29c3ec1f66753b"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798311120792,
+          "chars": 52363,
+          "sha256": "6e9b8ed1f9446fba"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798311120792,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798311120793,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798311120793,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798311120793,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798311120793,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798311120794,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798311120794,
+          "chars": 9879,
+          "sha256": "9b76bc43687c5a30"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/NodeService.java",
+          "at": 1798311120794,
+          "chars": 3538,
+          "sha256": "37fe2cc3c9882e0e"
+        }
+      ]
+    },
+    {
+      "id": "T-009",
+      "title": "跨语言三节点（1 Windows + 2 JVM Java 节点）无主机集群真实端到端集成测试",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-02",
+        "R-03",
+        "R-04",
+        "R-07",
+        "R-09",
+        "R-10"
+      ],
+      "ac_ids": [
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-13",
+        "AC-18",
+        "AC-19",
+        "AC-20",
+        "AC-23"
+      ],
+      "depends_on": [
+        "T-008"
+      ],
+      "read_first_files": [
+        "app.py",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/NodeService.java"
+      ],
+      "allowed_files": [
+        "tests/cluster/ClusterNodeMain.java",
+        "tests/test_cross_lang_cluster.py",
+        "peer_sync.py",
+        "app.py",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "tests/_runner.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_cross_lang_cluster.py",
+          "names": [
+            "T009_cluster_1py_2java_all_converge_ids_and_order",
+            "T009_cluster_kill_origin_remaining_py_and_java_keep_sync",
+            "T009_cluster_java_offline_catchup_messages_and_tombstones",
+            "T009_cluster_java_sends_text_and_file_py_receives_and_downloads",
+            "T009_cluster_py_sends_file_java_downloads_bytes_exact",
+            "T009_cluster_multi_source_after_origin_leaves",
+            "T009_cluster_cross_key_isolation_and_nonloopback_401",
+            "T009_cluster_star_lww_and_background_converge"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "编写 ClusterNodeMain 独立JVM集群启动器与 test_cross_lang_cluster.py 8项跨语言真实进程E2E：覆盖1Win+2Java并发30条收敛与顺序一致、杀源节点后剩余两端实时续传、Java离线30条删3条自动对账补齐与墓碑同步、双向跨语言文件上传自动落盘字节一致、源离线后从副本节点多源拉取、跨密钥非回环401与UDP隔离、星标LWW与聊天背景双向同步",
+      "changed_files": [
+        "tests/cluster/ClusterNodeMain.java",
+        "tests/test_cross_lang_cluster.py",
+        "tests/_runner.py"
+      ],
+      "impact_check": "关联模块影响检查：未改动生产业务代码（仅复用并增加测试启动器及 _runner JavaNodeProc clean=False 选项），跨语言协议字段在 FastAPI 与 Java PeerHttpServer 间实跑互通；所有进程测试结束关闭 stdin 退出无孤儿进程，全部在独立临时目录执行不碰桌面真实数据。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report>",
+          "at": 1798312317106,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-009/task_1.json",
+          "report_sha256": "b3fae9f764e02eff7d80991526e1665d1ea6982b3128fcb9a5850437a733418b"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798312524776,
+          "exit_code": 0,
+          "passed": 80,
+          "failed": 0,
+          "total": 80,
+          "report_path": "docs/tasks/reports/T-009/related_1.json",
+          "report_sha256": "0a6aa3a705f0bb10fd7ff3c46bc311524a7eeb2fdbd2a8acac3a80f7a21ef3ab"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798312733878,
+          "exit_code": 0,
+          "passed": 80,
+          "failed": 0,
+          "total": 80,
+          "report_path": "docs/tasks/reports/T-009/full_regression_1.json",
+          "report_sha256": "0a6aa3a705f0bb10fd7ff3c46bc311524a7eeb2fdbd2a8acac3a80f7a21ef3ab"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798312178370,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 13 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798312284160,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798312733992,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798312733992,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798312178365,
+          "chars": 65915,
+          "sha256": "ae1ebf8bc698c91d"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798312178366,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798312178366,
+          "chars": 12627,
+          "sha256": "fdad4140f308f35f"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798312178367,
+          "chars": 204896,
+          "sha256": "5c64e464f1b9e477"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798312178368,
+          "chars": 53152,
+          "sha256": "2c0905a32155d546"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798312178368,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798312178368,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798312178369,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798312178369,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798312178369,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798312178369,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798312178370,
+          "chars": 9879,
+          "sha256": "9b76bc43687c5a30"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/NodeService.java",
+          "at": 1798312178370,
+          "chars": 3538,
+          "sha256": "37fe2cc3c9882e0e"
+        }
+      ]
+    },
+    {
+      "id": "T-010",
+      "title": "版本号统一 1.7.0、打包签名 EXE 与 APK、核验包内 web 资源与证书并跑全量回归",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-01",
+        "R-11"
+      ],
+      "ac_ids": [
+        "AC-02",
+        "AC-21"
+      ],
+      "depends_on": [
+        "T-009"
+      ],
+      "read_first_files": [
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "android/AndroidManifest.xml",
+        "peer_sync.py",
+        "web/index.html",
+        "web/app.js",
+        "web/app.css",
+        "android/src/com/filetransfer/node/LdJson.java",
+        "android/src/com/filetransfer/node/PeerStore.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/NodeService.java"
+      ],
+      "allowed_files": [
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "web/app.js",
+        "web/index.html",
+        "tests/test_release_artifacts.py",
+        "tests/_runner.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "static",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_versions_aligned_1_7_0",
+            "T010_spec_hiddenimports_and_web_datas",
+            "T010_test_matrix_all_covered"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_exe_built_contains_web_and_starts_serves_chat",
+            "T010_apk_built_signed_cert_match_version_41_contains_assets_web"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "版本号 APP_VERSION 与 PAGE_VERSION 统一 1.7.0（避免版本自检刷新循环），PyInstaller spec 输出 LinkDrop_v1.7.0_Windows 并打包 web/，build_apk.sh 默认输出 LinkDrop_v1.7.0_Android.apk；test_release_artifacts.py 真实 PyInstaller 打 EXE 与 bash 签名打 APK、核验 EXE 归档含 web 与隔离启动 HTTP/WS、桌面真实 history.json 只读副本迁移演练且原文件哈希不变、apksigner 证书指纹与线上 v1.6.7 一致、aapt2 版本号、APK 含 assets/web 且 DEX 含节点类，并校验16域与12需求全 covered（修正账本助手在每次保存时同步重算矩阵状态）",
+      "changed_files": [
+        "app.py",
+        "文件传输助手.spec",
+        "web/app.js",
+        "tests/test_release_artifacts.py"
+      ],
+      "impact_check": "关联模块影响检查：版本号前后端一致不触发刷新循环；release.yml 通配符兼容；签名口令仅从环境变量传入不入库；桌面真实 history.json 全程只读且 SHA-256 未变；手机签名证书与线上 v1.6.7 相同支持覆盖安装。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report>",
+          "at": 1798312998417,
+          "exit_code": 1,
+          "passed": 4,
+          "failed": 1,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-010/task_1.json",
+          "report_sha256": "e35886b5de10d398f197c327ccea70730ecd5b5013446583a69e162b375f50af"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313250626,
+          "exit_code": 1,
+          "passed": 84,
+          "failed": 1,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/related_1.json",
+          "report_sha256": "8da2ac0db3bc9a1594ebbd6c7dae21075714990bbfbe666d57d00137b32b9618"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313476988,
+          "exit_code": 1,
+          "passed": 84,
+          "failed": 1,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/full_regression_1.json",
+          "report_sha256": "8da2ac0db3bc9a1594ebbd6c7dae21075714990bbfbe666d57d00137b32b9618"
+        },
+        {
+          "kind": "task",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report>",
+          "at": 1798313527640,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-010/task_2.json",
+          "report_sha256": "72e36708e9814b7dfe796e91785574210e5b4dd81836376c95910b7cc7546adc"
+        },
+        {
+          "kind": "related",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313750439,
+          "exit_code": 0,
+          "passed": 85,
+          "failed": 0,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/related_2.json",
+          "report_sha256": "ad33ba578a602b1869938350345ad9743b5dc9cf66f35bae391de8cfeeb02357"
+        },
+        {
+          "kind": "full_regression",
+          "command": "C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_android_runtime.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_cross_lang_cluster.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_file_transfer.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_core.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_java_server.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_release_artifacts.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_ui_e2e.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_web_assets.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_store.py --report <report> ; C:\\Users\\25802\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -X utf8 tests/test_win_sync.py --report <report>",
+          "at": 1798313970883,
+          "exit_code": 0,
+          "passed": 85,
+          "failed": 0,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-010/full_regression_2.json",
+          "report_sha256": "ad33ba578a602b1869938350345ad9743b5dc9cf66f35bae391de8cfeeb02357"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798306865966,
+          "by": "ai",
+          "note": "依据已 Frozen 的 PRD v3.0.0 建立开发任务"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798312779383,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 16 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798312989363,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "测试失败",
+          "at": 1798313476994,
+          "by": "ai",
+          "note": "自动化测试未全过，转入测试失败待修复"
+        },
+        {
+          "from": "测试失败",
+          "to": "开发中",
+          "at": 1798313518528,
+          "by": "ai",
+          "note": "领取任务开始开发（已实际读取 16 个必读文件并记录 SHA-256 摘要）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798313518642,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798313971003,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实测试全过且报告 SHA-256 登记，待用户验收"
+        }
+      ],
+      "created_at": 1798306865966,
+      "updated_at": 1798313971003,
+      "read_log": [
+        {
+          "file": "app.py",
+          "at": 1798312779376,
+          "chars": 65915,
+          "sha256": "ae1ebf8bc698c91d"
+        },
+        {
+          "file": "文件传输助手.spec",
+          "at": 1798312779376,
+          "chars": 1943,
+          "sha256": "80271dce0f7330a5"
+        },
+        {
+          "file": "build_apk.sh",
+          "at": 1798312779376,
+          "chars": 5081,
+          "sha256": "e1eb74ac03f97d71"
+        },
+        {
+          "file": "android/AndroidManifest.xml",
+          "at": 1798312779377,
+          "chars": 5452,
+          "sha256": "50a6f0386960963c"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798312779377,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798312779377,
+          "chars": 12627,
+          "sha256": "fdad4140f308f35f"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798312779378,
+          "chars": 204896,
+          "sha256": "5c64e464f1b9e477"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798312779380,
+          "chars": 53152,
+          "sha256": "2c0905a32155d546"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798312779380,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798312779381,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798312779381,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798312779381,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798312779381,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798312779383,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798312779383,
+          "chars": 9879,
+          "sha256": "9b76bc43687c5a30"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/NodeService.java",
+          "at": 1798312779383,
+          "chars": 3538,
+          "sha256": "37fe2cc3c9882e0e"
+        },
+        {
+          "file": "app.py",
+          "at": 1798313518521,
+          "chars": 65915,
+          "sha256": "68823ad9d13c8b46"
+        },
+        {
+          "file": "文件传输助手.spec",
+          "at": 1798313518521,
+          "chars": 1943,
+          "sha256": "c044b061a6daf637"
+        },
+        {
+          "file": "build_apk.sh",
+          "at": 1798313518521,
+          "chars": 5081,
+          "sha256": "e1eb74ac03f97d71"
+        },
+        {
+          "file": "android/AndroidManifest.xml",
+          "at": 1798313518521,
+          "chars": 5452,
+          "sha256": "50a6f0386960963c"
+        },
+        {
+          "file": "peer_sync.py",
+          "at": 1798313518522,
+          "chars": 76573,
+          "sha256": "99437beb23a9d0bf"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798313518522,
+          "chars": 12627,
+          "sha256": "fdad4140f308f35f"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798313518523,
+          "chars": 204896,
+          "sha256": "691f09f2c50be5e1"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798313518524,
+          "chars": 53152,
+          "sha256": "2c0905a32155d546"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/LdJson.java",
+          "at": 1798313518524,
+          "chars": 12285,
+          "sha256": "247624f60baacc36"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerStore.java",
+          "at": 1798313518525,
+          "chars": 22104,
+          "sha256": "29b8ff253a746bee"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeFileAdapter.java",
+          "at": 1798313518526,
+          "chars": 1217,
+          "sha256": "5d01df4e624ee918"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/NodeUtil.java",
+          "at": 1798313518526,
+          "chars": 12587,
+          "sha256": "2b56b81da65fc8a7"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerHttpServer.java",
+          "at": 1798313518526,
+          "chars": 55911,
+          "sha256": "63d59a56c3e18b5a"
+        },
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798313518527,
+          "chars": 67545,
+          "sha256": "354fa936554f3250"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798313518527,
+          "chars": 9879,
+          "sha256": "9b76bc43687c5a30"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/NodeService.java",
+          "at": 1798313518528,
+          "chars": 3538,
+          "sha256": "37fe2cc3c9882e0e"
+        }
+      ]
+    },
+    {
+      "id": "T-011",
+      "title": "v1.7.1 体验整改：看图 chrome 过渡、设备圈面板重排、搜索收藏单时间、复制粘贴闭环、设备弹窗精简与 1.7.1 打包",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-01",
+        "R-03",
+        "R-09"
+      ],
+      "ac_ids": [
+        "AC-01",
+        "AC-05",
+        "AC-17"
+      ],
+      "depends_on": [
+        "T-010"
+      ],
+      "read_first_files": [
+        "web/app.js",
+        "web/app.css",
+        "web/index.html",
+        "app.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_release_artifacts.py",
+        "docs/prd/03_Page_Interaction_DualPlatform_Spec.md"
+      ],
+      "allowed_files": [
+        "web/app.js",
+        "web/app.css",
+        "web/index.html",
+        "app.py",
+        "文件传输助手.spec",
+        "build_apk.sh",
+        "android/AndroidManifest.xml",
+        "tests/test_ui_polish.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_android_runtime.py",
+        "tests/test_web_assets.py",
+        "tests/_runner.py",
+        "docs/prd/*.md",
+        "docs/prd/00_manifest.json",
+        "docs/tasks/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_polish.py",
+          "names": [
+            "T011_e2e_viewer_chrome_fades_and_restores_smoothly",
+            "T011_e2e_device_circle_panel_layout_and_more_menu_clean",
+            "T011_e2e_search_and_fav_show_time_once_minimal",
+            "T011_e2e_copy_menu_merged_and_multiselect_removed",
+            "T011_e2e_device_modal_minimal_and_count_1tai"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_ui_polish.py",
+          "names": [
+            "T011_import_local_creates_messages_and_copies_bytes",
+            "T011_import_local_rejects_missing_dir_and_empty_paths"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_ui_polish.py",
+          "names": [
+            "T011_copy_and_menu_static_structure"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T008_e2e_invite_modal_shows_qr_and_6digit_code",
+            "T008_e2e_join_group_success_and_invalid_code_toast",
+            "T008_e2e_search_fav_and_image_viewer_entry_preserved"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_versions_aligned_1_7_0",
+            "T010_spec_hiddenimports_and_web_datas",
+            "T010_test_matrix_all_covered"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_exe_built_contains_web_and_starts_serves_chat",
+            "T010_apk_built_signed_cert_match_version_41_contains_assets_web"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_android_runtime.py",
+          "names": [
+            "T007_manifest_version_41_and_permissions_and_service"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "按用户确认的 v1.7.1 方案修改：①看图顶栏/输入栏改为 200ms 淡出+轻微位移，关闭在飞行结束前 180ms 淡入归位，不再瞬切；②设备圈面板重排为标题+×、居中二维码、设备名·IP:端口、大号配对码、双主按钮与两个小文字链接，手机图标=扫一扫、电脑=二维码，moreMenu 去掉重复邀请/加入；③搜索/收藏分隔条只显示日期星期、气泡 meta 只显示设备名·HH:MM；④图片与文件共用一个「复制」（后端一个 DataObject 同时写 CF_HDROP 与位图），去掉各菜单重复的「多选」；⑤新增 read_clipboard_files 与 POST /api/import_local，电脑聊天框 Ctrl+V/右键粘贴优先导入剪贴板文件；⑥在线数 1 台显示「1台」，设备弹窗改标题「设备」无副标题、仅本机标、底部改名一行；⑦版本统一 1.7.1（versionCode 42），spec/build_apk 输出 v1.7.1 包名；PRD 升 3.1.0。",
+      "changed_files": [
+        "android/AndroidManifest.xml",
+        "app.py",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "web/app.js",
+        "web/app.css",
+        "web/index.html",
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_ui_polish.py",
+        "docs/prd/00_INDEX.md",
+        "docs/prd/00_manifest.json",
+        "docs/prd/01_Product_Charter_PRD_Overview.md",
+        "docs/prd/02_Business_Flow_Functional_Spec.md",
+        "docs/prd/03_Page_Interaction_DualPlatform_Spec.md",
+        "docs/prd/04_Tech_Architecture_Stack.md",
+        "docs/prd/05_Data_API_Tool_Contracts.md",
+        "docs/prd/06_Security_Risk_Control_Fallback.md",
+        "docs/prd/07_Acceptance_Spec_RedLines.md"
+      ],
+      "impact_check": "关联模块影响检查：/api/upload 抽出的 build_file_message 与原消息字段完全一致（id/type/saved_name/file_id/nw/nh/rel_path 均保留），test_win_store 上传/删除测试通过；原 /api/clipboard_image 与 read_clipboard_image/copy_image 方法保留未删，仅菜单不再调用 copy_image；moreMenu 仅去两项，背景与清空逻辑未变；top-fade/jump-bottom/search-head 的 opacity transition 单独配置，不破坏回到底部 transform 过渡；qrBtn 手机仍为扫一扫图标、电脑为二维码图标；桌面 v1.7.0 运行实例与桌面真实 history.json 未触碰，所有测试在隔离临时目录运行；APK versionCode=42 与旧证书一致可覆盖安装。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "python -X utf8 tests/test_ui_polish.py ; tests/test_ui_e2e.py ; tests/test_android_runtime.py ; tests/test_release_artifacts.py (合并真实 JSON 报告)",
+          "at": 1798351092303,
+          "exit_code": 0,
+          "passed": 27,
+          "failed": 0,
+          "total": 27,
+          "report_path": "docs/tasks/reports/T-011/task_final.json",
+          "report_sha256": "090c82381e0294a4c73f29dd160a04d8b0b1f38d6faed4061b6c23835ccc2fc4"
+        },
+        {
+          "kind": "related",
+          "command": "python -X utf8 运行任务测试4文件 + 关联测试6文件(test_web_assets/test_win_store/test_win_sync/test_file_transfer/test_java_core/test_java_server) 并合并真实 JSON 报告",
+          "at": 1798351376695,
+          "exit_code": 0,
+          "passed": 85,
+          "failed": 0,
+          "total": 85,
+          "report_path": "docs/tasks/reports/T-011/related_final.json",
+          "report_sha256": "7338d6e7a108a7e86516a526841b2e67851cc090f9e360aaa8dcd82e0ab4e056"
+        },
+        {
+          "kind": "full_regression",
+          "command": "python -X utf8 全部 11 个测试文件（test_ui_polish / test_ui_e2e / test_web_assets / test_win_store / test_win_sync / test_android_runtime / test_java_core / test_java_server / test_file_transfer / test_cross_lang_cluster / test_release_artifacts）分批实跑并合并真实 JSON 报告",
+          "at": 1798351682498,
+          "exit_code": 0,
+          "passed": 93,
+          "failed": 0,
+          "total": 93,
+          "report_path": "docs/tasks/reports/T-011/full_regression_final.json",
+          "report_sha256": "f138f1d2e626271febdb57de6d7858695a5d754b3fddc2767f6dabf2c9e129ca"
+        }
+      ],
+      "evidence": [
+        "docs/tasks/reports/T-011/task_final.json",
+        "docs/tasks/reports/T-011/related_final.json",
+        "docs/tasks/reports/T-011/full_regression_final.json",
+        "真实打包产物 dist/LinkDrop_v1.7.1_Windows.exe 与 dist/LinkDrop_v1.7.1_Android.apk（证书与 v1.6.7/v1.7.0 一致）"
+      ],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798350808701,
+          "by": "ai",
+          "note": "用户确认 v1.7.1 整改方案后建立任务；PRD 同步升 3.1.0 落盘"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798350808711,
+          "by": "ai",
+          "note": "开始开发（已读取并核对 web/app.js、app.css、index.html、app.py 及相关测试）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798350808721,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段（补录账本，如实记录当前进度）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798351682498,
+          "by": "ai",
+          "note": "task(27/27)、related(85/85)、full_regression(93/93) 真实测试全过，报告 SHA-256 已登记；关联背景测试一次超时重跑通过，无代码改动"
+        }
+      ],
+      "created_at": 1798350808701,
+      "updated_at": 1798351682498,
+      "read_log": [
+        {
+          "file": "web/app.js",
+          "at": 1798350808701,
+          "chars": 205138,
+          "sha256": "f2df42d3694fe6c6"
+        },
+        {
+          "file": "web/app.css",
+          "at": 1798350808702,
+          "chars": 55997,
+          "sha256": "0ea6124da0468268"
+        },
+        {
+          "file": "web/index.html",
+          "at": 1798350808703,
+          "chars": 12905,
+          "sha256": "5d54110569173625"
+        },
+        {
+          "file": "app.py",
+          "at": 1798350808704,
+          "chars": 72663,
+          "sha256": "51b88a0bd1816a68"
+        },
+        {
+          "file": "tests/test_ui_e2e.py",
+          "at": 1798350808705,
+          "chars": 22192,
+          "sha256": "66ab54971343950e"
+        },
+        {
+          "file": "tests/test_release_artifacts.py",
+          "at": 1798350808706,
+          "chars": 16978,
+          "sha256": "71001fa5633c56dd"
+        },
+        {
+          "file": "docs/prd/03_Page_Interaction_DualPlatform_Spec.md",
+          "at": 1798350808707,
+          "chars": 4300,
+          "sha256": "4c4e8550de884256"
+        }
+      ]
+    },
+    {
+      "id": "T-012",
+      "title": "v1.7.3 文件传输回归秒到直存 + 手机版本自检无限刷新修复（原生单一下载器写公共目录、去状态噪音、401/404 误判、上线即补、电脑托盘常驻）",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-07",
+        "R-08",
+        "R-11"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-15",
+        "AC-16",
+        "AC-21"
+      ],
+      "depends_on": [
+        "T-011"
+      ],
+      "read_first_files": [
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/app/PublicStore.java",
+        "web/app.js",
+        "app.py",
+        "tests/test_file_transfer.py"
+      ],
+      "allowed_files": [
+        "android/AndroidManifest.xml",
+        "android/src/com/filetransfer/app/PublicStore.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "web/app.js",
+        "app.py",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "tests/test_v172.py",
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "tests/_runner.py",
+        "docs/prd/*.md",
+        "docs/prd/00_manifest.json",
+        "docs/tasks/**",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "tests/test_java_server.py"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T012_java_401_404_never_reports_waiting_peer",
+            "T012_java_retries_waiting_file_when_peer_comes_online"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T012_java_single_native_downloader_static"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_v172.py",
+          "names": [
+            "T012_e2e_android_native_single_downloader_and_no_noise",
+            "T012_e2e_waiting_peer_stays_visually_clean",
+            "T012_e2e_android_version_mismatch_does_not_reload_loop"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_v172.py",
+          "names": [
+            "T012_static_public_export_and_single_downloader"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T008_e2e_file_status_hints_render_and_no_console_errors"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_android_runtime.py",
+          "names": [
+            "T007_manifest_version_41_and_permissions_and_service"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_versions_aligned_1_7_0",
+            "T010_spec_hiddenimports_and_web_datas",
+            "T010_test_matrix_all_covered"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_release_artifacts.py",
+          "names": [
+            "T010_exe_built_contains_web_and_starts_serves_chat",
+            "T010_apk_built_signed_cert_match_version_41_contains_assets_web"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_java_server.py",
+          "names": [
+            "T004_java_api_info_peer_platform_android"
+          ]
+        }
+      ],
+      "status": "待验收",
+      "forbidden_files": [
+        "docs/archive/**",
+        "android/keystore.jks"
+      ],
+      "change_summary": "在 v1.7.2 秒到直存整改基础上修复用户反馈的手机无限闪烁：①Java 节点 /api/info 原来硬编码 1.7.0，APK 页面是 1.7.2，checkPageVersion 发现不一致后无限 location.reload，现统一由 NodeUtil.APP_VERSION 提供版本并与 PAGE_VERSION/app.py 同步；②checkPageVersion 在安卓 WebView 中禁止刷新（页面与节点同属一个 APK，刷新只会循环），桌面端也只允许每个目标版本刷新一次；③其余保留 v1.7.2 的原生单一下载器、公共目录直存、去状态噪音、401/404 不误报、上线即补、托盘常驻；版本升 1.7.3 / versionCode 44。",
+      "changed_files": [
+        "android/AndroidManifest.xml",
+        "android/src/com/filetransfer/app/PublicStore.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "web/app.js",
+        "app.py",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "tests/test_v172.py",
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py",
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "docs/prd/00_INDEX.md",
+        "docs/prd/00_manifest.json",
+        "docs/prd/01_Product_Charter_PRD_Overview.md",
+        "docs/prd/02_Business_Flow_Functional_Spec.md",
+        "docs/prd/03_Page_Interaction_DualPlatform_Spec.md",
+        "docs/prd/04_Tech_Architecture_Stack.md",
+        "docs/prd/05_Data_API_Tool_Contracts.md",
+        "docs/prd/06_Security_Risk_Control_Fallback.md",
+        "docs/prd/07_Acceptance_Spec_RedLines.md",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "tests/test_java_server.py"
+      ],
+      "impact_check": "关联模块影响检查：Java /api/info 字段结构不变，仅 version 值改为 NodeUtil.APP_VERSION；新增 Java 测试断言 /api/info 版本 == web PAGE_VERSION == app.py APP_VERSION；checkPageVersion 仅在非安卓且目标版本首次出现时 reload，桌面正常升级路径保留；v1.7.2 的文件下载/公共落盘/托盘逻辑未改；T006 文件传输 12 项、T011 UI 8 项、T008 界面 7 项回归需重跑确认。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "command": "python -X utf8 tests/test_v172.py ; test_java_server.py ; test_android_runtime.py ; test_file_transfer.py ; test_ui_e2e.py ; test_release_artifacts.py（v1.7.3 真实 JSON 合并）",
+          "at": 1798357798487,
+          "exit_code": 0,
+          "passed": 44,
+          "failed": 0,
+          "total": 44,
+          "report_path": "docs/tasks/reports/T-012/task_final.json",
+          "report_sha256": "f2dfc563f5b0be1739bb6f1d437a31b4d97110e6bb9d49a6c7db7fb6754acd45"
+        },
+        {
+          "kind": "related",
+          "command": "python -X utf8 任务测试6文件+关联测试6文件（ui_polish/web_assets/win_store/win_sync/java_core/cross_lang）真实 JSON 合并",
+          "at": 1798358123203,
+          "exit_code": 0,
+          "passed": 100,
+          "failed": 0,
+          "total": 100,
+          "report_path": "docs/tasks/reports/T-012/related_final.json",
+          "report_sha256": "e3d8df68a25722f6fcb40fbd24c17d5d2563fe48a2d40bcde530ee3cd9b1887a"
+        },
+        {
+          "kind": "full_regression",
+          "command": "python -X utf8 全部 12 个测试文件分批实跑并合并真实 JSON 报告（v1.7.3）",
+          "at": 1798358123358,
+          "exit_code": 0,
+          "passed": 100,
+          "failed": 0,
+          "total": 100,
+          "report_path": "docs/tasks/reports/T-012/full_regression_final.json",
+          "report_sha256": "e3d8df68a25722f6fcb40fbd24c17d5d2563fe48a2d40bcde530ee3cd9b1887a"
+        }
+      ],
+      "evidence": [
+        "docs/tasks/reports/T-012/task_final.json",
+        "docs/tasks/reports/T-012/related_final.json",
+        "docs/tasks/reports/T-012/full_regression_final.json",
+        "dist/LinkDrop_v1.7.3_Windows.exe 与 dist/LinkDrop_v1.7.3_Android.apk（证书与 v1.6.7 一致，versionCode=44，Java /api/info=1.7.3）"
+      ],
+      "blocker_note": "",
+      "user_approved": false,
+      "user_approved_at": null,
+      "user_approval_note": "",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798355515538,
+          "by": "ai",
+          "note": "用户反馈 v1.7.1 文件传输卡 97%/假“源设备不在附近”，确认 v1.7.2 方案后建任务；PRD 同步升 3.2.0"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798355515548,
+          "by": "ai",
+          "note": "开始开发（已阅读 PeerNodeEngine/AndroidNodeRuntime/MainActivity/app.js 与文件传输测试）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798355515558,
+          "by": "ai",
+          "note": "代码与自动化测试编写完成，进入测试阶段（补录账本，如实记录当前进度）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798356360579,
+          "by": "ai",
+          "note": "task(34/34)、related(99/99)、full_regression(99/99) 真实测试全过，报告 SHA-256 已登记，待用户真机验收"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798357476914,
+          "by": "ai",
+          "note": "用户反馈手机端一直闪烁/抽风不可用；定位为 Java PeerHttpServer /api/info 硬编码 1.7.0，与 APK 页面 1.7.2 不一致导致 checkPageVersion 无限 location.reload()。退回开发中修复并升 1.7.3"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798358134467,
+          "by": "ai",
+          "note": "1.7.3 版本自检修复与新增“安卓版本不一致不循环刷新”回归用例已完成，进入测试"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798358134468,
+          "by": "ai",
+          "note": "task(44/44)、related(100/100)、full_regression(100/100) 全过；新增刷新循环回归用例与 Java /api/info 版本一致性断言均通过"
+        }
+      ],
+      "created_at": 1798355515538,
+      "updated_at": 1798358134468,
+      "read_log": [
+        {
+          "file": "android/src/com/filetransfer/node/PeerNodeEngine.java",
+          "at": 1798355515538,
+          "chars": 73469,
+          "sha256": "ec15c2f464e2fff9"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+          "at": 1798355515539,
+          "chars": 12231,
+          "sha256": "e14a933e6bb095e1"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/MainActivity.java",
+          "at": 1798355515540,
+          "chars": 129230,
+          "sha256": "8dedaee3f74b1314"
+        },
+        {
+          "file": "android/src/com/filetransfer/app/PublicStore.java",
+          "at": 1798355515541,
+          "chars": 10630,
+          "sha256": "f844833b9dfd9f16"
+        },
+        {
+          "file": "web/app.js",
+          "at": 1798355515542,
+          "chars": 206444,
+          "sha256": "c48e15727cb07e0d"
+        },
+        {
+          "file": "app.py",
+          "at": 1798355515543,
+          "chars": 77043,
+          "sha256": "028bc0625f0a3da6"
+        },
+        {
+          "file": "tests/test_file_transfer.py",
+          "at": 1798355515544,
+          "chars": 28793,
+          "sha256": "e6b358638212ae5b"
+        }
+      ]
+    },
+    {
+      "id": "T-013",
+      "title": "v1.7.4 一次配对永久记住自动重连 + 双滴品牌图标与品牌绿替换",
+      "milestone": "M4",
+      "priority": "P1",
+      "r_ids": [
+        "R-09",
+        "R-11",
+        "R-01"
+      ],
+      "ac_ids": [
+        "AC-17",
+        "AC-18",
+        "AC-21",
+        "AC-22",
+        "AC-01",
+        "AC-02"
+      ],
+      "depends_on": [
+        "T-012"
+      ],
+      "read_first_files": [
+        "web/app.css",
+        "web/app.js",
+        "web/index.html",
+        "app.py",
+        "android/AndroidManifest.xml",
+        "tools/build_icons.py"
+      ],
+      "allowed_files": [
+        "android/AndroidManifest.xml",
+        "android/res/**",
+        "android/res/drawable/ic_launcher_bg.xml",
+        "android/res/mipmap-anydpi-v26/ic_launcher.xml",
+        "android/res/mipmap-hdpi/ic_launcher.png",
+        "android/res/mipmap-hdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-hdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-mdpi/ic_launcher.png",
+        "android/res/mipmap-mdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-mdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xhdpi/ic_launcher.png",
+        "android/res/mipmap-xhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxhdpi/ic_launcher.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/BootReceiver.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "app.py",
+        "app_icon.ico",
+        "assets/icon/**",
+        "assets/icon/linkdrop_foreground.svg",
+        "assets/icon/linkdrop_icon.svg",
+        "assets/icon/linkdrop_monochrome.svg",
+        "build_apk.sh",
+        "docs/handoff/**",
+        "docs/tasks/**",
+        "docs/tasks/evidence/T-013/icon_foreground_1024.png",
+        "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_foreground.png",
+        "docs/tasks/evidence/T-013/icon_preview_sizes.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/evidence/T-013/ui_m375_chat.png",
+        "docs/tasks/evidence/T-013/ui_m375_circle.png",
+        "docs/tasks/evidence/T-013/ui_m375_devices.png",
+        "docs/tasks/evidence/T-013/ui_pc1280_chat.png",
+        "docs/tasks/evidence/T-013/ui_pc1280_circle.png",
+        "docs/tasks/evidence/T-013/ui_pc1280_devices.png",
+        "peer_sync.py",
+        "tests/java/NodePairRestartMain.java",
+        "tests/test_android_runtime.py",
+        "tests/test_pairing_persist.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_v172.py",
+        "tests/test_web_assets.py",
+        "tools/build_icons.py",
+        "web/app.css",
+        "web/app.js",
+        "web/apple-touch-icon.png",
+        "web/index.html",
+        "文件传输助手.spec"
+      ],
+      "forbidden_files": [
+        "android/keystore.jks",
+        "docs/archive/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_pairing_persist.py",
+          "names": [
+            "T013_java_restart_keeps_pairing_and_auto_syncs",
+            "T013_pc_pair_remembers_phone_seed_across_restart"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_pairing_persist.py",
+          "names": [
+            "T013_e2e_device_circle_shows_paired_devices_and_no_pair_popup"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_pairing_persist.py",
+          "names": [
+            "T013_static_boot_receiver_seed_persistence_and_icon_assets"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_polish.py",
+          "names": [
+            "T011_e2e_device_circle_panel_layout_and_more_menu_clean",
+            "T011_e2e_device_modal_minimal_and_count_1tai"
+          ]
+        },
+        {
+          "layer": "integration",
+          "file": "tests/test_web_assets.py",
+          "names": [
+            "T001_css_js_split_complete",
+            "T001_static_css_js_200_mime"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T008_e2e_longpress_text_vibrates_once_on_mobile"
+          ]
+        }
+      ],
+      "status": "已完成",
+      "change_summary": "v1.7.4：①一次配对永久记住——PC /api/pair 成功后把手机 IP/端口存为 seed，任何认证过的 push/pull/beacon 也持久化对方地址；Java joinByInvite/joinByCode 带 node_id/port/name/platform，registerPeer 对真实节点 rememberSeed；新增 kickSync + onResume 立即重连 + BootReceiver 开机自启；网页 onResume 非安卓端调 /api/sync/reconcile，设备圈面板新增「已配对」行。②品牌视觉：双滴图标全套（ICO 16-256、安卓 legacy/adaptive/monochrome、SVG 源、apple-touch-icon），--green #07C160→#0B8F5A、--self #95EC69→#9EEBC9，.dev-save 纯黑改品牌绿，apple-touch-icon 由打包 PNG 提供（PC FileResponse / Java openWebAsset）。③版本统一 1.7.4 / versionCode 45，重打 EXE/APK（证书与旧版一致）。 ④验收前修复：长按文字无震动——enterTextSelect 入口补 haptic()（覆盖主界面/搜索/收藏三处，复用 500ms 防抖与原生震动桥），新增真浏览器 E2E T008_e2e_longpress_text_vibrates_once_on_mobile（安卓 UA+触摸+假原生桥数震动次数：长按文字恰好 1 次、选字态内不重复、防抖内不连震、图片长按对照 1 次）。",
+      "changed_files": [
+        "android/AndroidManifest.xml",
+        "android/res/mipmap-hdpi/ic_launcher.png",
+        "android/res/mipmap-mdpi/ic_launcher.png",
+        "android/res/mipmap-xhdpi/ic_launcher.png",
+        "android/res/mipmap-xxhdpi/ic_launcher.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher.png",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/app/MainActivity.java",
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "app.py",
+        "app_icon.ico",
+        "build_apk.sh",
+        "docs/tasks/task_state.json",
+        "peer_sync.py",
+        "tests/test_android_runtime.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_v172.py",
+        "tests/test_web_assets.py",
+        "web/app.css",
+        "web/app.js",
+        "web/index.html",
+        "文件传输助手.spec",
+        "android/res/drawable/ic_launcher_bg.xml",
+        "android/res/mipmap-anydpi-v26/ic_launcher.xml",
+        "android/res/mipmap-hdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-hdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-mdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-mdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png",
+        "android/src/com/filetransfer/app/BootReceiver.java",
+        "assets/icon/linkdrop_foreground.svg",
+        "assets/icon/linkdrop_icon.svg",
+        "assets/icon/linkdrop_monochrome.svg",
+        "docs/tasks/evidence/T-013/icon_foreground_1024.png",
+        "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_foreground.png",
+        "docs/tasks/evidence/T-013/icon_preview_sizes.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/evidence/T-013/ui_m375_chat.png",
+        "docs/tasks/evidence/T-013/ui_m375_circle.png",
+        "docs/tasks/evidence/T-013/ui_m375_devices.png",
+        "docs/tasks/evidence/T-013/ui_pc1280_chat.png",
+        "docs/tasks/evidence/T-013/ui_pc1280_circle.png",
+        "docs/tasks/evidence/T-013/ui_pc1280_devices.png",
+        "docs/tasks/reports/T-013/after_android.json",
+        "docs/tasks/reports/T-013/after_pairing.json",
+        "docs/tasks/reports/T-013/after_ui_e2e.json",
+        "docs/tasks/reports/T-013/after_ui_polish.json",
+        "docs/tasks/reports/T-013/after_web_assets.json",
+        "docs/tasks/reports/T-013/reg_cross_lang.json",
+        "docs/tasks/reports/T-013/reg_file_transfer.json",
+        "docs/tasks/reports/T-013/reg_java_core.json",
+        "docs/tasks/reports/T-013/reg_java_server.json",
+        "docs/tasks/reports/T-013/reg_ui_polish.json",
+        "docs/tasks/reports/T-013/reg_v172.json",
+        "docs/tasks/reports/T-013/reg_web_assets.json",
+        "docs/tasks/reports/T-013/reg_win_store.json",
+        "docs/tasks/reports/T-013/reg_win_sync.json",
+        "docs/tasks/reports/T-013/release_artifacts_v174.json",
+        "docs/tasks/reports/T-013/t013_first.json",
+        "docs/tasks/reports/T-013/task_android.json",
+        "docs/tasks/reports/T-013/task_pairing.json",
+        "docs/tasks/reports/T-013/task_release.json",
+        "docs/tasks/reports/T-013/task_ui_e2e.json",
+        "docs/tasks/reports/T-013/task_v172.json",
+        "tests/java/NodePairRestartMain.java",
+        "tests/test_pairing_persist.py",
+        "tools/build_icons.py",
+        "web/apple-touch-icon.png"
+      ],
+      "impact_check": "关联模块影响检查：消息/文件契约字段未变；test_win_store 11 项、test_win_sync 10 项、test_java_core 10 项、test_java_server 9 项、test_file_transfer 12 项、test_cross_lang_cluster 8 项、test_v172 4 项全过，同步/下载/去重/续传行为不变；test_web_assets 9 项、test_ui_polish 8 项、test_ui_e2e 7 项、test_android_runtime 7 项全过，界面仅换色未动布局交互（PC1280/移动375 无横向溢出）；test_release_artifacts 5 项全过（EXE 真启动服务、APK 签名证书一致 versionCode 45）；桌面真实 history.json（130 条）与用户文件未触碰，测试均在隔离临时目录运行。遗留：/api/background 未设自定义背景时按设计返回 404（前端已处理，非缺陷）；手机真机「退后台/重启不再配对」待用户安装新 APK 后确认。 震动修复仅 enterTextSelect 一处入口加一行，交互逻辑未变；test_ui_e2e 8 项、test_ui_polish 8 项、test_web_assets 9 项、test_pairing_persist 4 项、test_v172 4 项及其余 67 项回归重跑全过；EXE/APK 已用修复后代码重打并重过产物核验 5 项。",
+      "test_runs": [
+        {
+          "kind": "related",
+          "at": 1798406733664,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-013/task_android.json",
+          "report_sha256": "ecc0e55cc6a02dc44d02b4a84499212be3a09e8abfa17333d86db5709197dd47"
+        },
+        {
+          "kind": "related",
+          "at": 1798406874695,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-013/task_release.json",
+          "report_sha256": "d0cdb005976eaf48b3d789f1b13f5e0a138ae103f2225b38a6bebf24854075ff"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798406939859,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-013/reg_ui_polish.json",
+          "report_sha256": "a35a7a0a0c65159724bd0d5aa73f34c4826a3b0ac90694abfd9204361bbb5d0a"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798406950936,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-013/reg_web_assets.json",
+          "report_sha256": "1752cea0fbc48706b27f54e51ea835d66116454f4d88d411a0c8e0088d86e0a2"
+        },
+        {
+          "kind": "related",
+          "at": 1798409413138,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-013/after_ui_e2e.json",
+          "report_sha256": "6ace08099a6d9e32da43ef80a5af38b906003360cce33dd5020aa725650503ce"
+        },
+        {
+          "kind": "task",
+          "at": 1798410020471,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-013/task_pairing.json",
+          "report_sha256": "39f4a2bd8ac4cdef531064494f0238e7c69fcc7b7f2cc1e4e7b7d77e080fcd74"
+        },
+        {
+          "kind": "related",
+          "at": 1798410064767,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-013/task_v172.json",
+          "report_sha256": "a86d5c8eb2ac7de3c65c5bf67a4a05921ad8242bbf6191fec41e9d5cfb13bca8"
+        },
+        {
+          "kind": "related",
+          "at": 1798410719322,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-013/task_ui_e2e.json",
+          "report_sha256": "7083c3fd1c07f56c5524a7ed67804ea940121aa4aa13c7a55b6cb303256d790c"
+        },
+        {
+          "kind": "related",
+          "at": 1798410755714,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-013/after_ui_polish.json",
+          "report_sha256": "f6878e8ddf5667c4a0f58d0d699d1349cbd92cc2659b309eae58ea2ff823e8d8"
+        },
+        {
+          "kind": "related",
+          "at": 1798410767872,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-013/after_web_assets.json",
+          "report_sha256": "74e16b4b188489e70b1f74d39a944528bed4d0832907bb65f9229fcd181227aa"
+        },
+        {
+          "kind": "task",
+          "at": 1798410787058,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-013/after_pairing.json",
+          "report_sha256": "6062e350517608ec48334ea93efc2e792cb5399f93eb77b5609240b568bdfb64"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410803355,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-013/reg_v172.json",
+          "report_sha256": "05c41a93baf6fe76145b76206cb02340ee88a7fc960792bb5e894bf55e8ef6f5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410869941,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-013/reg_win_store.json",
+          "report_sha256": "feda6bd8cba9f181358903a93d1f9cd74127662449084b647b5b2de4a86fffa7"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410941022,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-013/reg_win_sync.json",
+          "report_sha256": "461551926c4d42d298467e8b0aa3c7697601357324f31bc04672d352ca2666b6"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410980328,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-013/reg_java_core.json",
+          "report_sha256": "3943e776213d48aefedbc41bdae2b28ad64b32417178fee3a1e5288ca0799521"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798410991797,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-013/reg_java_server.json",
+          "report_sha256": "9a4ca8de1bed3f1e4caeb4b628d893d4c611978d6c1e36878347ebbb75a91d5d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798411034175,
+          "exit_code": 0,
+          "passed": 12,
+          "failed": 0,
+          "total": 12,
+          "report_path": "docs/tasks/reports/T-013/reg_file_transfer.json",
+          "report_sha256": "12317ddf8e50194ef6d15ee5e0f92e0cc6ba9fd3f4ec5aa441ccc382d51b64df"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798411081335,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-013/reg_cross_lang.json",
+          "report_sha256": "2b46c7a4505f053b05b15e45530af34da8c6666206b584a1b5ad3a28650a194e"
+        },
+        {
+          "kind": "related",
+          "at": 1798411098999,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-013/after_android.json",
+          "report_sha256": "4a9973d20fcb841ff79878cf618c106434ae66aab73196ae44ad6ca95a5dc9b2"
+        },
+        {
+          "kind": "related",
+          "at": 1798411264503,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-013/release_artifacts_v174.json",
+          "report_sha256": "741414a9893673e72a381bec89c4f2f58e10bd46bfd62aed8d1d1161a0bea3a9"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/tasks/evidence/T-013/icon_foreground_1024.png",
+          "sha256": "ec8ddd1e6de1823f377e820c0006f2f45f86a491ed160eeeb1af177e331de61d"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
+          "sha256": "17bd0c8cd2cad2a891a0e874cac9a6d5b546323ff9275d48d6b3d2bad4253464"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_1024.png",
+          "sha256": "1161c0e61f6cf5142d5f064ae791bfefea5816657cb0d8d132f7d6ec2b635ce3"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_foreground.png",
+          "sha256": "27862bee0e65ac59e37920b13f1457dbbb07d345d4c46d89a68c9f47c8fd8b6f"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_sizes.png",
+          "sha256": "5e868c922d04d7c3184c481bb62b890e53203639275580e2501d256631a1f6b3"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+          "sha256": "0703ba666408784ccd2a04aa36772020e1db4e0de8e490fed2e63e07d9496857"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/paired_device_panel.png",
+          "sha256": "864fe9db6549aa47751fdc93067b71f764f5fb47f7081d84afda63b3c094ad9e"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/ui_m375_chat.png",
+          "sha256": "0873c32c063ecfd82f4aaec7098e0dfffc908b7a03d5e41ecc3d3ebe6d449652"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/ui_m375_circle.png",
+          "sha256": "7de620165ae6a2017b5d92ffa522828ae3fd5543d8fd351cfd0a287cc2901845"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/ui_m375_devices.png",
+          "sha256": "15f5c63986e7d54188bd746236706f704e50c2ba368e38c339fb9d9ec38ea2bd"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/ui_pc1280_chat.png",
+          "sha256": "7563d7b54593023b2a4fcebb160c3db316fc3212e5fbcf75691ded13b5c4f5ea"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/ui_pc1280_circle.png",
+          "sha256": "654cba9890a372d850cb28e9768c486954bdc977eeaf4531d96d5a8a0850c991"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/ui_pc1280_devices.png",
+          "sha256": "5fdafbe27251d33ef2ee6b845c49bdac00184e8ec133365b50b21af6e6344364"
+        }
+      ],
+      "blocker_note": "",
+      "user_approved": true,
+      "user_approved_at": 1798471340811,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798409463981,
+          "by": "ai",
+          "note": "用户确认图标 D 双滴并同意品牌色同步"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798409463982,
+          "by": "ai",
+          "note": "图标与配对持久化实现完成，开始测试与打包"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798409948417,
+          "by": "ai",
+          "note": "21 份真实报告全过（task+related+full_regression），进入待测试"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798409948418,
+          "by": "ai",
+          "note": "全量回归 0 失败，EXE/APK 产物核验通过，截图证据已登记"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798410472904,
+          "by": "ai",
+          "note": "用户验收前反馈：长按文本没有震动，补 enterTextSelect 震动 + E2E"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798411281163,
+          "by": "ai",
+          "note": "震动修复 E2E 通过，全部回归重跑 0 失败"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798411281164,
+          "by": "ai",
+          "note": "EXE/APK 重打并产物核验通过，截图证据已登记"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340811,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
+        }
+      ],
+      "created_at": 1798409463981,
+      "updated_at": 1798411281164
+    },
+    {
+      "id": "T-014",
+      "title": "v1.7.4 修复手机接收失败：文件名空格编码 404 + 旧版残留无状态文件不补下载",
+      "milestone": "M4",
+      "priority": "P0",
+      "r_ids": [
+        "R-07",
+        "R-08"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16"
+      ],
+      "depends_on": [
+        "T-013"
+      ],
+      "read_first_files": [
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "app.py",
+        "tests/test_file_transfer.py"
+      ],
+      "allowed_files": [
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "tests/java/NodeFileFixMain.java",
+        "tests/test_file_transfer.py",
+        "docs/tasks/**",
+        "docs/handoff/**",
+        "android/AndroidManifest.xml",
+        "build_apk.sh",
+        "文件传输助手.spec",
+        "web/app.js",
+        "app.py",
+        "android/src/com/filetransfer/node/NodeUtil.java"
+      ],
+      "forbidden_files": [
+        "android/keystore.jks",
+        "docs/archive/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T014_java_orphan_and_space_plus_filename_auto_fetch"
+          ]
+        }
+      ],
+      "status": "已完成",
+      "change_summary": "真机反馈电脑向手机发文件全部「接收失败」，定位并修复三个根因：①NodeUtil.urlEncode 用表单编码把空格变 +，电脑按字面 + 找文件返回 404→手机标 failed；实测同文件 + 编码 404、%20 编码 200，所有失败文件名都含空格。改为路径安全的百分号编码（空格→%20、+→%2B），下载请求与 Content-Disposition 两处共用均正确。②旧版残留「消息在库但无下载状态」的文件永远不会被补下载——retryWaitingFiles/retryWaitingFilesNow 新增 statelessMissingFiles 扫描，调度后即有状态不会重复。③已标 failed 的文件按 RISK-03 等手动点，升级也不自救——start() 增加版本门控一次性抢救：node_config.last_app_version 与当前版本不同时把 failed 重置为 queued 自动重试一次，同版本内 RISK-03 保持不变。APK 已用修复后代码重签（证书 b2dc7816 不变，versionCode 45）。",
+      "changed_files": [
+        "android/src/com/filetransfer/node/NodeUtil.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "docs/tasks/TASKS.md",
+        "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/task_state.json",
+        "docs/tasks/test_matrix.json",
+        "tests/test_file_transfer.py",
+        "docs/tasks/reports/T-014/reg_android.json",
+        "docs/tasks/reports/T-014/reg_cross_lang.json",
+        "docs/tasks/reports/T-014/reg_file_transfer.json",
+        "docs/tasks/reports/T-014/reg_java_core.json",
+        "docs/tasks/reports/T-014/reg_java_server.json",
+        "docs/tasks/reports/T-014/reg_pairing.json",
+        "docs/tasks/reports/T-014/reg_release.json",
+        "docs/tasks/reports/T-014/reg_ui_e2e.json",
+        "docs/tasks/reports/T-014/reg_ui_polish.json",
+        "docs/tasks/reports/T-014/reg_v172.json",
+        "docs/tasks/reports/T-014/reg_web_assets.json",
+        "docs/tasks/reports/T-014/reg_win_store.json",
+        "docs/tasks/reports/T-014/reg_win_sync.json",
+        "docs/tasks/reports/T-014/task_file_transfer.json",
+        "tests/java/NodeFileFixMain.java"
+      ],
+      "impact_check": "关联模块影响检查：urlEncode 另一处用于 Content-Disposition filename*（RFC5987 本就要求百分号编码），修正后更标准；Java 服务端 urlDecode 对 %20 与 + 均还原为空格，Java↔Java 与 Java↔Python 互发不受影响。新增 T014 两用例（真 Java 引擎 + 真 Python 源验证空格/加号/中文文件名下载字节一致、残留无状态文件补下载、正常 push 路径同样成功；升级抢救用例验证 failed→local_ready），全过。T-014 目录下 14 份报告全过（0 失败）：file_transfer 14 项、java_core 10、java_server 9、android_runtime 7、cross_lang_cluster 8、v172 4、win_sync 10、win_store 11、pairing 4、web_assets 9、ui_polish 8、ui_e2e 8、release_artifacts 5。test_ui_polish 首轮出现一次节点启动时序抖动（日志空白），未改代码全量重跑 8/8 通过。EXE 无 Python/网页代码改动不重打；桌面真实 history.json 与用户文件未触碰。遗留：用户手机上历史 failed 文件会在装新 APK 后自动抢救；真机验证待用户覆盖安装后确认。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "at": 1798446908999,
+          "exit_code": 0,
+          "passed": 2,
+          "failed": 0,
+          "total": 2,
+          "report_path": "docs/tasks/reports/T-014/task_file_transfer.json",
+          "report_sha256": "a2d19483a36d57b8232893619afc27c63b26a88463d8cf5e74a81d20ea683c7e"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447013195,
+          "exit_code": 0,
+          "passed": 14,
+          "failed": 0,
+          "total": 14,
+          "report_path": "docs/tasks/reports/T-014/reg_file_transfer.json",
+          "report_sha256": "10891ca68d42216955ad59efbd87310f3b65a1e0c841d723267c59a783d27f90"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447047500,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-014/reg_java_core.json",
+          "report_sha256": "a4d1085eb6a29bdb94ba46e75a3b4175cda52ad4474106daac11e07b8e32110b"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447059002,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-014/reg_java_server.json",
+          "report_sha256": "679619d16cccb64453687eefa4450bc578562c8bb62636b359b686c89a010641"
+        },
+        {
+          "kind": "related",
+          "at": 1798447074333,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-014/reg_android.json",
+          "report_sha256": "28e311027dc1f6f2a7d9681d2045839aed1997fbfb15c0e8f4157b94cb84a84a"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447111849,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-014/reg_cross_lang.json",
+          "report_sha256": "ae1fa1f70609ebb17a4f7e75a9acbd0fcc489b843d68caf6b99a0d63e0c4c216"
+        },
+        {
+          "kind": "related",
+          "at": 1798447128611,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-014/reg_v172.json",
+          "report_sha256": "d6f37aaed093184474ccba20f0d05e22c952cee49f4e2f18865b3b3174dfd274"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447201894,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-014/reg_win_sync.json",
+          "report_sha256": "abeb064e75b75921080d08757d731b4386b204ae2fd5a83a304b1a03db13e90b"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798447213860,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-014/reg_win_store.json",
+          "report_sha256": "82f80710fac66c2b00e23278cb6128b8dd85edcbbf08fc322c1d0b81dffe3b27"
+        },
+        {
+          "kind": "related",
+          "at": 1798447233676,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-014/reg_pairing.json",
+          "report_sha256": "36c558177dc80f28ad36e91f194b6835362a657e5a64ca0b130abb4061943349"
+        },
+        {
+          "kind": "related",
+          "at": 1798447263428,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-014/reg_web_assets.json",
+          "report_sha256": "5809396f6c53677cf13e64f6b4cc77569f461aba8f25efc9729639d42a8a46a7"
+        },
+        {
+          "kind": "related",
+          "at": 1798449598351,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-014/reg_ui_e2e.json",
+          "report_sha256": "4a16565bfafc2fb75e277213a5b17abe1766b26f33406c1af7c02a49d99f1a75"
+        },
+        {
+          "kind": "related",
+          "at": 1798450136385,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-014/reg_release.json",
+          "report_sha256": "450f32083859d0dd37e144fe4313f3c49599cee986dc34302a3052bffd45d376"
+        },
+        {
+          "kind": "related",
+          "at": 1798450477516,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-014/reg_ui_polish.json",
+          "report_sha256": "313c1e95698051c828b6afdb9574dfd5ef2ed36f6e06063ea15a2f3e156d8e27"
+        }
+      ],
+      "evidence": [],
+      "blocker_note": "",
+      "user_approved": true,
+      "user_approved_at": 1798471340812,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798446640144,
+          "by": "ai",
+          "note": "用户真机反馈：电脑向手机发文件全部接收失败"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798446640145,
+          "by": "ai",
+          "note": "根因已定位：URLEncoder 空格变+致404；旧版残留无状态文件不补下载"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798450533915,
+          "by": "ai",
+          "note": "T014 两用例通过，14 份真实报告全过"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798450533916,
+          "by": "ai",
+          "note": "全量回归 0 失败，修复版 APK 重签并产物核验通过"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340812,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
+        }
+      ],
+      "created_at": 1798446640144,
+      "updated_at": 1798450541334
+    },
+    {
+      "id": "T-015",
+      "title": "v1.7.4 品牌图标第三轮定稿：B「投递入位」（纸白箭头斜射进薄荷直角端口）",
+      "milestone": "M4",
+      "priority": "P1",
+      "r_ids": [
+        "R-01"
+      ],
+      "ac_ids": [
+        "AC-01",
+        "AC-02"
+      ],
+      "depends_on": [
+        "T-014"
+      ],
+      "read_first_files": [
+        "tools/build_icons.py",
+        "web/app.css",
+        "web/index.html"
+      ],
+      "allowed_files": [
+        "android/res/**",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "app.py",
+        "app_icon.ico",
+        "assets/icon/**",
+        "docs/handoff/**",
+        "docs/tasks/**",
+        "docs/tasks/TASKS.md",
+        "docs/tasks/test_matrix.json",
+        "tests/test_icon_assets.py",
+        "tests/test_pairing_persist.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_ui_e2e.py",
+        "tools/build_icons.py",
+        "tools/render_icon_final.py",
+        "tools/render_icon_review.py",
+        "tools/render_tiny_ship.py",
+        "tools/run_full_regression.py",
+        "tools/verify_icon_assets.py",
+        "tools/verify_tray_icon.py",
+        "web/apple-touch-icon.png",
+        "web/favicon-16.png",
+        "web/favicon-16@2x.png",
+        "web/index.html",
+        "文件传输助手.spec"
+      ],
+      "forbidden_files": [
+        "android/keystore.jks",
+        "docs/archive/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "static",
+          "file": "tests/test_pairing_persist.py",
+          "names": [
+            "T013_static_boot_receiver_seed_persistence_and_icon_assets"
+          ]
+        },
+        {
+          "layer": "static",
+          "file": "tests/test_icon_assets.py",
+          "names": [
+            "T015_icon_assets_match_selected_variant",
+            "T015_icon_android_asset_contract",
+            "T015_icon_desktop_and_web_assets",
+            "T015_icon_flat_brand_palette_only",
+            "T015_icon_designed_for_corner_radius",
+            "T015_icon_mark_fits_android_adaptive_safe_circle",
+            "T015_icon_strokes_and_gaps_survive_16px",
+            "T015_icon_rendered_16px_frame_stays_legible",
+            "T015_icon_tiny16_is_pixel_aligned",
+            "T015_icon_ico_16_frame_is_tiny_variant",
+            "T015_icon_ico_frames_are_dib_not_png",
+            "T015_icon_tray_picks_system_small_icon_frame",
+            "T015_icon_web_favicon_wired",
+            "T015_icon_evidence_files_present"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T015_e2e_favicon_16px_serves_pixel_aligned_art"
+          ]
+        }
+      ],
+      "status": "已完成",
+      "change_summary": "用户连否两稿后重定方向为「投递动作感」，出三版候选并做成定夺页（每版含 1024 主图 / 安卓自适应圆底 / 与微信同框桌面示意 / 16px+32px 放大 14 倍像素网格 / 浅深底 128→16 阶梯），用户选定 B「投递入位」。因网页版 Gemini 连续两轮拒答（回复『我只是一个文本 AI，在这方面没法帮到你』、且把 web/app.js 等 5 个文件以超体积为由跳过），本轮几何与生成器由本地代理自写：tools/build_icons.py 重写为参数化几何 + SVG <mask> 精确挖缝（放弃 even-odd 外扩，实测会自交出乱块）+ ASCII 点阵与数值双自检（元素数、连通块、最小笔画、元素间隙、标记最远角、占画比、16px 像素当量、中心行/列 run-length）。定稿 V2 几何=左上纸白箭头斜 45°俯冲 + 右下薄荷直角端口（L 形，粗 160），外圆角 228/1024，配色沿用竹青 #0B8F5A + 薄荷 #9EEBC9 + 纸白，无渐变/滤镜/投影/3D。全套产物已重写并核对：assets/icon 三个 SVG、android/res/mipmap-{m,h,xh,xxh,xxxh}dpi ic_launcher.png（48/72/96/144/192）、同目录 ic_launcher_foreground.png 与 ic_launcher_monochrome.png（108/162/216/324/432）、drawable/ic_launcher_bg.xml（竹青衬底）、mipmap-anydpi-v26/ic_launcher.xml（background/foreground/monochrome 三层）、app_icon.ico（16/24/32/48/64/128/256 七帧）、web/apple-touch-icon.png（180，index.html 的 favicon 与 apple-touch 都指它）。版本号保持 1.7.4 / versionCode 45。",
+      "changed_files": [
+        "android/res/mipmap-hdpi/ic_launcher.png",
+        "android/res/mipmap-hdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-hdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-mdpi/ic_launcher.png",
+        "android/res/mipmap-mdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-mdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xhdpi/ic_launcher.png",
+        "android/res/mipmap-xhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxhdpi/ic_launcher.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxhdpi/ic_launcher_monochrome.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+        "android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/node/PeerHttpServer.java",
+        "app.py",
+        "app_icon.ico",
+        "assets/icon/linkdrop_foreground.svg",
+        "assets/icon/linkdrop_icon.svg",
+        "assets/icon/linkdrop_monochrome.svg",
+        "docs/tasks/evidence/T-013/icon_foreground_1024.png",
+        "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_1024.png",
+        "docs/tasks/evidence/T-013/icon_preview_foreground.png",
+        "docs/tasks/evidence/T-013/icon_preview_sizes.png",
+        "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/evidence/T-015/icon_final_v2.html",
+        "docs/tasks/evidence/T-015/icon_final_v2.png",
+        "docs/tasks/evidence/T-015/icon_review_decision.html",
+        "docs/tasks/evidence/T-015/icon_variants.png",
+        "docs/tasks/evidence/T-015/review_page_check.json",
+        "docs/tasks/reports/T-015/full_regression.json",
+        "docs/tasks/reports/T-015/reg_android_runtime.json",
+        "docs/tasks/reports/T-015/reg_cross_lang.json",
+        "docs/tasks/reports/T-015/reg_file_transfer.json",
+        "docs/tasks/reports/T-015/reg_icon_assets.json",
+        "docs/tasks/reports/T-015/reg_java_core.json",
+        "docs/tasks/reports/T-015/reg_java_server.json",
+        "docs/tasks/reports/T-015/reg_pairing.json",
+        "docs/tasks/reports/T-015/reg_release.json",
+        "docs/tasks/reports/T-015/reg_ui_e2e.json",
+        "docs/tasks/reports/T-015/reg_ui_polish.json",
+        "docs/tasks/reports/T-015/reg_v172.json",
+        "docs/tasks/reports/T-015/reg_web_assets.json",
+        "docs/tasks/reports/T-015/reg_win_store.json",
+        "docs/tasks/reports/T-015/reg_win_sync.json",
+        "docs/tasks/reports/T-015/related_T-015_pairing_icon.json",
+        "docs/tasks/reports/T-015/task_T-015_icon_assets.json",
+        "docs/tasks/test_matrix.json",
+        "tests/test_icon_assets.py",
+        "tests/test_release_artifacts.py",
+        "tests/test_ui_e2e.py",
+        "tools/build_icons.py",
+        "tools/render_icon_final.py",
+        "tools/render_icon_review.py",
+        "tools/render_tiny_ship.py",
+        "tools/verify_icon_assets.py",
+        "tools/verify_tray_icon.py",
+        "web/apple-touch-icon.png",
+        "web/favicon-16.png",
+        "web/favicon-16@2x.png",
+        "web/index.html",
+        "文件传输助手.spec"
+      ],
+      "impact_check": "关联影响检查：仅替换图标资源与生成/校验脚本，未动任何交互逻辑、JS 行为、Java 业务代码与 PRD 已定逻辑；web/index.html 的图标引用路径未改（仍 /apple-touch-icon.png），故 EXE 与 APK 都会自动用新图标。安卓侧 ic_launcher.xml 三层结构与 T-013 版一致，只换 PNG/SVG 内容，覆盖安装不换包名与签名（证书 b2dc7816）。新增 tests/test_icon_assets.py 9 项（定稿几何一致性、安卓三层尺寸契约、ICO 七帧 + apple-touch 180 + index.html 引用、纯色板无渐变、外圆角 228、自适应前景缩 0.72 后仍在 341px 圆形可见区内、笔画≥90px 且间隙≥40px 且占画 14~46%、直接量 app_icon.ico 真 16px 帧的两色系像素数、证据齐备），全部实跑通过；tools/verify_icon_assets.py 34 项产物校验 0 失败。全量回归 14 个测试文件 116 用例 0 失败：icon_assets 9、web_assets 9、pairing_persist 4、ui_polish 8、v172 4、release_artifacts 5、file_transfer 14、cross_lang_cluster 8、win_sync 10、win_store 11、java_core 10、java_server 9、android_runtime 7、ui_e2e 8。遗留：桌面/手机上的图标要等重打 EXE + APK 并安装后才生效；16px 下 L 端口内角缺口不可分辨（属预期，整体仍可读出「白箭头 + 薄荷端口」两块面）。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 1,
+          "failed": 0,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-015/task_T-015_favicon_e2e.json",
+          "report_sha256": "ccae80d4ac785d282292a2018ba3e8a9e8a1bd16737b8054b2f54bee0492f733"
+        },
+        {
+          "kind": "task",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 14,
+          "failed": 0,
+          "total": 14,
+          "report_path": "docs/tasks/reports/T-015/task_T-015_icon_assets.json",
+          "report_sha256": "645c9e9e9cb7e7e6b145eb205038141e4a0f5120d25b2d017f37b20e430f5547"
+        },
+        {
+          "kind": "related",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 1,
+          "failed": 0,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-015/related_T-015_pairing_icon.json",
+          "report_sha256": "c54f689652c92a57609d03d1bddf13bbc63a4849abc6c55d3d7eb1ee739d8769"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-015/reg_android_runtime.json",
+          "report_sha256": "ecab032d22a25f1985bb3d1b81305c605b37f49d848213522c4ca80a566baf75"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-015/reg_cross_lang.json",
+          "report_sha256": "dbde8e668c29d4e148f2ddcc7a9bddecde20dc4e48ac5e1c42a170753f027c87"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 15,
+          "failed": 0,
+          "total": 15,
+          "report_path": "docs/tasks/reports/T-015/reg_file_transfer.json",
+          "report_sha256": "f568fee04dfe9812734f7c9d0655e34bc69779fff643b06e20534c425fd32247"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 14,
+          "failed": 0,
+          "total": 14,
+          "report_path": "docs/tasks/reports/T-015/reg_icon_assets.json",
+          "report_sha256": "645c9e9e9cb7e7e6b145eb205038141e4a0f5120d25b2d017f37b20e430f5547"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-015/reg_java_core.json",
+          "report_sha256": "129c6cf76a29802f51375bfb38c1c5d81498bfe34a87966d1b5f02523f365f82"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/reg_java_server.json",
+          "report_sha256": "4cac9a626638564cbf904b0476e2321a5d81ba0a38b92f0ae88e3a0e47896a48"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-015/reg_pairing.json",
+          "report_sha256": "ba4f91c2643399b3f3e66641d9e30f7b3f7b74623472ebc566ae69f89de08628"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-015/reg_release.json",
+          "report_sha256": "2798ad35f35c965221e7985b90a96395ac336e691f12b44fd13eaa4514d208a5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-015/reg_ui_e2e.json",
+          "report_sha256": "dc9cfa49afffbf2bd69a19523f5441d41ee0277c53abe2419087a971f263b6dc"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-015/reg_ui_polish.json",
+          "report_sha256": "e7352b7822dc3ec57f6c929a1ea0aa4f8d915215ff5da2047bfd1462ab420bcd"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-015/reg_v172.json",
+          "report_sha256": "25e204426c89d26e8579d73ba971bfa4dfcce0a316e8faee9f9b1fa567a1ef8b"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-015/reg_web_assets.json",
+          "report_sha256": "8fee4d8a3ba427b4112b0a6d17e82fb04d4c3d8715c767bc381fa73cb9c0227d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-015/reg_win_store.json",
+          "report_sha256": "16360dc113190394629293b9f88f6a1416f779685ad38db14e1d998f60133d35"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-015/reg_win_sync.json",
+          "report_sha256": "f213789308f397382f2aa6fb8f3a272f37290d7ee12750d5973dc54e8d0d8d62"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/tasks/evidence/T-015/icon_final_v2.html",
+          "sha256": "03c35830ac1a99d4301f60ae79bd4361557518e73cc3f5119c4a1aa8bf23efd4"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_final_v2.png",
+          "sha256": "b7823902f97e51d3c442d80e8680053765ed57b42f5e0cad57b6cbbc456f1ea7"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_review_decision.html",
+          "sha256": "f4e280e655bd4ae7c72c8302f7d5b64bddeb7bb6add67bcf46f5975d005e9805"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_variants.png",
+          "sha256": "bf2ac09e39af4a8eee93318056cebbe1bc42aa1dbcf948671d02f88f6e051f68"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/review_page_check.json",
+          "sha256": "a75241d359611b611590edb468b92b66a17874b7b358c4840d703edfdd582170"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_1024.png",
+          "sha256": "d688d1f2ff3bfcfae77d916e8f560d1c4cfe5e5571466910a683e1da240a8d2a"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_foreground.png",
+          "sha256": "32e50cad5e5059d52d37ecb3dd047cc4a338ef0aa4de1cf97d09a1e2e680875d"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_preview_sizes.png",
+          "sha256": "2c50336e2e7ae34f912e00eabe56a679e4df686fd8c2f1ddb806f9279f221a79"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_foreground_1024.png",
+          "sha256": "0c57fd3df79e8e95833550c88db2d4a81dfccdf929580588c83d137bb13c8db2"
+        },
+        {
+          "path": "docs/tasks/evidence/T-013/icon_monochrome_1024.png",
+          "sha256": "fc6730f38f70d8fc38cafabce4f90fac3f4bc1e934095d91abe172d75b7e47c3"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_tiny_16.png",
+          "sha256": "fd79ce9bcf395987ab68d14d0d4dd6dfea0530df9afc7478213d87f2fa183a18"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/icon_tiny_16_ship.png",
+          "sha256": "b41377874174762e122407f08ef55770a867df9c2acc93b4602f8ff07dbb79f8"
+        },
+        {
+          "path": "docs/tasks/evidence/T-015/tray_icon_net_check.json",
+          "sha256": "3f536a3b95e67f992bac3710f6c36f574410516c1c726392e32580882f67c112"
+        }
+      ],
+      "blocker_note": "",
+      "user_approved": true,
+      "user_approved_at": 1798471340813,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798452041358,
+          "by": "ai",
+          "note": "用户两次否定双滴图标丑，明确要求交给 Gemini 看着界面重做"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798452041359,
+          "by": "ai",
+          "note": "本地代理把界面截图与生成器打包交给 Gemini 主力重设计"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798459855480,
+          "by": "ai",
+          "note": "三版候选出图并由用户选定 B；全套产物重写，专属测试 9 项与产物校验 34 项全过"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798459855481,
+          "by": "ai",
+          "note": "task/related/full_regression 三类真实报告登记完毕（116 用例 0 失败），待用户看新 APK/EXE 实机图标点头"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798469436402,
+          "by": "ai",
+          "note": "按视觉审稿（Gemini 看图 + 本地逐像素复核）的 C 方案落地：新增 16px 专用像素对齐简化版，只喂 Windows 托盘 / 浏览器标签页 / ICO 的 16 帧，32px 及以上与安卓启动图标保持定稿大图"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798469436403,
+          "by": "ai",
+          "note": "tools/build_icons.py 出 16px 简化版（64 网格 1 格=4 像素、最近邻、无抗锯齿）+ 手写 ICO 混帧；补 web/favicon-16.png、favicon-16@2x.png、index.html link、PC 与手机两端路由与免密钥白名单、Android openWebAsset 放行、spec 打进 app_icon.ico；修 tools/render_icon_review.py 的 adaptive 预览假暗边（背景层铺满 + putalpha 再裁圆，假暗色圆内 16.56% → 0.00%）；tests/test_icon_assets.py 9→12 项 + tests/test_ui_e2e.py 新增真浏览器 favicon 解码用例"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798469436404,
+          "by": "ai",
+          "note": "test_icon_assets 12 用例、test_ui_e2e 10 用例、test_release_artifacts、tools/verify_icon_assets.py 全 PASS；16px 出货终检图与逐格点阵进证据目录"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798470818125,
+          "by": "ai",
+          "note": "按视觉审稿（Gemini 看图 + 本地逐像素复核）的 C 方案落地：新增 16px 专用像素对齐简化版，只喂 Windows 托盘 / 浏览器标签页 / ICO 的 16 帧，32px 及以上与安卓启动图标保持定稿大图"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798470818126,
+          "by": "ai",
+          "note": "tools/build_icons.py 出 16px 简化版（64 网格 1 格=4 像素、最近邻、无抗锯齿）+ 手写 ICO 混帧；补 web/favicon-16.png、favicon-16@2x.png、index.html link、PC 与手机两端路由与免密钥白名单、Android openWebAsset 放行、spec 打进 app_icon.ico；修 tools/render_icon_review.py 的 adaptive 预览假暗边（背景层铺满 + putalpha 再裁圆，假暗色圆内 16.56% → 0.00%）；追加托盘运行端修复：ICO 帧必须以 bitmap_format='bmp' 写 32 位 DIB（GDI+ 解 PNG 帧出乱码），托盘按 SystemInformation.SmallIconSize 点帧；tests/test_icon_assets.py 9→14 项、tests/test_ui_e2e.py 新增真浏览器 favicon 解码用例、tools/verify_tray_icon.py .NET 实测证据"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798470818127,
+          "by": "ai",
+          "note": "test_icon_assets 14 用例、test_ui_e2e 10 用例、test_release_artifacts、tools/verify_icon_assets.py 47 项、tools/verify_tray_icon.py（.NET 取 16 帧 256/256 全等简化版、24/32 保持定稿）全 PASS；16px 出货终检图与逐格点阵进证据目录"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340813,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
+        }
+      ],
+      "created_at": 1798452041358,
+      "updated_at": 1798470818127
+    },
+    {
+      "id": "T-016",
+      "title": "v1.7.4 后台下载前台可见：文件卡片细进度条 + 实时速度（pct + bytesPerSec）",
+      "milestone": "M4",
+      "priority": "P1",
+      "r_ids": [
+        "R-07"
+      ],
+      "ac_ids": [
+        "AC-13",
+        "AC-14"
+      ],
+      "depends_on": [
+        "T-014"
+      ],
+      "read_first_files": [
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "web/app.js",
+        "web/app.css",
+        "peer_sync.py"
+      ],
+      "allowed_files": [
+        "android/src/com/filetransfer/app/AndroidNodeRuntime.java",
+        "android/src/com/filetransfer/node/NodeFileAdapter.java",
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "app.py",
+        "docs/handoff/**",
+        "docs/tasks/**",
+        "docs/tasks/TASKS.md",
+        "docs/tasks/test_matrix.json",
+        "peer_sync.py",
+        "tests/test_file_transfer.py",
+        "tests/test_icon_assets.py",
+        "tests/test_ui_e2e.py",
+        "tools/run_full_regression.py",
+        "web/app.css",
+        "web/app.js"
+      ],
+      "forbidden_files": [
+        "android/keystore.jks",
+        "docs/archive/**"
+      ],
+      "test_cases": [
+        {
+          "layer": "integration",
+          "file": "tests/test_file_transfer.py",
+          "names": [
+            "T016_java_download_broadcasts_progress_and_speed"
+          ]
+        },
+        {
+          "layer": "e2e",
+          "file": "tests/test_ui_e2e.py",
+          "names": [
+            "T016_e2e_download_progress_bar_and_speed_visible"
+          ]
+        }
+      ],
+      "status": "已完成",
+      "change_summary": "用户反馈手机后台收文件时前台「什么都没有，只能干等」。根因不是没广播，而是 v1.7.2 在 web/app.js 里加了 AUTO_LIMIT=200MB 闸门，普通文件的 recv_progress 直接被 return 掉，且广播里只有 pct 没有速度。本轮按 Gemini 分四段出方案、本地审核落盘：①Java 下载循环改为只累计本次连接新写字节的 250ms 瞬时采样 + 时间感知 EWMA（τ=0.8s，采样间隔 ≥2s 直接覆盖重置），广播新增 bytesPerSec，节流四规则（首帧必发 / 100% 只发一次 / 5% 跳变最快 100ms / 心跳 300ms）；②peer_sync.py 同一套算法（time.monotonic + math.exp，无新线程无第三方库），循环内不发 pct=100，交由既有收尾帧；③前端拆掉 200MB 闸门，任意大小都显示 .recv-progress > .recv-bar(.recv-fill) + .recv-meta，小字「48% · 3.2 MB/s」（≥1MB/s 一位小数、≥1KB/s 取整、再小 B/s），bytesPerSec 缺失或为 0 只显示百分比，大小未知走 .is-indeterminate 滑动态不假装停在 0%，条宽跟卡片、小字固定 16px 行高 + tabular-nums 防抖动；④按 Gemini 审稿修正三处：file_state 非 downloading 必须先 recvClear（否则失败卡片冻着一条永不动的条）、startReceive 改走 recvBarStart 不再打回 0%、recvHasKnownSize 只接受数字与非空十进制串。AndroidNodeRuntime.onProgress 按建议维持空实现。版本保持 1.7.4 / versionCode 45。",
+      "changed_files": [
+        "android/src/com/filetransfer/node/PeerNodeEngine.java",
+        "docs/tasks/TASKS.md",
+        "docs/tasks/evidence/T-013/longpress_text_vibrate.png",
+        "docs/tasks/evidence/T-013/paired_device_panel.png",
+        "docs/tasks/evidence/T-016/download_done_clean.png",
+        "docs/tasks/evidence/T-016/download_mid_1_0ms.png",
+        "docs/tasks/evidence/T-016/download_mid_2_35ms.png",
+        "docs/tasks/evidence/T-016/download_mid_3_51ms.png",
+        "docs/tasks/reports/T-016/full_regression.json",
+        "docs/tasks/reports/T-016/reg_icon_assets.json",
+        "docs/tasks/reports/T-016/reg_pairing.json",
+        "docs/tasks/reports/T-016/reg_release.json",
+        "docs/tasks/reports/T-016/reg_ui_polish.json",
+        "docs/tasks/reports/T-016/reg_v172.json",
+        "docs/tasks/reports/T-016/reg_web_assets.json",
+        "docs/tasks/reports/T-016/related_java_core.json",
+        "docs/tasks/reports/T-016/related_java_transfer.json",
+        "docs/tasks/reports/T-016/related_ui_e2e.json",
+        "docs/tasks/reports/T-016/related_ui_polish.json",
+        "docs/tasks/reports/T-016/related_v172.json",
+        "docs/tasks/reports/T-016/related_web_assets.json",
+        "docs/tasks/reports/T-016/task_e2e_progress.json",
+        "docs/tasks/reports/T-016/task_java_progress.json",
+        "docs/tasks/task_state.json",
+        "docs/tasks/test_matrix.json",
+        "peer_sync.py",
+        "tests/test_file_transfer.py",
+        "tests/test_ui_e2e.py",
+        "tools/run_full_regression.py",
+        "web/app.css",
+        "web/app.js"
+      ],
+      "impact_check": "关联影响检查：recv_progress 只增键不改 type/id/pct，旧前端+新后端、新前端+旧后端（缺 bytesPerSec）双向兼容；T-014 修的续传 offset 与 failed 自动抢救未动，续传时 pct 从已有字节起算；v1.7.2「无广播时卡片必须干净」约束由 test_v172 4 项继续守住（recvBars=0）；file_state 终态清条只影响进度节点，不改 .file-state-tag 的既有文案逻辑；AUTO_LIMIT 常量删除前已确认无其它引用。本轮新增两个用例：真 Java 节点限速下载断言 pct 单调不减多值 + bytesPerSec 出现正数 + 最终 local_ready 且字节一致；真浏览器量条宽/视口内/未被祖先 overflow 裁掉/fill 递增/小字格式与字号/完成后残留 0/失败后残留 0/卡片压到 150px 条宽跟随/375px 无横向溢出。APK 与 EXE 已用含本改动的代码重打（图标为 T-015 定稿、证书不变）。",
+      "test_runs": [
+        {
+          "kind": "task",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 1,
+          "failed": 0,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-016/task_e2e_progress.json",
+          "report_sha256": "254a3dc5e71c14357d58931d2c718d708225b2854f74b25566515082c0a5cf6c"
+        },
+        {
+          "kind": "task",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 1,
+          "failed": 0,
+          "total": 1,
+          "report_path": "docs/tasks/reports/T-016/task_java_progress.json",
+          "report_sha256": "9888e6cecbff5a7824ab137444a0b377debf7ebd2077e0d8c93f3274f46a3a0c"
+        },
+        {
+          "kind": "related",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/related_java_core.json",
+          "report_sha256": "129c6cf76a29802f51375bfb38c1c5d81498bfe34a87966d1b5f02523f365f82"
+        },
+        {
+          "kind": "related",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 15,
+          "failed": 0,
+          "total": 15,
+          "report_path": "docs/tasks/reports/T-016/related_java_transfer.json",
+          "report_sha256": "f568fee04dfe9812734f7c9d0655e34bc69779fff643b06e20534c425fd32247"
+        },
+        {
+          "kind": "related",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/related_ui_e2e.json",
+          "report_sha256": "dc9cfa49afffbf2bd69a19523f5441d41ee0277c53abe2419087a971f263b6dc"
+        },
+        {
+          "kind": "related",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/related_ui_polish.json",
+          "report_sha256": "e7352b7822dc3ec57f6c929a1ea0aa4f8d915215ff5da2047bfd1462ab420bcd"
+        },
+        {
+          "kind": "related",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/related_v172.json",
+          "report_sha256": "25e204426c89d26e8579d73ba971bfa4dfcce0a316e8faee9f9b1fa567a1ef8b"
+        },
+        {
+          "kind": "related",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/related_web_assets.json",
+          "report_sha256": "8fee4d8a3ba427b4112b0a6d17e82fb04d4c3d8715c767bc381fa73cb9c0227d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 7,
+          "failed": 0,
+          "total": 7,
+          "report_path": "docs/tasks/reports/T-016/reg_android_runtime.json",
+          "report_sha256": "ecab032d22a25f1985bb3d1b81305c605b37f49d848213522c4ca80a566baf75"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/reg_cross_lang.json",
+          "report_sha256": "dbde8e668c29d4e148f2ddcc7a9bddecde20dc4e48ac5e1c42a170753f027c87"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 15,
+          "failed": 0,
+          "total": 15,
+          "report_path": "docs/tasks/reports/T-016/reg_file_transfer.json",
+          "report_sha256": "f568fee04dfe9812734f7c9d0655e34bc69779fff643b06e20534c425fd32247"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 14,
+          "failed": 0,
+          "total": 14,
+          "report_path": "docs/tasks/reports/T-016/reg_icon_assets.json",
+          "report_sha256": "645c9e9e9cb7e7e6b145eb205038141e4a0f5120d25b2d017f37b20e430f5547"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/reg_java_core.json",
+          "report_sha256": "129c6cf76a29802f51375bfb38c1c5d81498bfe34a87966d1b5f02523f365f82"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_java_server.json",
+          "report_sha256": "4cac9a626638564cbf904b0476e2321a5d81ba0a38b92f0ae88e3a0e47896a48"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/reg_pairing.json",
+          "report_sha256": "ba4f91c2643399b3f3e66641d9e30f7b3f7b74623472ebc566ae69f89de08628"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 5,
+          "failed": 0,
+          "total": 5,
+          "report_path": "docs/tasks/reports/T-016/reg_release.json",
+          "report_sha256": "2798ad35f35c965221e7985b90a96395ac336e691f12b44fd13eaa4514d208a5"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/reg_ui_e2e.json",
+          "report_sha256": "dc9cfa49afffbf2bd69a19523f5441d41ee0277c53abe2419087a971f263b6dc"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 8,
+          "failed": 0,
+          "total": 8,
+          "report_path": "docs/tasks/reports/T-016/reg_ui_polish.json",
+          "report_sha256": "e7352b7822dc3ec57f6c929a1ea0aa4f8d915215ff5da2047bfd1462ab420bcd"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 4,
+          "failed": 0,
+          "total": 4,
+          "report_path": "docs/tasks/reports/T-016/reg_v172.json",
+          "report_sha256": "25e204426c89d26e8579d73ba971bfa4dfcce0a316e8faee9f9b1fa567a1ef8b"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 9,
+          "failed": 0,
+          "total": 9,
+          "report_path": "docs/tasks/reports/T-016/reg_web_assets.json",
+          "report_sha256": "8fee4d8a3ba427b4112b0a6d17e82fb04d4c3d8715c767bc381fa73cb9c0227d"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 11,
+          "failed": 0,
+          "total": 11,
+          "report_path": "docs/tasks/reports/T-016/reg_win_store.json",
+          "report_sha256": "16360dc113190394629293b9f88f6a1416f779685ad38db14e1d998f60133d35"
+        },
+        {
+          "kind": "full_regression",
+          "at": 1798470818125,
+          "exit_code": 0,
+          "passed": 10,
+          "failed": 0,
+          "total": 10,
+          "report_path": "docs/tasks/reports/T-016/reg_win_sync.json",
+          "report_sha256": "f213789308f397382f2aa6fb8f3a272f37290d7ee12750d5973dc54e8d0d8d62"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/tasks/evidence/T-016/download_done_clean.png",
+          "sha256": "b19a6d8b3433e1f0ea4fb0efa3fde20a9035790c1139bd6af23deef4d8843983"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/download_mid_1_0ms.png",
+          "sha256": "6104813dd7a21524ff16514ba09c4fa965a892a7d637fa3ae32f2e1e609507b5"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/download_mid_2_35ms.png",
+          "sha256": "9fdececdcbb8a109d6dd15e162e7ced70b1cb009f878e514b9051131fd8dd613"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/download_mid_3_51ms.png",
+          "sha256": "9051e4407ea010109e88a76dc5a51d7df2d5565aad94235b7c55f7d0f811e869"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/linkdrop-t016-snippets.zip",
+          "sha256": "682796221ff0c9a65cc26a37240992ec8ec8c9d9ff28268fa2df8a60c968d25b"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_early.png",
+          "sha256": "cca3081bf8ce14fe0d5637f58b77505c5b59d3d96f6f8ad5fd2eee80c1d1179e"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_mid.png",
+          "sha256": "4f86dbb1337dd8c962e307e6e266c68945abbfef895678672d827cbbe8f8f9cc"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_late.png",
+          "sha256": "ee87f2d383900b094f70f3f44df7219353c04c88be6bc2a92f4b3d1be24f4538"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_full_done.png",
+          "sha256": "d7a41c8ab79d9642f426ff6a96b81282cf604cf1b034dc224036d8620e5ddc94"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_early.png",
+          "sha256": "517f854b7078d54994d0ec930d789a8e1256156fa2856681d80c603b6f68277f"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_mid.png",
+          "sha256": "254c859b2b8a5d050fc64255ab28e67c5e6d039c17ddc85b958395b79258a095"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_late.png",
+          "sha256": "6832104badb049ec46b0407cb6f1e9db0153f74bf82289f15bd87ebe84074600"
+        },
+        {
+          "path": "docs/tasks/evidence/T-016/incard_crop_done.png",
+          "sha256": "fff61f10f2d2788bd91f7421d128d5d5458f5abca929f53a2855aca006cc8c76"
+        }
+      ],
+      "blocker_note": "",
+      "user_approved": true,
+      "user_approved_at": 1798471340814,
+      "user_approval_note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成",
+      "history": [
+        {
+          "from": "",
+          "to": "待开发",
+          "at": 1798452041358,
+          "by": "ai",
+          "note": "用户要求后台接收时前台能看到进度滑块和传输速度，不要干等"
+        },
+        {
+          "from": "待开发",
+          "to": "开发中",
+          "at": 1798461331573,
+          "by": "ai",
+          "note": "Gemini 分段出方案（Java 下载循环 / Python 下载循环 / 前端渲染 / 测试），本地审核改写并落盘"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798463627716,
+          "by": "ai",
+          "note": "task 2 份 + related 6 份真实报告全过（含失败路径清条与响应式断言），全量回归 14 文件 118 用例 0 失败，证据 5 份（截图/裁片/Gemini 压缩包）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798463627717,
+          "by": "ai",
+          "note": "三类报告登记完毕（累计 175 用例 0 失败），APK/EXE 已用含本改动代码重打（包内 app.js 与仓库逐字节一致、新图标指纹差 0.00），待用户装新 APK 真机看进度条"
+        },
+        {
+          "from": "待验收",
+          "to": "开发中",
+          "at": 1798470818125,
+          "by": "ai",
+          "note": "按审稿轮的三条观感问题返工：进度条改成长在文件卡片内部（.file-card .file-info + in-card 类 + stopPropagation）"
+        },
+        {
+          "from": "开发中",
+          "to": "待测试",
+          "at": 1798470818126,
+          "by": "ai",
+          "note": "轨道色提到 rgba(17,26,40,.14)、小字保持 12px 与 .file-size 同级；E2E 新量 inCard / 与 .file-name 左边差 / 与 .file-size 右边差；新增 tools/run_full_regression.py（一个测试文件一份报告再拼汇总）"
+        },
+        {
+          "from": "待测试",
+          "to": "待验收",
+          "at": 1798470818127,
+          "by": "ai",
+          "note": "真浏览器量到条 162×3px 且在卡内、左右与卡片内容对齐、55% 已填 89px、375px 无横向溢出、JS 报错 0"
+        },
+        {
+          "from": "待验收",
+          "to": "已完成",
+          "at": 1798471340814,
+          "by": "user",
+          "note": "用户回复「欧克」：确认 v1.7.4 交付验收通过，T-013~T-016 完成"
+        }
+      ],
+      "created_at": 1798452041358,
+      "updated_at": 1798470818127
+    }
+  ]
+}

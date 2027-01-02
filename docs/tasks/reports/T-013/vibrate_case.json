@@ -1,0 +1,12 @@
+{
+  "tests": [
+    {
+      "name": "T008_e2e_longpress_text_vibrates_once_on_mobile",
+      "status": "passed",
+      "duration_s": 7.187
+    }
+  ],
+  "passed": 1,
+  "failed": 0,
+  "total": 1
+}

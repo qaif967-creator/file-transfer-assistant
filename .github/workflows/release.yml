@@ -1,0 +1,189 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    # 自检脚本会打印中文：CI 控制台默认 cp1252，直接跑会 UnicodeEncodeError（v1.6.6~v1.6.7 四次全红的根因）
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ---------------- Windows EXE (PyInstaller onefile) ----------------
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build EXE
+        run: python -m PyInstaller --noconfirm 文件传输助手.spec
+
+      # 打包后自检：按 PyInstaller 的归档格式读出包内模块清单，关键零件缺一个就让构建失败。
+      # v1.5.0 就是漏了 python-multipart，安装包打出来却双击打不开。
+      # 读内层清单要用与打包相同大版本的 Python（上面装的是 3.13），所以放在 Setup Python 之后跑。
+      - name: Verify EXE contains required modules
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist/LinkDrop_*_Windows.exe | Select-Object -First 1
+          if (-not $exe) { Write-Host "::error::没找到 Windows 安装包"; exit 1 }
+          $py = @'
+          import marshal
+          import struct
+          import sys
+          import zlib
+
+          path = sys.argv[1]
+          with open(path, 'rb') as f:
+              data = f.read()
+
+          # 文件最后 88 字节是 cookie：签名(8) + 包长度(4) + 目录偏移(4) + 目录长度(4) + Python 版本(4) + 解释器名(64)
+          MAGIC = b'MEI\x0c\x0b\x0a\x0b\x0e'
+          if len(data) < 88 or data[-88:-80] != MAGIC:
+              print('::error::不是 PyInstaller 单文件包（文件尾部没有签名）')
+              sys.exit(1)
+          magic, pkg_len, toc_off, toc_len, pyvers, pylib = struct.unpack('!8sIIII64s', data[-88:])
+          pkg_start = len(data) - pkg_len
+          if pkg_start < 0 or toc_off + toc_len > pkg_len:
+              print('::error::PyInstaller 包头信息损坏')
+              sys.exit(1)
+          toc = data[pkg_start + toc_off: pkg_start + toc_off + toc_len]
+
+          # 外层目录每条记录：长度(4) 位置(4) 数据长度(4) 解压后长度(4) 压缩标记(1) 类型(1) 名字(补 0 到 16 字节对齐)
+          HDR = 18
+          pyz = None
+          p = 0
+          while p + HDR <= len(toc):
+              elen, epos, clen, ulen, cflag, ctype = struct.unpack('!IIIIBc', toc[p:p + HDR])
+              if elen < HDR or p + elen > len(toc):
+                  print('::error::包内目录损坏，位置 %d' % p)
+                  sys.exit(1)
+              if ctype == b'z':
+                  pyz = data[pkg_start + epos: pkg_start + epos + clen]
+                  if cflag:
+                      pyz = zlib.decompress(pyz)
+              p += elen
+
+          if pyz is None or pyz[:4] != b'PYZ\0':
+              print('::error::包里找不到 Python 模块归档')
+              sys.exit(1)
+
+          # 内层归档：开头 4 字节签名 + 4 字节版本魔数 + 4 字节目录偏移；目录用 marshal 存放，读它需要相同大版本的 Python
+          bundle_major, bundle_minor = pyvers // 100, pyvers % 100
+          if sys.version_info[:2] != (bundle_major, bundle_minor):
+              print('::error::安装包是用 Python %d.%d 打的，请用同一版本运行本检查' % (bundle_major, bundle_minor))
+              sys.exit(2)
+          toc_pos = struct.unpack('!i', pyz[8:12])[0]
+          inner = marshal.loads(pyz[toc_pos:])
+          names = set()
+          for item in inner:
+              # 每项是 (模块名, (类型, 位置, 长度))
+              if isinstance(item, (tuple, list)) and len(item) == 2 and isinstance(item[0], str):
+                  names.add(item[0])
+          if not names:
+              # 一个模块名都没读出来，说明目录格式变了，宁可报错也不能当成「全都有」放行
+              print('::error::没能从安装包里读出任何模块名，无法确认是否带齐零件')
+              sys.exit(1)
+
+          print('包内 Python 模块数: %d' % len(names))
+          required = ['python_multipart', 'python_multipart.exceptions', 'fastapi', 'uvicorn', 'websockets', 'webview', 'qrcode', 'pythonnet', 'clr']
+          missing = []
+          for m in required:
+              ok = m in names
+              print(('  OK      ' if ok else '  MISSING ') + m)
+              if not ok:
+                  missing.append(m)
+          if missing:
+              print('::error::安装包缺关键零件：' + ', '.join(missing))
+              sys.exit(1)
+          print('VERIFY_OK')
+          '@
+          $tmp = Join-Path $env:RUNNER_TEMP 'verify_exe.py'
+          [IO.File]::WriteAllText($tmp, $py, (New-Object Text.UTF8Encoding $false))
+          python $tmp $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # ---------------- Android APK (manual SDK toolchain) ----------------
+      - name: Restore Android keystore
+        shell: pwsh
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if (-not $env:KS_PASS -or -not $env:KEY_PASS) {
+            Write-Host "::error::未配置 ANDROID_KS_PASS / ANDROID_KEY_PASS，APK 无法签名"
+            exit 1
+          }
+          $path = Join-Path $env:GITHUB_WORKSPACE 'android\keystore.jks'
+          if ($env:KEYSTORE_B64) {
+            [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:KEYSTORE_B64))
+            Write-Host "keystore restored: $((Get-Item $path).Length) bytes"
+          } else {
+            Write-Host "::error::未配置 ANDROID_KEYSTORE_BASE64，APK 无法签名"
+            exit 1
+          }
+
+      - name: Build APK
+        shell: bash
+        env:
+          ROOT: ${{ github.workspace }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS || 'filetransfer' }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          # runner 预置环境变量：ANDROID_HOME / JAVA_HOME_17_X64，转成 msys 路径给 build_apk.sh 用
+          export ANDROID_SDK="$(cygpath -u "${ANDROID_HOME:-C:\\Android\\android-sdk}")"
+          export JDK_HOME="$(cygpath -u "${JAVA_HOME_17_X64:-${JAVA_HOME}}")"
+          bash build_apk.sh
+
+      # 安装包文件名带版本号，每次发版在 .spec 与 build_apk.sh 里各改一处；这里不写死版本，打出来叫什么就传什么
+      - name: List build output
+        shell: bash
+        run: ls -la dist/ | grep -i LinkDrop
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FileTransfer-EXE
+          path: dist/LinkDrop_*_Windows.exe
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FileTransfer-APK
+          path: dist/LinkDrop_*_Android.apk
+
+      # ---------------- Release（仅打 tag 时发布） ----------------
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: LinkDrop ${{ github.ref_name }}
+          body: |
+            LinkDrop —— 局域网免登录文件传输
+            - 电脑端：LinkDrop_*_Windows.exe（PyInstaller onefile，双击运行）
+            - 手机端：LinkDrop_*_Android.apk（原生扫码连接，免登录）
+            - iPhone：用 Safari 打开电脑端地址后「添加到主屏幕」
+          files: |
+            dist/LinkDrop_*_Windows.exe
+            dist/LinkDrop_*_Android.apk
+          draft: false
+          prerelease: false

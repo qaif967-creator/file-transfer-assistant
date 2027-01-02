@@ -1,0 +1,12 @@
+{
+  "tests": [
+    {
+      "name": "T015_e2e_favicon_16px_serves_pixel_aligned_art",
+      "status": "passed",
+      "duration_s": 4.766
+    }
+  ],
+  "passed": 1,
+  "failed": 0,
+  "total": 1
+}

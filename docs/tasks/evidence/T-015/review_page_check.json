@@ -1,0 +1,81 @@
+{
+  "page": "D:\\Projects\\tools\\file-transfer-assistant\\docs\\tasks\\evidence\\T-015\\icon_final_v2.html",
+  "result": {
+    "imgTotal": 9,
+    "bad": [],
+    "boxes": [
+      {
+        "alt": "定稿主图",
+        "w": 512,
+        "h": 512,
+        "natural": 544,
+        "top": 630
+      },
+      {
+        "alt": "安卓圆底",
+        "w": 512,
+        "h": 512,
+        "natural": 544,
+        "top": 630
+      },
+      {
+        "alt": "桌面示意",
+        "w": 920,
+        "h": 340,
+        "natural": 920,
+        "top": 1214
+      },
+      {
+        "alt": "16px 放大",
+        "w": 224,
+        "h": 224,
+        "natural": 224,
+        "top": 1626
+      },
+      {
+        "alt": "32px 放大",
+        "w": 448,
+        "h": 448,
+        "natural": 448,
+        "top": 1626
+      },
+      {
+        "alt": "48px 放大",
+        "w": 576,
+        "h": 576,
+        "natural": 576,
+        "top": 1626
+      },
+      {
+        "alt": "浅底阶梯",
+        "w": 1168,
+        "h": 404,
+        "natural": 1168,
+        "top": 2274
+      },
+      {
+        "alt": "深底阶梯",
+        "w": 1168,
+        "h": 404,
+        "natural": 1168,
+        "top": 2750
+      },
+      {
+        "alt": "定稿汇总图",
+        "w": 1362,
+        "h": 560,
+        "natural": 2120,
+        "top": 3226
+      }
+    ],
+    "secs": [],
+    "sections": 0,
+    "pageHeight": 3925,
+    "viewportW": 1440,
+    "overflowX": false,
+    "picks": [],
+    "suspicious": [],
+    "textLen": 884
+  },
+  "errors": []
+}

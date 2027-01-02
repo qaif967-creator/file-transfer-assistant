@@ -1,0 +1,42 @@
+{
+  "tests": [
+    {
+      "name": "T007_manifest_version_41_and_permissions_and_service",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_manifest_service_not_exported_dataSync",
+      "status": "passed",
+      "duration_s": 11.063
+    },
+    {
+      "name": "T007_bridge_new_methods_present_and_old_kept",
+      "status": "passed",
+      "duration_s": 0.016
+    },
+    {
+      "name": "T007_mainactivity_default_local_self_host_load",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_qr_invite_json_routed_to_pair_not_loadServer",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_all_java_sources_compile_with_android_jar_and_d8",
+      "status": "passed",
+      "duration_s": 0.0
+    },
+    {
+      "name": "T007_node_core_standalone_without_android_framework_on_jvm",
+      "status": "passed",
+      "duration_s": 6.218
+    }
+  ],
+  "passed": 7,
+  "failed": 0,
+  "total": 7
+}
